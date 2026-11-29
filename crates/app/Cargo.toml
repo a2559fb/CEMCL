@@ -16,10 +16,10 @@ java = { path = "../java" }
 mc = { path = "../mc" }
 utils = { path = "../utils" }
 
-env_logger = "0.11.11"
+env_logger = "0.11.12"
 log = { workspace = true }
 reqwest = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
-webbrowser = "1.2.7"
+webbrowser = "1.2.8"
 clipboard = "0.5.0"
