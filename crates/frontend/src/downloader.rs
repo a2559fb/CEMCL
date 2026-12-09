@@ -43,7 +43,7 @@ impl From<TaskSetStatus> for ui::TaskSetStatus {
 }
 
 /// 下载任务集信息，用于Downloader Page展示
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct TaskSetInfo {
     pub id: String,
     pub status: TaskSetStatus,

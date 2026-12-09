@@ -6,13 +6,13 @@ use std::collections::{HashMap, HashSet};
 use std::env::consts as env;
 use std::fs::{File, create_dir_all, exists};
 use std::io::copy;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use utils::{append_suffix, check_rules};
 
 use super::{
-    DownloadError, DownloadTask, TaskInfo, maven_relative_path, needs_redownload, read_cached_sha1,
-    remove_file_if_exists, url_path,
+    DownloadError, DownloadTask, TaskInfo, maven_relative_path, needs_redownload_batch,
+    read_cached_sha1, remove_file_if_exists, url_path,
 };
 
 /// 下载library
@@ -33,6 +33,17 @@ fn download_lib(save_path: &Path, node: &Value, mirror: &str) -> Result<TaskInfo
     })
 }
 
+enum CandidateKind {
+    Mojang { node: Value },
+    Fabric { file_url: String },
+}
+
+struct Candidate {
+    path: PathBuf,
+    sha1: Option<String>,
+    kind: CandidateKind,
+}
+
 /// 下载libraries，node: mc json["libraries"]，返回Tasks
 pub async fn download_libraries(
     node: &Value,
@@ -41,110 +52,143 @@ pub async fn download_libraries(
     mirror: &str,
     fabric_mirror: &str,
 ) -> Result<Vec<DownloadTask>, DownloadError> {
-    let mut tasks = Vec::new();
+    let items = node.as_array().ok_or(DownloadError::DataInvalid)?;
+    let lib_dir = path.join("libraries");
+    let os = if env::OS == "macOS" { "osx" } else { env::OS };
+    let natives_dir = game_dir.join(format!("natives-{os}-{}", env::ARCH));
+
+    let mut candidates = Vec::new();
     // 同一个 jar 可能被多个 library 条目引用（如 1.12.2 的 text2speech），
     // 按最终路径去重，避免重复任务并发写同一文件
-    let mut scheduled: HashSet<_> = HashSet::new();
-    for item in node.as_array().ok_or(DownloadError::DataInvalid)? {
-        let node = item.clone();
-        let lib_dir = path.join("libraries");
-        let os = if env::OS == "macOS" { "osx" } else { env::OS };
-        let natives_dir = game_dir.join(format!("natives-{os}-{}", env::ARCH));
-        if node["rules"].is_array() {
-            if !check_rules(&node["rules"]) {
-                continue;
-            }
+    let mut scheduled: HashSet<PathBuf> = HashSet::new();
+    for item in items {
+        if item["rules"].is_array() && !check_rules(&item["rules"]) {
+            continue;
         }
         // Add natives for old versions
-        if node["natives"][os].is_string() && node["downloads"]["classifiers"].is_object() {
+        if item["natives"][os].is_string() && item["downloads"]["classifiers"].is_object() {
             let arch = if env::ARCH.contains("64") { "64" } else { "32" };
-            let key = node["natives"][os]
+            let key = item["natives"][os]
                 .as_str()
                 .ok_or(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
                     "Invaild data",
                 ))?
                 .replace("${arch}", arch);
-            let node = &node["downloads"]["classifiers"][&key];
-            let save_path = lib_dir.join(node["path"].as_str().ok_or(DownloadError::DataInvalid)?); // 储存位置
-            let sha1 = node["sha1"].as_str().map(String::from);
+            let classifier = &item["downloads"]["classifiers"][&key];
+            let save_path = lib_dir.join(
+                classifier["path"]
+                    .as_str()
+                    .ok_or(DownloadError::DataInvalid)?,
+            ); // 储存位置
+            let sha1 = classifier["sha1"].as_str().map(String::from);
             if scheduled.insert(save_path.clone()) {
-                if needs_redownload(&save_path, sha1.as_deref()).await? {
-                    remove_file_if_exists(&save_path)?;
-                    let task_info = download_lib(&save_path, node, mirror)?;
-                    let natives_dir_clone = natives_dir.clone();
-                    tasks.push(DownloadTask {
-                        url: task_info.url,
-                        save_path: task_info.save_path,
-                        size: task_info.size,
-                        sha1: task_info.sha1,
-                        sha1_url: None,
-                        on_finish: Some(Box::new(move || {
-                            extract_lib_logged(&natives_dir_clone, &save_path);
-                        })),
-                    });
-                } else {
-                    extract_lib_logged(&natives_dir, &save_path);
-                }
+                candidates.push(Candidate {
+                    path: save_path,
+                    sha1,
+                    kind: CandidateKind::Mojang {
+                        node: classifier.clone(),
+                    },
+                });
             }
         }
-        if node["downloads"]["artifact"].is_object() {
+        if item["downloads"]["artifact"].is_object() {
+            let artifact = &item["downloads"]["artifact"];
             let save_path = lib_dir.join(
-                node["downloads"]["artifact"]["path"]
+                artifact["path"]
                     .as_str()
                     .ok_or(DownloadError::DataInvalid)?,
             );
-            let sha1 = node["downloads"]["artifact"]["sha1"]
-                .as_str()
-                .map(String::from);
+            let sha1 = artifact["sha1"].as_str().map(String::from);
             if scheduled.insert(save_path.clone()) {
-                if needs_redownload(&save_path, sha1.as_deref()).await? {
-                    remove_file_if_exists(&save_path)?;
-                    let task_info =
-                        download_lib(&save_path, &node["downloads"]["artifact"], mirror)?;
-                    let natives_dir_clone = natives_dir.clone();
-                    tasks.push(DownloadTask {
-                        url: task_info.url,
-                        save_path: task_info.save_path,
-                        size: task_info.size,
-                        sha1: task_info.sha1,
-                        sha1_url: None,
-                        on_finish: Some(Box::new(move || {
-                            extract_lib_logged(&natives_dir_clone, &save_path);
-                        })),
-                    });
-                } else {
-                    extract_lib_logged(&natives_dir, &save_path);
-                }
+                candidates.push(Candidate {
+                    path: save_path,
+                    sha1,
+                    kind: CandidateKind::Mojang {
+                        node: artifact.clone(),
+                    },
+                });
             }
-        } else if let Some(url) = node["url"].as_str() {
+        } else if let Some(url) = item["url"].as_str() {
             if url == "https://maven.fabricmc.net/" {
                 // Fabric
-                let name = node["name"].as_str().ok_or(DownloadError::DataInvalid)?;
+                let name = item["name"].as_str().ok_or(DownloadError::DataInvalid)?;
                 let rel_path = maven_relative_path(name).ok_or(DownloadError::DataInvalid)?;
                 let local_path = lib_dir.join(&rel_path);
                 // fabric的profile json不带哈希，首次下载时从maven的<path>.sha1校验，
                 // 校验得到的哈希缓存在<jar>.sha1，之后按缓存离线校验
                 let cached_sha1 = read_cached_sha1(&append_suffix(&local_path, ".sha1"));
                 if scheduled.insert(local_path.clone()) {
-                    if needs_redownload(&local_path, cached_sha1.as_deref()).await? {
-                        remove_file_if_exists(&local_path)?;
-                        if let Some(dir) = local_path.parent() {
-                            create_dir_all(dir)?;
-                        }
-                        let file_url = format!("{fabric_mirror}/{}", url_path(&rel_path));
-                        let sha1_url = format!("{file_url}.sha1");
-                        tasks.push(DownloadTask::new(
-                            file_url,
-                            local_path,
-                            None,
-                            Some(sha1_url),
-                            None,
-                        ));
-                    }
+                    let file_url = format!("{fabric_mirror}/{}", url_path(&rel_path));
+                    candidates.push(Candidate {
+                        path: local_path,
+                        sha1: cached_sha1,
+                        kind: CandidateKind::Fabric { file_url },
+                    });
                 }
             }
         }
+    }
+
+    let checks = needs_redownload_batch(
+        candidates
+            .iter()
+            .map(|c| (c.path.clone(), c.sha1.clone()))
+            .collect(),
+    )
+    .await?;
+
+    let mut tasks = Vec::new();
+    let mut to_extract = Vec::new();
+    for (candidate, needs) in candidates.into_iter().zip(checks) {
+        match candidate.kind {
+            CandidateKind::Mojang { node } => {
+                if needs {
+                    remove_file_if_exists(&candidate.path)?;
+                    let task_info = download_lib(&candidate.path, &node, mirror)?;
+                    let natives_dir_clone = natives_dir.clone();
+                    let save_path = candidate.path;
+                    tasks.push(DownloadTask {
+                        url: task_info.url,
+                        save_path: task_info.save_path,
+                        size: task_info.size,
+                        sha1: task_info.sha1,
+                        sha1_url: None,
+                        on_finish: Some(Box::new(move || {
+                            extract_lib_logged(&natives_dir_clone, &save_path);
+                        })),
+                    });
+                } else {
+                    to_extract.push(candidate.path);
+                }
+            }
+            CandidateKind::Fabric { file_url } => {
+                if needs {
+                    remove_file_if_exists(&candidate.path)?;
+                    if let Some(dir) = candidate.path.parent() {
+                        create_dir_all(dir)?;
+                    }
+                    let sha1_url = format!("{file_url}.sha1");
+                    tasks.push(DownloadTask::new(
+                        file_url,
+                        candidate.path,
+                        None,
+                        Some(sha1_url),
+                        None,
+                    ));
+                }
+            }
+        }
+    }
+
+    if !to_extract.is_empty() {
+        tokio::task::spawn_blocking(move || {
+            for p in &to_extract {
+                extract_lib_logged(&natives_dir, p);
+            }
+        })
+        .await
+        .map_err(|e| DownloadError::IOError(std::io::Error::other(e)))?;
     }
 
     Ok(tasks)
@@ -264,14 +308,10 @@ pub fn extract_lib(natives_dir: &Path, local_path: &Path) -> Result<(), Download
 
     // 文件名 -> ((架构匹配度, 系统是否匹配), 条目下标)
     let mut selected: HashMap<String, ((u8, bool), usize)> = HashMap::new();
-    for i in 0..zip.len() {
-        let entry = zip.by_index(i).map_err(std::io::Error::from)?;
-        if entry.is_dir() {
-            continue;
-        }
-
-        let name = entry.name().map_err(std::io::Error::from)?;
+    for (i, name) in zip.file_names().enumerate() {
+        let name = name.map_err(std::io::Error::from)?;
         let name = name.as_ref();
+        // 只读中央目录即可，目录条目以 / 结尾，不会匹配 .dll/.dylib/.so
         if !(name.ends_with(".dll") || name.ends_with(".dylib") || name.ends_with(".so")) {
             continue;
         }

@@ -1,8 +1,9 @@
+use futures::stream::{self, StreamExt, TryStreamExt};
 use log::warn;
 use std::fs::exists;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use utils::sha1_file;
+use utils::sha1_file_blocking;
 
 use crate::download::DownloadError::{DeserializeError, IOError, ReqwestError};
 
@@ -11,7 +12,7 @@ mod libraries;
 pub mod manifest;
 
 pub use assets::download_assets;
-pub use libraries::download_libraries;
+pub use libraries::{download_libraries, extract_lib};
 
 pub struct TaskInfo {
     pub url: String,
@@ -54,10 +55,8 @@ impl DownloadTask {
     }
 }
 
-/// 已存在的文件是否需要重新下载：文件缺失，或与预期sha1不一致时为`true`
-///
-/// 下载器以追加方式写入文件，返回`true`时调用方必须先删除旧文件
-pub async fn needs_redownload(path: &Path, sha1: Option<&str>) -> Result<bool, DownloadError> {
+/// 同步判断已存在的文件是否需要重新下载：文件缺失，或与预期sha1不一致时为`true`
+fn needs_redownload_blocking(path: &Path, sha1: Option<&str>) -> Result<bool, DownloadError> {
     if !exists(path)? {
         return Ok(true);
     }
@@ -65,7 +64,7 @@ pub async fn needs_redownload(path: &Path, sha1: Option<&str>) -> Result<bool, D
         return Ok(false);
     };
 
-    match sha1_file(path).await {
+    match sha1_file_blocking(path) {
         Ok(actual) if actual.eq_ignore_ascii_case(sha1) => Ok(false),
         Ok(actual) => {
             warn!(
@@ -82,6 +81,36 @@ pub async fn needs_redownload(path: &Path, sha1: Option<&str>) -> Result<bool, D
             Ok(true)
         }
     }
+}
+
+/// 已存在的文件是否需要重新下载：文件缺失，或与预期sha1不一致时为`true`
+///
+/// 下载器以追加方式写入文件，返回`true`时调用方必须先删除旧文件
+pub async fn needs_redownload(path: &Path, sha1: Option<&str>) -> Result<bool, DownloadError> {
+    let path = path.to_path_buf();
+    let sha1 = sha1.map(str::to_string);
+    tokio::task::spawn_blocking(move || needs_redownload_blocking(&path, sha1.as_deref()))
+        .await
+        .map_err(|e| DownloadError::IOError(std::io::Error::other(e)))?
+}
+
+/// 并行批量校验多个文件是否需要重新下载，保持返回顺序与输入一致
+pub(crate) async fn needs_redownload_batch(
+    items: Vec<(PathBuf, Option<String>)>,
+) -> Result<Vec<bool>, DownloadError> {
+    let limit = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .clamp(2, 16);
+    stream::iter(items)
+        .map(|(path, sha1)| async move {
+            tokio::task::spawn_blocking(move || needs_redownload_blocking(&path, sha1.as_deref()))
+                .await
+                .map_err(|e| DownloadError::IOError(std::io::Error::other(e)))?
+        })
+        .buffered(limit)
+        .try_collect()
+        .await
 }
 
 /// 删除失效的文件；文件不存在视为已删除

@@ -2,14 +2,15 @@ use futures::StreamExt;
 use log::{error, info, warn};
 use reqwest::Client;
 use sha1::{Digest, Sha1};
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering},
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
-    sync::{Mutex, RwLock, Semaphore, mpsc::error::TryRecvError},
+    io::{AsyncWriteExt, BufWriter},
+    sync::{RwLock, Semaphore, mpsc::error::TryRecvError},
     time::Duration,
 };
 
@@ -107,14 +108,29 @@ impl From<tokio::sync::TryLockError> for DownloadTaskError {
 }
 
 /// 下载状态
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DownloadTaskStatus {
-    Pending,
-    Downloading,
-    Paused,
-    Completed,
-    Failed,
-    Cancelled,
+    Pending = 0,
+    Downloading = 1,
+    Paused = 2,
+    Completed = 3,
+    Failed = 4,
+    Cancelled = 5,
+}
+
+impl DownloadTaskStatus {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            0 => Self::Pending,
+            1 => Self::Downloading,
+            2 => Self::Paused,
+            3 => Self::Completed,
+            4 => Self::Failed,
+            5 => Self::Cancelled,
+            _ => Self::Failed,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -178,7 +194,7 @@ pub struct DownloadTask {
     pub sha1: Option<String>,
     /// 获取预期sha1的地址（maven风格的`<url>.sha1`），下载成功后获取并校验
     pub sha1_url: Option<String>,
-    pub status: Mutex<DownloadTaskStatus>,
+    status: AtomicU8,
     /// (downloaded_bytes, total_bytes), (0, 0) if never started, (downloaded, 0) if length is unknown
     pub progress: (AtomicU64, AtomicU64),
     /// Whether the task has ever started downloading
@@ -203,7 +219,7 @@ impl DownloadTask {
             sha1: None,
             sha1_url: None,
             started: AtomicBool::new(false),
-            status: Mutex::new(DownloadTaskStatus::Pending),
+            status: AtomicU8::new(DownloadTaskStatus::Pending as u8),
             progress: (AtomicU64::new(0), AtomicU64::new(0)),
             on_failed: None,
             on_finish: None,
@@ -212,6 +228,14 @@ impl DownloadTask {
             sender,
             receiver: RwLock::new(receiver),
         }
+    }
+
+    pub fn status(&self) -> DownloadTaskStatus {
+        DownloadTaskStatus::from_u8(self.status.load(Ordering::Acquire))
+    }
+
+    fn set_status(&self, status: DownloadTaskStatus) {
+        self.status.store(status as u8, Ordering::Release);
     }
 
     pub fn set_on_finish<F>(&mut self, callback: F)
@@ -257,13 +281,13 @@ impl DownloadTask {
             Err(e) => {
                 error!("Failed to acquire semaphore for {0}. Reason: {e}", self.url);
 
-                *self.status.try_lock()? = DownloadTaskStatus::Failed;
+                self.set_status(DownloadTaskStatus::Failed);
                 return Err(e.into());
             }
         };
 
         self.started.store(true, Ordering::Relaxed);
-        *self.status.try_lock()? = DownloadTaskStatus::Downloading;
+        self.set_status(DownloadTaskStatus::Downloading);
 
         self.download(permit).await
     }
@@ -288,12 +312,12 @@ impl DownloadTask {
             Ok(res) => res,
             Err(e) => {
                 error!("Failed to get response for {0}. Reason: {e}", self.url);
-                *self.status.try_lock()? = DownloadTaskStatus::Failed;
+                self.set_status(DownloadTaskStatus::Failed);
                 return Err(e.into());
             }
         };
 
-        let mut file = match tokio::fs::OpenOptions::new()
+        let file = match tokio::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&self.save_path)
@@ -302,10 +326,11 @@ impl DownloadTask {
             Ok(file) => file,
             Err(e) => {
                 error!("Failed to open {0}. Reason: {e}", self.save_path.display());
-                *self.status.try_lock()? = DownloadTaskStatus::Failed;
+                self.set_status(DownloadTaskStatus::Failed);
                 return Err(e.into());
             }
         };
+        let mut file = BufWriter::with_capacity(256 * 1024, file);
 
         let (d, t) = (
             self.progress.0.load(Ordering::Relaxed),
@@ -333,7 +358,13 @@ impl DownloadTask {
         while let Some(chunk) = stream.next().await {
             match self.receiver.try_write()?.try_recv() {
                 Ok(DownloadTaskCommand::Pause) => {
-                    *self.status.try_lock()? = DownloadTaskStatus::Paused;
+                    if let Err(e) = file.flush().await {
+                        warn!(
+                            "Failed to flush {0} on pause. Reason: {e}",
+                            self.save_path.display()
+                        );
+                    }
+                    self.set_status(DownloadTaskStatus::Paused);
                     info!("Paused {0}", self.url);
                     if let Some(on_pause) = &self.on_pause {
                         on_pause();
@@ -342,12 +373,12 @@ impl DownloadTask {
                     loop {
                         match self.receiver.try_write()?.recv().await {
                             Some(DownloadTaskCommand::Resume) => {
-                                *self.status.try_lock()? = DownloadTaskStatus::Downloading;
+                                self.set_status(DownloadTaskStatus::Downloading);
                                 info!("Resumed {0}", self.url);
                                 break;
                             }
                             Some(DownloadTaskCommand::Cancel) => {
-                                *self.status.try_lock()? = DownloadTaskStatus::Cancelled;
+                                self.set_status(DownloadTaskStatus::Cancelled);
                                 info!("Cancelled downloading {0}", self.url);
                                 drop(file);
                                 if let Err(e) = tokio::fs::remove_file(&self.save_path).await {
@@ -364,7 +395,7 @@ impl DownloadTask {
                             Some(DownloadTaskCommand::Pause) => {}
                             None => {
                                 error!("Command channel closed for {0}", self.url);
-                                *self.status.try_lock()? = DownloadTaskStatus::Failed;
+                                self.set_status(DownloadTaskStatus::Failed);
                                 drop(file);
                                 if let Err(e) = tokio::fs::remove_file(&self.save_path).await {
                                     error!(
@@ -381,7 +412,7 @@ impl DownloadTask {
                     }
                 }
                 Ok(DownloadTaskCommand::Cancel) => {
-                    *self.status.try_lock()? = DownloadTaskStatus::Cancelled;
+                    self.set_status(DownloadTaskStatus::Cancelled);
                     info!("Cancelled downloading {0}", self.url);
                     drop(file);
                     if let Err(e) = tokio::fs::remove_file(&self.save_path).await {
@@ -398,7 +429,7 @@ impl DownloadTask {
                 Err(e) => {
                     if e != TryRecvError::Empty {
                         error!("Failed to receive command for {0}. Reason: {e}", self.url);
-                        *self.status.try_lock()? = DownloadTaskStatus::Failed;
+                        self.set_status(DownloadTaskStatus::Failed);
                         drop(file);
                         if let Err(e) = tokio::fs::remove_file(&self.save_path).await {
                             error!(
@@ -426,7 +457,18 @@ impl DownloadTask {
                             "Failed to write chunk to {0}. Reason: {e}",
                             self.save_path.display()
                         );
-                        continue;
+                        self.set_status(DownloadTaskStatus::Failed);
+                        drop(file);
+                        if let Err(e) = tokio::fs::remove_file(&self.save_path).await {
+                            error!(
+                                "Failed to remove incompleted file {0}. Reason: {e}",
+                                self.save_path.display()
+                            );
+                        }
+                        if let Some(on_failed) = &self.on_failed {
+                            on_failed();
+                        }
+                        return Err(e.into());
                     }
 
                     c += chunk.len() as u64;
@@ -439,6 +481,8 @@ impl DownloadTask {
                     if attempts < 3 {
                         attempts += 1;
                         tokio::time::sleep(Duration::from_secs(1)).await;
+                        self.progress.0.fetch_add(c, Ordering::Relaxed);
+                        c = 0;
                         let downloaded = self.progress.0.load(Ordering::Relaxed);
                         let range = if downloaded != 0 {
                             format!("bytes={}-", downloaded)
@@ -452,6 +496,43 @@ impl DownloadTask {
                             .await
                         {
                             Ok(res) => {
+                                // 服务端未按 206 断点续传时，清空已写内容并从头开始
+                                if downloaded != 0
+                                    && res.status() != reqwest::StatusCode::PARTIAL_CONTENT
+                                {
+                                    warn!(
+                                        "Server returned {} instead of 206 for {}, restarting from byte 0",
+                                        res.status(),
+                                        self.url
+                                    );
+                                    if let Err(e) = file.flush().await {
+                                        error!(
+                                            "Failed to flush {0} before restart. Reason: {e}",
+                                            self.save_path.display()
+                                        );
+                                        self.set_status(DownloadTaskStatus::Failed);
+                                        drop(file);
+                                        self.remove_invalid().await;
+                                        if let Some(on_failed) = &self.on_failed {
+                                            on_failed();
+                                        }
+                                        return Err(e.into());
+                                    }
+                                    if let Err(e) = file.get_mut().set_len(0).await {
+                                        error!(
+                                            "Failed to truncate {0} before restart. Reason: {e}",
+                                            self.save_path.display()
+                                        );
+                                        self.set_status(DownloadTaskStatus::Failed);
+                                        drop(file);
+                                        self.remove_invalid().await;
+                                        if let Some(on_failed) = &self.on_failed {
+                                            on_failed();
+                                        }
+                                        return Err(e.into());
+                                    }
+                                    self.progress.0.store(0, Ordering::Relaxed);
+                                }
                                 stream = res.bytes_stream();
                             }
                             Err(e) => {
@@ -469,7 +550,7 @@ impl DownloadTask {
                                 self.save_path.display()
                             );
                         }
-                        *self.status.try_lock()? = DownloadTaskStatus::Failed;
+                        self.set_status(DownloadTaskStatus::Failed);
                         return Err(e.into());
                     }
                 }
@@ -481,9 +562,19 @@ impl DownloadTask {
         let downloaded = self.progress.0.load(Ordering::Relaxed);
         self.progress.1.store(downloaded, Ordering::Relaxed);
 
+        if let Err(e) = file.flush().await {
+            error!("Failed to flush {0}. Reason: {e}", self.save_path.display());
+            self.set_status(DownloadTaskStatus::Failed);
+            drop(file);
+            self.remove_invalid().await;
+            if let Some(on_failed) = &self.on_failed {
+                on_failed();
+            }
+            return Err(e.into());
+        }
         drop(file);
         if let Err(e) = self.verify().await {
-            *self.status.try_lock()? = DownloadTaskStatus::Failed;
+            self.set_status(DownloadTaskStatus::Failed);
             return Err(e);
         }
 
@@ -491,7 +582,7 @@ impl DownloadTask {
             on_finish();
         }
 
-        *self.status.try_lock()? = DownloadTaskStatus::Completed;
+        self.set_status(DownloadTaskStatus::Completed);
         info!("Finish downloading {0}", self.url);
         Ok(())
     }
@@ -530,7 +621,12 @@ impl DownloadTask {
             return Ok(());
         };
 
-        let actual = match sha1_file(&self.save_path).await {
+        let path = self.save_path.clone();
+        let actual = match tokio::task::spawn_blocking(move || sha1_file_blocking(&path))
+            .await
+            .map_err(std::io::Error::other)
+            .and_then(|res| res)
+        {
             Ok(actual) => actual,
             Err(e) => {
                 error!("Failed to hash {0}. Reason: {e}", self.save_path.display());
@@ -569,7 +665,7 @@ impl DownloadTask {
     pub fn try_cancel(&self) -> Result<(), DownloadTaskError> {
         if !self.started.load(Ordering::Relaxed) {
             // The task has never started, cancel it directly
-            *self.status.try_lock()? = DownloadTaskStatus::Cancelled;
+            self.set_status(DownloadTaskStatus::Cancelled);
             if let Some(on_cancel) = &self.on_cancel {
                 on_cancel();
             }
@@ -588,7 +684,7 @@ impl DownloadTask {
     pub fn try_pause(&self) -> Result<(), DownloadTaskError> {
         if !self.started.load(Ordering::Relaxed) {
             // The task has never started, pause it directly
-            *self.status.try_lock()? = DownloadTaskStatus::Paused;
+            self.set_status(DownloadTaskStatus::Paused);
             if let Some(on_pause) = &self.on_pause {
                 on_pause();
             }
@@ -652,16 +748,18 @@ fn parse_sha1(text: &str) -> Option<String> {
         .map(str::to_lowercase)
 }
 
-/// 计算文件的sha1（小写十六进制）
-async fn sha1_file(path: &Path) -> std::io::Result<String> {
-    let mut file = tokio::fs::File::open(path).await?;
+/// 同步计算文件的sha1（小写十六进制）
+fn sha1_file_blocking(path: &Path) -> std::io::Result<String> {
+    let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha1::new();
-    let mut buf = vec![0u8; 64 * 1024];
+    let mut buf = vec![0u8; 128 * 1024];
     loop {
-        let n = file.read(&mut buf).await?;
-        if n == 0 {
-            break;
-        }
+        let n = match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
         hasher.update(&buf[..n]);
     }
     Ok(to_hex(&hasher.finalize()))
@@ -669,5 +767,11 @@ async fn sha1_file(path: &Path) -> std::io::Result<String> {
 
 /// 字节序列转小写十六进制
 fn to_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
 }

@@ -4,7 +4,7 @@ use downloader::{
     Config as DownloaderConfig, DownloadManager, TaskSetStatusInfo, taskset::TaskSetStatus,
 };
 use frontend::UIUpdate;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use tokio::sync::broadcast::error::RecvError;
 
 use crate::{LauncherError, ui::UiSender};
@@ -13,7 +13,7 @@ pub struct TaskManager {
     downloader: DownloadManager,
     broadcast: tokio::sync::broadcast::Receiver<TaskSetStatusInfo>,
     /// Latest status of each task set, updated by the broadcast
-    statuses: HashMap<String, frontend::downloader::TaskSetInfo>,
+    statuses: BTreeMap<String, frontend::downloader::TaskSetInfo>,
     ui: UiSender,
 }
 
@@ -24,7 +24,7 @@ impl TaskManager {
         Self {
             downloader,
             broadcast,
-            statuses: HashMap::new(),
+            statuses: BTreeMap::new(),
             ui,
         }
     }
@@ -58,24 +58,26 @@ impl TaskManager {
             TaskSetStatus::Cancelled | TaskSetStatus::Failed => (0, 0),
         };
 
-        self.statuses.insert(
-            info.id.clone(),
-            frontend::downloader::TaskSetInfo {
-                id: info.id,
-                status: match info.status {
-                    TaskSetStatus::Pending(_) => frontend::downloader::TaskSetStatus::Pending,
-                    TaskSetStatus::Downloading(_, _) => {
-                        frontend::downloader::TaskSetStatus::Downloading
-                    }
-                    TaskSetStatus::Paused(_, _) => frontend::downloader::TaskSetStatus::Paused,
-                    TaskSetStatus::Completed(_) => frontend::downloader::TaskSetStatus::Completed,
-                    TaskSetStatus::Cancelled => frontend::downloader::TaskSetStatus::Cancelled,
-                    TaskSetStatus::Failed => frontend::downloader::TaskSetStatus::Failed,
-                },
-                progress: info.progress,
-                progress_by_number,
+        let new_info = frontend::downloader::TaskSetInfo {
+            id: info.id.clone(),
+            status: match info.status {
+                TaskSetStatus::Pending(_) => frontend::downloader::TaskSetStatus::Pending,
+                TaskSetStatus::Downloading(_, _) => {
+                    frontend::downloader::TaskSetStatus::Downloading
+                }
+                TaskSetStatus::Paused(_, _) => frontend::downloader::TaskSetStatus::Paused,
+                TaskSetStatus::Completed(_) => frontend::downloader::TaskSetStatus::Completed,
+                TaskSetStatus::Cancelled => frontend::downloader::TaskSetStatus::Cancelled,
+                TaskSetStatus::Failed => frontend::downloader::TaskSetStatus::Failed,
             },
-        );
+            progress: info.progress,
+            progress_by_number,
+        };
+        if self.statuses.get(&info.id) == Some(&new_info) {
+            return Ok(());
+        }
+
+        self.statuses.insert(info.id, new_info);
         let list: Vec<frontend::downloader::TaskSetInfo> =
             self.statuses.values().cloned().collect();
         self.ui.send(UIUpdate::SetTaskSetList(list))

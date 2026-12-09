@@ -73,10 +73,7 @@ async fn task_verifies_sha1() {
     task.sha1 = Some(HELLO_SHA1.to_string());
     task.start().await.unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), HELLO);
-    assert!(matches!(
-        *task.status.try_lock().unwrap(),
-        DownloadTaskStatus::Completed
-    ));
+    assert!(matches!(task.status(), DownloadTaskStatus::Completed));
 
     let path = dir.join("bad");
     let mut task = new_task(format!("{server}/f"), path.clone());
@@ -84,10 +81,7 @@ async fn task_verifies_sha1() {
     let e = task.start().await.unwrap_err();
     assert!(e.to_string().contains("sha1 mismatch"), "{e}");
     assert!(!std::fs::exists(&path).unwrap());
-    assert!(matches!(
-        *task.status.try_lock().unwrap(),
-        DownloadTaskStatus::Failed
-    ));
+    assert!(matches!(task.status(), DownloadTaskStatus::Failed));
 }
 
 /// 同时给出sha1与sha1_url时以sha1为准，不请求也不缓存sha1_url

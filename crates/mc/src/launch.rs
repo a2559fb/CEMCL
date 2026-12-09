@@ -3,6 +3,7 @@
 
 use log::error;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::env::consts as env;
 use std::fs::{self, exists, read_to_string};
 use std::path::{Path, PathBuf};
@@ -296,13 +297,17 @@ pub async fn get_launch_command(
 
     // classpaths列表去重，获得最终字符串（保留重复项的最后一次出现）
     let sep = if env::OS == "windows" { ';' } else { ':' };
-    let mut cp = String::new();
-    let l = classpaths.len();
-    for i in 0..l {
-        if !classpaths[i + 1..l].contains(&classpaths[i]) {
-            cp.push_str(&classpaths[i].to_string_lossy());
-            cp.push(sep);
+    let mut seen_cp = HashSet::with_capacity(classpaths.len());
+    let mut deduped_cp = Vec::with_capacity(classpaths.len());
+    for path in classpaths.iter().rev() {
+        if seen_cp.insert(path) {
+            deduped_cp.push(path);
         }
+    }
+    let mut cp = String::new();
+    for path in deduped_cp.into_iter().rev() {
+        cp.push_str(&path.to_string_lossy());
+        cp.push(sep);
     }
 
     // 设置额外参数
@@ -363,23 +368,7 @@ pub async fn get_launch_command(
             .replace("${version_type}", game.game_type.as_str());
     }
 
-    // 处理依赖
-    let mut tasks = Vec::new();
-    let jar_path = dir.join(format!("{}.jar", game.version));
-    if needs_redownload(&jar_path, mc_sha1.as_deref()).await? {
-        remove_file_if_exists(&jar_path)?;
-        // 本体
-        let url = mc_url
-            .clone()
-            .replace("https://piston-meta.mojang.com", "{game_source}");
-        let mut task = DownloadTask::new(url, jar_path, mc_sha1.clone(), None, None);
-        task.size = mc_size;
-        tasks.push(task);
-    }
-
-    // 处理依赖
-
-    // json first
+    // 处理依赖：先确保资源索引存在，再并行校验本体、资源和依赖库
     let index_dir = game_path.join("assets").join("indexes");
     let index_path = index_dir.join(format!("{asset_index}.json"));
     if needs_redownload(&index_path, asset_index_sha1.as_deref()).await? {
@@ -394,20 +383,33 @@ pub async fn get_launch_command(
         .await?;
     }
 
-    // assets
-    tasks.append(&mut download_assets(game_path, &asset_index, "{assets_source}").await?);
-
-    // download libraries
-    tasks.append(
-        &mut download_libraries(
+    let jar_path = dir.join(format!("{}.jar", game.version));
+    let (jar_needs, assets, libs) = tokio::join!(
+        needs_redownload(&jar_path, mc_sha1.as_deref()),
+        download_assets(game_path, &asset_index, "{assets_source}"),
+        download_libraries(
             &libraries_json,
             game_path,
             &dir,
             "{libraries_source}",
             "{fabric_source}",
-        )
-        .await?,
+        ),
     );
+
+    let mut tasks = Vec::new();
+    if jar_needs? {
+        remove_file_if_exists(&jar_path)?;
+        // 本体
+        let url = mc_url
+            .clone()
+            .replace("https://piston-meta.mojang.com", "{game_source}");
+        let mut task = DownloadTask::new(url, jar_path, mc_sha1.clone(), None, None);
+        task.size = mc_size;
+        tasks.push(task);
+    }
+
+    tasks.append(&mut assets?);
+    tasks.append(&mut libs?);
 
     Ok((result, tasks))
 }

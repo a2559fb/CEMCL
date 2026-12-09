@@ -4,9 +4,8 @@ use log::{info, warn};
 use sha1::{Digest, Sha1};
 use std::env::consts as env;
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
-use tokio::io::AsyncReadExt;
 
 /// 检查参数是否可以添加
 pub fn check_rules(n: &serde_json::Value) -> bool {
@@ -84,24 +83,40 @@ static CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|
         .unwrap_or_default()
 });
 
-/// 计算文件的sha1（小写十六进制）
-pub async fn sha1_file(path: &Path) -> std::io::Result<String> {
-    let mut file = tokio::fs::File::open(path).await?;
+/// 同步计算文件的sha1（小写十六进制）
+pub fn sha1_file_blocking(path: &Path) -> std::io::Result<String> {
+    let mut file = fs::File::open(path)?;
     let mut hasher = Sha1::new();
-    let mut buf = vec![0u8; 64 * 1024];
+    let mut buf = vec![0u8; 128 * 1024];
     loop {
-        let n = file.read(&mut buf).await?;
-        if n == 0 {
-            break;
-        }
+        let n = match file.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
         hasher.update(&buf[..n]);
     }
     Ok(to_hex(&hasher.finalize()))
 }
 
+/// 计算文件的sha1（小写十六进制）
+pub async fn sha1_file(path: &Path) -> std::io::Result<String> {
+    let path = path.to_path_buf();
+    tokio::task::spawn_blocking(move || sha1_file_blocking(&path))
+        .await
+        .map_err(std::io::Error::other)?
+}
+
 /// 字节序列转小写十六进制
 pub fn to_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
 }
 
 /// 下载单个文件，用于下载json
@@ -136,18 +151,12 @@ pub async fn download(
 /// 下载并校验一次，校验失败时删除文件（不删除的话重试就会跳过写入）
 async fn download_once(url: &str, path: &Path, sha1: Option<&str>) -> Result<(), DLError> {
     let bytes = CLIENT.get(url).send().await?.bytes().await?;
-    tokio::fs::write(path, bytes).await?;
+    tokio::fs::write(path, &bytes).await?;
     let Some(sha1) = sha1 else {
         return Ok(());
     };
 
-    let actual = match sha1_file(path).await {
-        Ok(actual) => actual,
-        Err(e) => {
-            remove_invalid(path).await;
-            return Err(e.into());
-        }
-    };
+    let actual = to_hex(&Sha1::digest(&bytes));
     if actual.eq_ignore_ascii_case(sha1) {
         return Ok(());
     }

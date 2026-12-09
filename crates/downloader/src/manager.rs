@@ -1,5 +1,5 @@
 use dashmap::DashMap;
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::{
     sync::{Semaphore, broadcast},
     task::JoinHandle,
@@ -116,7 +116,7 @@ pub struct Config {
 pub struct DownloadManager {
     client: reqwest::Client,
     semaphore: Arc<Semaphore>,
-    tasks: Arc<DashMap<String, TaskSet>>,
+    tasks: Arc<DashMap<String, Arc<TaskSet>>>,
     config: Config,
     broadcast_sender: broadcast::Sender<TaskSetStatusInfo>,
 }
@@ -124,9 +124,14 @@ pub struct DownloadManager {
 impl DownloadManager {
     pub fn new(config: Config) -> Self {
         let (broadcast_sender, _) = broadcast::channel(64);
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(30))
+            .build()
+            .unwrap_or_default();
         let manager = Self {
-            client: reqwest::Client::new(),
-            semaphore: Arc::new(Semaphore::new(config.concurrency as usize)),
+            client,
+            semaphore: Arc::new(Semaphore::new(config.concurrency.max(1) as usize)),
             tasks: Arc::new(DashMap::new()),
             config,
             broadcast_sender,
@@ -150,10 +155,7 @@ impl DownloadManager {
                 interval.tick().await;
                 for entry in tasks.iter() {
                     let id = entry.key().clone();
-                    let task_set = entry.value();
-                    let status = task_set.get_status();
-                    let status_by_number = task_set.get_status_by_number();
-                    let progress = task_set.get_progress();
+                    let (status, status_by_number, progress) = entry.value().snapshot();
                     if sender
                         .send(TaskSetStatusInfo::new(
                             id,
@@ -172,16 +174,21 @@ impl DownloadManager {
     }
 
     pub fn add_taskset(&self, id: String, tasks: Vec<TaskInfo>) {
+        let patterns: Vec<(String, &String)> = self
+            .config
+            .mirrors
+            .iter()
+            .map(|(k, v)| (format!("{{{k}}}"), v))
+            .collect();
         let task_set = TaskSet::new(
             self.client.clone(),
             tasks
                 .into_iter()
                 .map(|mut v| {
-                    for (k, mirror) in self.config.mirrors.clone() {
-                        let k = format!("{{{k}}}");
-                        v.url = v.url.replace(&k, &mirror);
+                    for (k, mirror) in &patterns {
+                        v.url = v.url.replace(k, mirror);
                         if let Some(url) = &mut v.sha1_url {
-                            *url = url.replace(&k, &mirror);
+                            *url = url.replace(k, mirror);
                         }
                     }
                     v
@@ -189,28 +196,26 @@ impl DownloadManager {
                 .collect(),
             self.semaphore.clone(),
         );
-        self.tasks.insert(id, task_set);
+        self.tasks.insert(id, Arc::new(task_set));
     }
 
     pub fn start_taskset(
         &self,
         id: String,
     ) -> Result<JoinHandle<Result<(), DownloadTaskError>>, DownloadManagerError> {
-        let tasks = self.tasks.clone();
+        let task_set = self
+            .tasks
+            .get(id.as_str())
+            .map(|r| r.value().clone())
+            .ok_or(DownloadManagerError::TaskSetNotFound)?;
 
-        if !tasks.contains_key(&id) {
-            return Err(DownloadManagerError::TaskSetNotFound);
-        }
-
-        Ok(tokio::spawn(async move {
-            tasks.get(id.as_str()).unwrap().start().await
-        }))
+        Ok(tokio::spawn(async move { task_set.start().await }))
     }
 
     pub fn cancel_taskset(&self, id: String) -> JoinHandle<Result<(), DownloadManagerError>> {
-        let tasks = self.tasks.clone();
+        let task_set = self.tasks.get(id.as_str()).map(|r| r.value().clone());
         tokio::spawn(async move {
-            if let Some(task_set) = tasks.get(id.as_str()) {
+            if let Some(task_set) = task_set {
                 task_set.cancel().await.map_err(DownloadManagerError::from)
             } else {
                 Err(DownloadManagerError::TaskSetNotFound)
@@ -223,13 +228,30 @@ impl DownloadManager {
     }
 
     pub fn set_config(&mut self, config: Config) {
-        self.config = config
+        let old = self.config.concurrency.max(1) as usize;
+        let new = config.concurrency.max(1) as usize;
+        if new > old {
+            self.semaphore.add_permits(new - old);
+        } else if new < old {
+            let diff = old - new;
+            let forgotten = self.semaphore.forget_permits(diff);
+            let rem = diff - forgotten;
+            if rem > 0 {
+                let semaphore = self.semaphore.clone();
+                tokio::spawn(async move {
+                    if let Ok(permit) = semaphore.acquire_many_owned(rem as u32).await {
+                        permit.forget();
+                    }
+                });
+            }
+        }
+        self.config = config;
     }
 
     pub fn pause_taskset(&self, id: String) -> JoinHandle<Result<(), DownloadManagerError>> {
-        let tasks = self.tasks.clone();
+        let task_set = self.tasks.get(id.as_str()).map(|r| r.value().clone());
         tokio::spawn(async move {
-            if let Some(task_set) = tasks.get(id.as_str()) {
+            if let Some(task_set) = task_set {
                 task_set.pause().await.map_err(DownloadManagerError::from)
             } else {
                 Err(DownloadManagerError::TaskSetNotFound)
@@ -238,9 +260,9 @@ impl DownloadManager {
     }
 
     pub fn resume_taskset(&self, id: String) -> JoinHandle<Result<(), DownloadManagerError>> {
-        let tasks = self.tasks.clone();
+        let task_set = self.tasks.get(id.as_str()).map(|r| r.value().clone());
         tokio::spawn(async move {
-            if let Some(task_set) = tasks.get(id.as_str()) {
+            if let Some(task_set) = task_set {
                 task_set.resume().await.map_err(DownloadManagerError::from)
             } else {
                 Err(DownloadManagerError::TaskSetNotFound)

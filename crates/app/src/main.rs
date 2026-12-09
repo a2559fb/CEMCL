@@ -33,9 +33,24 @@ async fn main() {
     let mut app_window = AppWindow::new().unwrap();
     let update_sender = app_window.get_update_sender();
     let cmd_receiver = app_window.take_cmd_receiver().unwrap();
-    let mut rt = AppRuntime::new(update_sender, cmd_receiver).unwrap();
 
     tokio::spawn(async move {
+        // 读取配置、检测 Java 等较慢的初始化放到后台，窗口先显示出来
+        let rt = tokio::task::spawn_blocking(move || {
+            AppRuntime::new(update_sender, cmd_receiver).map_err(|e| e.to_string())
+        })
+        .await;
+        let mut rt = match rt {
+            Ok(Ok(rt)) => rt,
+            Ok(Err(e)) => {
+                error!("Failed to initialize: {e}");
+                std::process::exit(1);
+            }
+            Err(e) => {
+                error!("Failed to initialize: {e}");
+                std::process::exit(1);
+            }
+        };
         if let Err(e) = rt.run().await {
             error!("{e}")
         }

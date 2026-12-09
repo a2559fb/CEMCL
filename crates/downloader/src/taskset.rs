@@ -65,84 +65,99 @@ impl TaskSet {
         Self { tasks }
     }
 
-    pub fn get_status(&self) -> TaskSetStatus {
+    /// 一次遍历汇总按大小的状态、按数量的状态以及字节进度
+    pub fn snapshot(&self) -> (TaskSetStatus, TaskSetStatus, (u64, u64)) {
+        const UNKNOWN_TASK_SIZE_ESTIMATE: u64 = 1024 * 1024;
+
         let mut pending = false;
         let mut downloading = false;
         let mut paused = false;
-        let mut downloaded = 0;
-        let mut total = 0;
+        let mut terminal: Option<TaskSetStatus> = None;
+
+        let mut size_downloaded = 0;
+        let mut size_total = 0;
+        let mut num_completed = 0;
+        let mut num_total = 0;
+        let mut est_downloaded = 0;
+        let mut est_total = 0;
+
         for task in &self.tasks {
             let (d, t) = (
                 task.progress.0.load(Ordering::Relaxed),
                 task.progress.1.load(Ordering::Relaxed),
             );
+            let status = task.status();
+
             if t != 0 {
-                downloaded += d;
-                total += t;
+                size_downloaded += d;
+                size_total += t;
+                est_total += t.max(d);
             } else {
-                total += 1;
-            }
-
-            match *task.status.try_lock().unwrap() {
-                DownloadTaskStatus::Pending => pending = true,
-                DownloadTaskStatus::Downloading => {
-                    downloading = true;
+                size_total += 1;
+                if status == DownloadTaskStatus::Completed {
+                    size_downloaded += 1;
                 }
-                DownloadTaskStatus::Paused => paused = true,
-                DownloadTaskStatus::Failed => return TaskSetStatus::Failed,
-                DownloadTaskStatus::Completed => {
-                    if t == 0 {
-                        downloaded += 1;
-                    }
-                }
-                DownloadTaskStatus::Cancelled => return TaskSetStatus::Cancelled,
+                let size = task.expected_size.unwrap_or(UNKNOWN_TASK_SIZE_ESTIMATE);
+                est_total += size.max(d);
             }
-        }
-        if paused {
-            // Although tasks in the same taskset are designed to be paused together, we still need to consider unexpected cases.
-            TaskSetStatus::Paused(downloaded, total)
-        } else if downloading {
-            // If some are downloading while others are pending, it may be due to semaphore limits.
-            TaskSetStatus::Downloading(downloaded, total)
-        } else if pending {
-            // It means all the tasks are pending
-            TaskSetStatus::Pending(total)
-        } else {
-            // If failed or cancelled, the function should have returned.
-            TaskSetStatus::Completed(downloaded)
-        }
-    }
+            est_downloaded += d;
 
-    pub fn get_status_by_number(&self) -> TaskSetStatus {
-        let mut pending = false;
-        let mut downloading = false;
-        let mut paused = false;
-        let mut downloaded = 0;
-        let mut total = 0;
-        for task in &self.tasks {
-            total += 1;
-            match *task.status.try_lock().unwrap() {
+            num_total += 1;
+            match status {
                 DownloadTaskStatus::Pending => pending = true,
                 DownloadTaskStatus::Downloading => downloading = true,
                 DownloadTaskStatus::Paused => paused = true,
-                DownloadTaskStatus::Failed => return TaskSetStatus::Failed,
-                DownloadTaskStatus::Completed => downloaded += 1,
-                DownloadTaskStatus::Cancelled => return TaskSetStatus::Cancelled,
+                DownloadTaskStatus::Completed => num_completed += 1,
+                DownloadTaskStatus::Failed => {
+                    if terminal.is_none() {
+                        terminal = Some(TaskSetStatus::Failed);
+                    }
+                }
+                DownloadTaskStatus::Cancelled => {
+                    if terminal.is_none() {
+                        terminal = Some(TaskSetStatus::Cancelled);
+                    }
+                }
             }
         }
-        if paused {
+
+        if let Some(term) = terminal {
+            return (term.clone(), term, (est_downloaded, est_total));
+        }
+
+        let status = if paused {
             // Although tasks in the same taskset are designed to be paused together, we still need to consider unexpected cases.
-            TaskSetStatus::Paused(downloaded, total)
+            TaskSetStatus::Paused(size_downloaded, size_total)
         } else if downloading {
             // If some are downloading while others are pending, it may be due to semaphore limits.
-            TaskSetStatus::Downloading(downloaded, total)
+            TaskSetStatus::Downloading(size_downloaded, size_total)
         } else if pending {
             // It means all the tasks are pending
-            TaskSetStatus::Pending(total)
+            TaskSetStatus::Pending(size_total)
         } else {
             // If failed or cancelled, the function should have returned.
-            TaskSetStatus::Completed(downloaded)
-        }
+            TaskSetStatus::Completed(size_downloaded)
+        };
+
+        let status_by_number = if paused {
+            TaskSetStatus::Paused(num_completed, num_total)
+        } else if downloading {
+            TaskSetStatus::Downloading(num_completed, num_total)
+        } else if pending {
+            TaskSetStatus::Pending(num_total)
+        } else {
+            TaskSetStatus::Completed(num_completed)
+        };
+
+        (status, status_by_number, (est_downloaded, est_total))
+    }
+
+    pub fn get_status(&self) -> TaskSetStatus {
+        self.snapshot().0
+    }
+
+    pub fn get_status_by_number(&self) -> TaskSetStatus {
+        self.snapshot().1
     }
 
     /// Get the progress of the task set based on the total file size.
@@ -153,32 +168,14 @@ impl TaskSet {
     /// (which would make the progress jump backwards). Unknown sizes fall back to
     /// a rough per-file estimate, only for display purposes.
     pub fn get_progress(&self) -> (u64, u64) {
-        const UNKNOWN_TASK_SIZE_ESTIMATE: u64 = 1024 * 1024;
-
-        let mut downloaded = 0;
-        let mut total = 0;
-        for task in &self.tasks {
-            let (d, t) = (
-                task.progress.0.load(Ordering::Relaxed),
-                task.progress.1.load(Ordering::Relaxed),
-            );
-            let size = if t != 0 {
-                t
-            } else {
-                task.expected_size.unwrap_or(UNKNOWN_TASK_SIZE_ESTIMATE)
-            };
-            downloaded += d;
-            // Keep the total at least as large as what has already been written.
-            total += size.max(d);
-        }
-        (downloaded, total)
+        self.snapshot().2
     }
 
     pub async fn start(&self) -> Result<(), DownloadTaskError> {
         let mut handles = Vec::new();
 
         for task in &self.tasks {
-            let status = *task.status.try_lock()?;
+            let status = task.status();
             if status != DownloadTaskStatus::Pending {
                 // Only start pending tasks. Paused tasks should be resumed
                 // via the resume method.
@@ -217,7 +214,7 @@ impl TaskSet {
         let mut handles = Vec::new();
 
         for task in &self.tasks {
-            let status = *task.status.try_lock()?;
+            let status = task.status();
             match status {
                 DownloadTaskStatus::Pending => {
                     // The task has never been started

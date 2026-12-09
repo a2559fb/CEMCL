@@ -263,3 +263,41 @@ async fn duplicate_library_entries_produce_one_task_per_file() {
             .any(|t| t.save_path.ends_with("lib-1.0-natives-test.jar"))
     );
 }
+
+/// 从整合 jar 中只提取最匹配当前平台/架构的本地库
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+#[test]
+fn extract_lib_picks_matching_native_arch() {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+
+    let dir = temp_dir("extract-lib");
+    let jar_path = dir.join("natives.jar");
+    let natives_dir = dir.join("natives");
+
+    let file = std::fs::File::create(&jar_path).unwrap();
+    let mut writer = zip::ZipWriter::new(file);
+    let options = SimpleFileOptions::default();
+
+    writer.start_file("linux/x86/libfoo.so", options).unwrap();
+    writer.write_all(b"x86").unwrap();
+    writer.start_file("linux/x64/libfoo.so", options).unwrap();
+    writer.write_all(b"x64").unwrap();
+    writer.start_file("windows/foo.dll", options).unwrap();
+    writer.write_all(b"win").unwrap();
+    writer.start_file("libbar.so", options).unwrap();
+    writer.write_all(b"bar").unwrap();
+    writer.start_file("META-INF/MANIFEST.MF", options).unwrap();
+    writer.write_all(b"Manifest-Version: 1.0\n").unwrap();
+    writer.finish().unwrap();
+
+    mc::download::extract_lib(&natives_dir, &jar_path).unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(natives_dir.join("libfoo.so")).unwrap(),
+        "x64"
+    );
+    assert!(natives_dir.join("libbar.so").exists());
+    assert!(!natives_dir.join("foo.dll").exists());
+    assert!(!natives_dir.join("MANIFEST.MF").exists());
+}
