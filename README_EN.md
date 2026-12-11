@@ -1,5 +1,5 @@
 # CE Minecraft Launcher (CEMCL)
-constant-e's Minecraft: Java Edition Launcher
+a2559fb's Minecraft: Java Edition Launcher
 
 Language: [简体中文](README.md) | English
 
@@ -10,7 +10,7 @@ A Minecraft: Java Edition launcher using Rust and Slint.
 1. Install Rust
 2. Clone this repository
    ```sh
-   git clone https://github.com/constant-e/CEMCL.git
+   git clone https://github.com/a2559fb/CEMCL.git
    ```
 3. Build
    ```sh
@@ -21,7 +21,7 @@ A Minecraft: Java Edition launcher using Rust and Slint.
    ```
 
 ## Documents
-[Documents](https://constant-e.github.io/CEMCL/en/docs)
+[Documents](https://a2559fb.github.io/CEMCL/en/docs)
 
 ## Translating
 Run `crates/frontend/update_tranlations.sh` to update the .po files.

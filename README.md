@@ -1,5 +1,5 @@
 # CE Minecraft Launcher (CEMCL)
-constant-e's Minecraft: Java Edition Launcher
+a2559fb's Minecraft: Java Edition Launcher
 
 语言：简体中文 | [English](README_EN.md)
 
@@ -10,7 +10,7 @@ constant-e's Minecraft: Java Edition Launcher
 1. 安装Rust
 2. 克隆此仓库
    ```sh
-   git clone https://github.com/constant-e/CEMCL.git
+   git clone https://github.com/a2559fb/CEMCL.git
    ```
 3. 构建
    ```sh
@@ -21,7 +21,7 @@ constant-e's Minecraft: Java Edition Launcher
    ```
 
 ## 文档
-[文档](https://constant-e.github.io/CEMCL/docs)
+[文档](https://a2559fb.github.io/CEMCL/docs)
 
 ## 翻译
 运行`crates/frontend/update_tranlations.sh`以更新po文件。

@@ -5,7 +5,7 @@ description: "CEMCL 项目结构与规范：6 个 crate 与依赖图、AppRuntim
 # CEMCL 项目总结（结构、规范、风格）
 
 > 依源码核对于 2026-10-31。
-> 仓库 constant-e/CEMCL，版本 0.3.1，Rust edition 2024。
+> 仓库 a2559fb/CEMCL，版本 0.3.1，Rust edition 2024。
 
 ## 1. 项目概览
 
