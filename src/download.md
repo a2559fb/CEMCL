@@ -16,18 +16,18 @@
 8. 修复一些小bug。
 
 **下载链接：**
-[Linux](https://github.com/constant-e/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-linux-x86_64) |
-[macOS](https://github.com/constant-e/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-macos-arm64) |
-[Windows](https://github.com/constant-e/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-windows-x86_64.exe)
+[Linux](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-linux-x86_64) |
+[macOS](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-macos-arm64) |
+[Windows](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-windows-x86_64.exe)
 
 ## GitHub CI
-请前往[GitHub Actions](https://github.com/constant-e/CEMCL/actions)获取。
+请前往[GitHub Actions](https://github.com/a2559fb/CEMCL/actions)获取。
 
 ## 构建
 1. 安装Rust
 2. 克隆此仓库
    ```sh
-   git clone https://github.com/constant-e/CEMCL.git
+   git clone https://github.com/a2559fb/CEMCL.git
    ```
 3. 构建
    ```sh

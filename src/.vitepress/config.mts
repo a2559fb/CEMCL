@@ -62,7 +62,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/constant-e/CEMCL' }
+      { icon: 'github', link: 'https://github.com/a2559fb/CEMCL' }
     ]
   }
 })

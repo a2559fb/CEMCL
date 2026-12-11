@@ -16,18 +16,18 @@
 7. Improved version configuration management.
 8. Fixed some minor bugs.
 
-**Download Links:** [Linux](https://github.com/constant-e/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-linux-x86_64) |
-[macOS](https://github.com/constant-e/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-macos-arm64) |
-[Windows](https://github.com/constant-e/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-windows-x86_64.exe)
+**Download Links:** [Linux](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-linux-x86_64) |
+[macOS](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-macos-arm64) |
+[Windows](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-windows-x86_64.exe)
 
 ## GitHub CI
-Get it in [GitHub Actions](https://github.com/constant-e/CEMCL/actions).
+Get it in [GitHub Actions](https://github.com/a2559fb/CEMCL/actions).
 
 ## Build
 1. Install Rust
 2. Clone this repository
    ```sh
-   git clone https://github.com/constant-e/CEMCL.git
+   git clone https://github.com/a2559fb/CEMCL.git
    ```
 3. Build
    ```sh
