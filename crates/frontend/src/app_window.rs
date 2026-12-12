@@ -47,6 +47,27 @@ pub enum UICommand {
     RequestLogin,
     ResumeTaskSet(String),
     CancelTaskSet(String),
+    SearchResources(
+        crate::resources::ResourceSource,
+        crate::resources::ResourceKind,
+        String,
+    ),
+    /// Source, kind, project id, game index
+    GetResourceVersions(
+        crate::resources::ResourceSource,
+        crate::resources::ResourceKind,
+        String,
+        i32,
+    ),
+    /// Source, kind, project id, version id, game index
+    DownloadResource(
+        crate::resources::ResourceSource,
+        crate::resources::ResourceKind,
+        String,
+        String,
+        i32,
+    ),
+    OpenResourcePage(String),
     SetConfig(Config),
     SetDefaultJava(i32),
     Start(u32, u32),
@@ -82,6 +103,18 @@ pub enum UIUpdate {
     SetJavaCheckResult(ui::JavaCheckResult, String),
     SetOfflineAccount(Account),
     SetTaskSetList(Vec<crate::downloader::TaskSetInfo>),
+    /// Source, kind and the project list
+    SetResourceList(
+        crate::resources::ResourceSource,
+        crate::resources::ResourceKind,
+        Vec<crate::resources::ResourceProject>,
+    ),
+    /// Project id and its details; the UI drops responses for another project
+    SetResourceDetails(String, crate::resources::ResourceDetails),
+    /// Project id and its versions; the UI drops responses for another project
+    SetResourceVersions(String, Vec<crate::resources::ResourceVersion>),
+    /// Clear the Resources page loading indicators
+    SetResourceIdle,
     SetVersion(String),
     /// Localized error category and its raw detail to display in the message box
     ShowMsgBox(msg_box::MsgID, String),
@@ -342,6 +375,99 @@ impl AppWindow {
         let tx = cmd_tx.clone();
         ui.on_cancel_taskset(move |id| {
             if let Err(e) = tx.send(UICommand::CancelTaskSet(id.into())) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_search_resource(move |source, kind, query| {
+            let (Some(source), Some(kind)) = (
+                crate::resources::ResourceSource::from_index(source),
+                crate::resources::ResourceKind::from_index(kind),
+            ) else {
+                error!("Invalid resource source or kind");
+                return;
+            };
+            if let Err(e) = tx.send(UICommand::SearchResources(source, kind, query.into())) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_resource_opened(move |source, kind, query| {
+            let (Some(source), Some(kind)) = (
+                crate::resources::ResourceSource::from_index(source),
+                crate::resources::ResourceKind::from_index(kind),
+            ) else {
+                error!("Invalid resource source or kind");
+                return;
+            };
+            if let Err(e) = tx.send(UICommand::SearchResources(source, kind, query.into())) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_select_resource_project(move |source, kind, project, instance| {
+            let (Some(source), Some(kind)) = (
+                crate::resources::ResourceSource::from_index(source),
+                crate::resources::ResourceKind::from_index(kind),
+            ) else {
+                error!("Invalid resource source or kind");
+                return;
+            };
+            if let Err(e) = tx.send(UICommand::GetResourceVersions(
+                source,
+                kind,
+                project.into(),
+                instance,
+            )) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_change_resource_instance(move |source, kind, project, instance| {
+            let (Some(source), Some(kind)) = (
+                crate::resources::ResourceSource::from_index(source),
+                crate::resources::ResourceKind::from_index(kind),
+            ) else {
+                error!("Invalid resource source or kind");
+                return;
+            };
+            if let Err(e) = tx.send(UICommand::GetResourceVersions(
+                source,
+                kind,
+                project.into(),
+                instance,
+            )) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_open_resource_page(move |url| {
+            if let Err(e) = tx.send(UICommand::OpenResourcePage(url.into())) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_download_resource(move |source, kind, project, version, instance| {
+            let (Some(source), Some(kind)) = (
+                crate::resources::ResourceSource::from_index(source),
+                crate::resources::ResourceKind::from_index(kind),
+            ) else {
+                error!("Invalid resource source or kind");
+                return;
+            };
+            if let Err(e) = tx.send(UICommand::DownloadResource(
+                source,
+                kind,
+                project.into(),
+                version.into(),
+                instance,
+            )) {
                 error!("{e}");
             }
         });
@@ -697,6 +823,62 @@ impl AppWindow {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
                     ui.set_unfinished_list(crate::downloader::ui_task_set_list(&unfinished));
                     ui.set_finished_list(crate::downloader::ui_task_set_list(&finished));
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::SetResourceList(source, kind, list) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    // Ignore responses for a source/kind the user already switched away from
+                    if ui.get_resource_source() != source.index()
+                        || ui.get_resource_kind() != kind.index()
+                    {
+                        return;
+                    }
+                    ui.set_resource_results(crate::resources::ui_resource_project_list(&list));
+                    ui.set_resource_details(Default::default());
+                    ui.set_resource_searching(false);
+                    ui.set_resource_selected_project(-1);
+                    ui.set_resource_selected_version(-1);
+                    ui.set_resource_project_id("".into());
+                    ui.set_resource_versions(Default::default());
+                    ui.set_resource_version_model(Default::default());
+                    ui.set_resource_version_ids(Default::default());
+                    ui.set_resource_loading_versions(false);
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::SetResourceDetails(project, details) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    if ui.get_resource_project_id() != project.as_str() {
+                        return;
+                    }
+                    ui.set_resource_details(crate::resources::ui_resource_details(&details));
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::SetResourceVersions(project, list) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    if ui.get_resource_project_id() != project.as_str() {
+                        return;
+                    }
+                    ui.set_resource_versions(crate::resources::ui_resource_version_list(&list));
+                    ui.set_resource_version_model(crate::resources::ui_resource_version_model(
+                        &list,
+                    ));
+                    ui.set_resource_version_ids(crate::resources::ui_resource_version_ids(&list));
+                    ui.set_resource_loading_versions(false);
+                    ui.set_resource_selected_version(if list.is_empty() { -1 } else { 0 });
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::SetResourceIdle => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    ui.set_resource_searching(false);
+                    ui.set_resource_loading_versions(false);
                 }) {
                     error!("{e}")
                 }

@@ -7,6 +7,7 @@ mod errors;
 mod game;
 pub mod java;
 mod launch;
+pub mod resources;
 pub mod runtime;
 mod tasks;
 mod ui;

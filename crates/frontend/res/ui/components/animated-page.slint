@@ -1,0 +1,40 @@
+//! 可复用的页面切换容器：用 active 控制一页的进入/退出动画。
+//!
+//! 用法：把多个 AnimatedPage 放进同一个非布局容器（例如 Rectangle），
+//! 同一时间只让一个页面的 active 为 true。详情页这类需要盖住上一页的页面
+//! 使用 hide-when-inactive: true；返回时要保留在下面做淡出的列表页使用
+//! hide-when-inactive: false。
+export component AnimatedPage inherits Rectangle {
+    in property <bool> active: true;
+    /// 非激活时相对目标位置的水平偏移
+    in property <length> hidden-x: 0px;
+    /// 非激活时相对目标位置的垂直偏移（页面切换默认做小幅上升/下降）
+    in property <length> hidden-y: 16px;
+    /// 非激活时的透明度
+    in property <float> hidden-opacity: 0.0;
+    /// true: 非激活时立即隐藏，避免遮挡底层页面；false: 保留可见以播放退场动画
+    in property <bool> hide-when-inactive: true;
+    in property <duration> duration: 200ms;
+
+    width: 100%;
+    height: 100%;
+    visible: active || !hide-when-inactive;
+    x: active ? 0px : hidden-x;
+    y: active ? 0px : hidden-y;
+    opacity: active ? 1.0 : hidden-opacity;
+
+    animate x {
+        duration: root.duration;
+        easing: ease-out;
+    }
+    animate y {
+        duration: root.duration;
+        easing: ease-out;
+    }
+    animate opacity {
+        duration: root.duration;
+        easing: ease-out;
+    }
+
+    @children
+}

@@ -5,6 +5,7 @@ pub mod game;
 pub mod home;
 pub mod java;
 mod msg_box;
+pub mod resources;
 mod settings;
 pub mod ui;
 

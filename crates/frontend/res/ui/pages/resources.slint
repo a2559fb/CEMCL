@@ -1,0 +1,430 @@
+import { Button, ComboBox, LineEdit, Palette, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { AnimatedPage } from "../components/components.slint";
+
+export enum ResourceSource {
+    Modrinth,
+    ModrinthMirror,
+    CurseForge
+}
+
+export enum ResourceKind {
+    Mod,
+    Modpack,
+    Shader
+}
+
+export struct ResourceProject {
+    id: string,
+    name: string,
+    description: string,
+    author: string,
+    downloads: string,
+}
+
+export struct ResourceVersion {
+    id: string,
+    name: string,
+    game-versions: string,
+    filename: string,
+    size: string,
+}
+
+export struct ResourceDetails {
+    name: string,
+    summary: string,
+    description: string,
+    categories: string,
+    loaders: string,
+    downloads: string,
+    updated: string,
+    license: string,
+    url: string,
+}
+
+component ProjectItem inherits Rectangle {
+    in property <ResourceProject> project;
+    in property <bool> selected;
+
+    callback clicked();
+
+    background: selected ? Palette.alternate-background : Palette.control-background;
+    border-radius: 8px;
+    border-width: selected ? 1px : 0px;
+    border-color: Palette.accent-background;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+
+    VerticalLayout {
+        padding: StyleMetrics.layout-padding;
+        spacing: 2px;
+
+        Text {
+            text: project.name;
+            font-weight: 700;
+            overflow: elide;
+        }
+
+        Text {
+            text: project.author + " · " + project.downloads;
+            opacity: 0.7;
+            overflow: elide;
+        }
+
+        Text {
+            text: project.description;
+            overflow: elide;
+        }
+    }
+
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+export component ResourcesPage inherits VerticalBox {
+    in-out property <[ResourceProject]> results: [];
+    in-out property <[ResourceVersion]> versions: [];
+    in-out property <ResourceDetails> details;
+    // Formatted version labels and ids, kept in the same order as `versions`
+    in-out property <[string]> version-model: [];
+    in-out property <[string]> version-ids: [];
+    in-out property <[string]> instance-model: [];
+    in-out property <int> instance-index: 0;
+    in-out property <int> selected-project: -1;
+    in-out property <int> selected-version: -1;
+    // Id of the selected project; also tags version responses
+    in-out property <string> project-id: "";
+    in-out property <int> source: 0;
+    in-out property <int> kind: 0;
+    in-out property <string> query: "";
+    in-out property <bool> searching: false;
+    in-out property <bool> loading-versions: false;
+
+    callback search(source: int, kind: int, query: string);
+    callback project-selected(source: int, kind: int, project: string, instance: int);
+    callback instance-changed(source: int, kind: int, project: string, instance: int);
+    callback download(source: int, kind: int, project: string, version: string, instance: int);
+    callback open-page(url: string);
+
+    function clear-details() {
+        root.details = {
+            name: "",
+            summary: "",
+            description: "",
+            categories: "",
+            loaders: "",
+            downloads: "",
+            updated: "",
+            license: "",
+            url: "",
+        };
+    }
+
+    function do-search() {
+        if (root.searching) {
+            return;
+        }
+        root.selected-project = -1;
+        root.project-id = "";
+        root.selected-version = -1;
+        root.clear-details();
+        root.results = [];
+        root.versions = [];
+        root.version-model = [];
+        root.version-ids = [];
+        root.searching = true;
+        root.search(root.source, root.kind, root.query);
+    }
+
+    function selected-name() -> string {
+        if (root.selected-project >= 0 && root.selected-project < root.results.length) {
+            return root.results[root.selected-project].name;
+        }
+        return "";
+    }
+
+    // 返回列表页；清空选中状态，丢弃仍在途的详情/版本响应
+    function close-details() {
+        root.selected-project = -1;
+        root.project-id = "";
+        root.selected-version = -1;
+        root.clear-details();
+        root.versions = [];
+        root.version-model = [];
+        root.version-ids = [];
+        root.loading-versions = false;
+    }
+
+    Rectangle {
+        clip: true;
+        horizontal-stretch: 1;
+        vertical-stretch: 1;
+
+        // 列表页：搜索 + 资源卡片
+        AnimatedPage {
+            active: root.selected-project < 0;
+            hidden-y: 6px;
+            hidden-opacity: 0.85;
+            hide-when-inactive: false;
+
+            VerticalLayout {
+                spacing: StyleMetrics.layout-spacing;
+
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+
+                    source-box := ComboBox {
+                        model: ["Modrinth", "Modrinth (MCIM)", "CurseForge"];
+                        current-index: root.source;
+                        enabled: !root.searching;
+                        selected => {
+                            root.source = source-box.current-index;
+                            root.do-search();
+                        }
+                    }
+
+                    kind-box := ComboBox {
+                        model: [@tr("Mods"), @tr("Modpacks"), @tr("Shaders")];
+                        current-index: root.kind;
+                        enabled: !root.searching;
+                        selected => {
+                            root.kind = kind-box.current-index;
+                            root.do-search();
+                        }
+                    }
+
+                    search-box := LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: @tr("Search mods, modpacks and shaders");
+                        text <=> root.query;
+                        accepted(text) => { root.do-search(); }
+                    }
+
+                    Button {
+                        text: @tr("Search");
+                        enabled: !root.searching;
+                        clicked => { root.do-search(); }
+                    }
+                }
+
+                if root.searching || root.results.length == 0 : Text {
+                    text: root.searching ? @tr("Loading...") : @tr("No results");
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: StyleMetrics.layout-spacing;
+
+                        for project[index] in root.results : ProjectItem {
+                            project: project;
+                            selected: index == root.selected-project;
+                            clicked => {
+                                root.selected-project = index;
+                                root.project-id = project.id;
+                                root.selected-version = -1;
+                                root.clear-details();
+                                root.versions = [];
+                                root.version-model = [];
+                                root.version-ids = [];
+                                root.loading-versions = true;
+                                root.project-selected(
+                                    root.source,
+                                    root.kind,
+                                    project.id,
+                                    root.instance-model.length > 0 ? root.instance-index : -1
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 详情页：从右侧滑入
+        AnimatedPage {
+            background: Palette.background;
+            active: root.selected-project >= 0;
+            hidden-y: 10px;
+            hidden-opacity: 0.0;
+            hide-when-inactive: true;
+
+            VerticalLayout {
+                spacing: StyleMetrics.layout-spacing;
+
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+
+                    Button {
+                        text: @tr("Back");
+                        clicked => { root.close-details(); }
+                    }
+
+                    Text {
+                        text: root.details.name != "" ? root.details.name : root.selected-name();
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: StyleMetrics.layout-spacing;
+
+                        if root.selected-project >= 0 && root.selected-project < root.results.length : Text {
+                            text: root.results[root.selected-project].author + " · "
+                                + (root.details.downloads != "" ? root.details.downloads : root.results[root.selected-project].downloads);
+                            opacity: 0.7;
+                            wrap: word-wrap;
+                        }
+
+                        if root.details.loaders != "" : Text {
+                            text: @tr("Loaders: {0}", root.details.loaders);
+                            wrap: word-wrap;
+                        }
+
+                        if root.details.categories != "" : Text {
+                            text: @tr("Categories: {0}", root.details.categories);
+                            wrap: word-wrap;
+                        }
+
+                        if root.details.updated != "" : Text {
+                            text: @tr("Updated: {0}", root.details.updated);
+                            wrap: word-wrap;
+                        }
+
+                        if root.details.license != "" : Text {
+                            text: @tr("License: {0}", root.details.license);
+                            wrap: word-wrap;
+                        }
+
+                        if root.details.url != "" : Button {
+                            text: @tr("Open project page");
+                            clicked => { root.open-page(root.details.url); }
+                        }
+
+                        if root.details.summary != "" : Text {
+                            text: root.details.summary;
+                            wrap: word-wrap;
+                        }
+
+                        Rectangle {
+                            height: 1px;
+                            background: Palette.border;
+                        }
+
+                        Text {
+                            text: @tr("Versions");
+                            font-weight: 700;
+                        }
+
+                        Text {
+                            text: @tr("Instance");
+                        }
+
+                        if root.instance-model.length > 0 : instance-box := ComboBox {
+                            model: root.instance-model;
+                            current-index: root.instance-index;
+                            selected => {
+                                root.instance-index = instance-box.current-index;
+                                if (root.project-id != "" && root.instance-model.length > 0) {
+                                    root.loading-versions = true;
+                                    root.instance-changed(root.source, root.kind, root.project-id, root.instance-index);
+                                }
+                            }
+                        }
+
+                        if root.instance-model.length == 0 : Text {
+                            text: @tr("Add a Minecraft version to download resources.");
+                            wrap: word-wrap;
+                        }
+
+                        if root.loading-versions : Text {
+                            text: @tr("Loading...");
+                        }
+
+                        if !root.loading-versions && root.project-id != "" : version-box := ComboBox {
+                            model: root.version-model;
+                            current-index: root.selected-version;
+                            enabled: root.version-model.length > 0;
+                            selected => { root.selected-version = version-box.current-index; }
+                        }
+
+                        if root.selected-version >= 0 && root.selected-version < root.versions.length : VerticalLayout {
+                            spacing: 2px;
+
+                            Text {
+                                text: @tr("File: {0}", root.versions[root.selected-version].filename);
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: @tr("Size: {0}", root.versions[root.selected-version].size);
+                            }
+
+                            Text {
+                                text: @tr("Game versions: {0}", root.versions[root.selected-version].game-versions);
+                                overflow: elide;
+                            }
+                        }
+
+                        if root.details.description != "" : VerticalLayout {
+                            spacing: StyleMetrics.layout-spacing;
+
+                            Rectangle {
+                                height: 1px;
+                                background: Palette.border;
+                            }
+
+                            Text {
+                                text: @tr("Description");
+                                font-weight: 700;
+                            }
+
+                            Text {
+                                text: root.details.description;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: @tr("Downloads go to the selected instance's mods, shaderpacks or modpacks folder.");
+                    wrap: word-wrap;
+                }
+
+                Button {
+                    text: @tr("Download");
+                    enabled: root.selected-project >= 0
+                        && root.selected-version >= 0
+                        && root.version-model.length > 0
+                        && root.instance-model.length > 0
+                        && root.instance-index >= 0
+                        && !root.loading-versions;
+                    clicked => {
+                        if (root.selected-project >= 0
+                            && root.selected-version >= 0
+                            && root.selected-version < root.version-ids.length
+                            && root.instance-index >= 0) {
+                            root.download(
+                                root.source,
+                                root.kind,
+                                root.results[root.selected-project].id,
+                                root.version-ids[root.selected-version],
+                                root.instance-index
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

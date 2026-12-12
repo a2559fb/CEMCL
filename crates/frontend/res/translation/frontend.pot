@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-12 10:58+0000\n"
+"POT-Creation-Date: 2026-12-12 13:04+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -362,6 +362,117 @@ msgctxt "SettingsPage"
 msgid "Credits:\n"
 msgstr ""
 
+#: pages/resources.slint:187
+msgctxt "ResourcesPage"
+msgid "Mods"
+msgstr ""
+
+#: pages/resources.slint:187
+msgctxt "ResourcesPage"
+msgid "Modpacks"
+msgstr ""
+
+#: pages/resources.slint:187
+msgctxt "ResourcesPage"
+msgid "Shaders"
+msgstr ""
+
+#: pages/resources.slint:198
+msgctxt "ResourcesPage"
+msgid "Search mods, modpacks and shaders"
+msgstr ""
+
+#: pages/resources.slint:204
+msgctxt "ResourcesPage"
+msgid "Search"
+msgstr ""
+
+#: pages/resources.slint:211 pages/resources.slint:350
+msgctxt "ResourcesPage"
+msgid "Loading..."
+msgstr ""
+
+#: pages/resources.slint:211
+msgctxt "ResourcesPage"
+msgid "No results"
+msgstr ""
+
+#: pages/resources.slint:261
+msgctxt "ResourcesPage"
+msgid "Back"
+msgstr ""
+
+#: pages/resources.slint:289
+msgctxt "ResourcesPage"
+msgid "Loaders: {0}"
+msgstr ""
+
+#: pages/resources.slint:294
+msgctxt "ResourcesPage"
+msgid "Categories: {0}"
+msgstr ""
+
+#: pages/resources.slint:299
+msgctxt "ResourcesPage"
+msgid "Updated: {0}"
+msgstr ""
+
+#: pages/resources.slint:304
+msgctxt "ResourcesPage"
+msgid "License: {0}"
+msgstr ""
+
+#: pages/resources.slint:309
+msgctxt "ResourcesPage"
+msgid "Open project page"
+msgstr ""
+
+#: pages/resources.slint:324
+msgctxt "ResourcesPage"
+msgid "Versions"
+msgstr ""
+
+#: pages/resources.slint:329
+msgctxt "ResourcesPage"
+msgid "Instance"
+msgstr ""
+
+#: pages/resources.slint:345
+msgctxt "ResourcesPage"
+msgid "Add a Minecraft version to download resources."
+msgstr ""
+
+#: pages/resources.slint:364
+msgctxt "ResourcesPage"
+msgid "File: {0}"
+msgstr ""
+
+#: pages/resources.slint:369
+msgctxt "ResourcesPage"
+msgid "Size: {0}"
+msgstr ""
+
+#: pages/resources.slint:373
+msgctxt "ResourcesPage"
+msgid "Game versions: {0}"
+msgstr ""
+
+#: pages/resources.slint:387
+msgctxt "ResourcesPage"
+msgid "Description"
+msgstr ""
+
+#: pages/resources.slint:400
+msgctxt "ResourcesPage"
+msgid ""
+"Downloads go to the selected instance's mods, shaderpacks or modpacks folder."
+msgstr ""
+
+#: pages/resources.slint:405
+msgctxt "ResourcesPage"
+msgid "Download"
+msgstr ""
+
 #: dialogs/game/add-game-dialog.slint:7 dialogs/game/add-game-dialog.slint:55
 msgctxt "AddGameDialog"
 msgid "Add a Game"
@@ -679,204 +790,209 @@ msgctxt "AskDialog"
 msgid "Delete Game"
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:33 dialogs/msg-box-dialog.slint:59
+#: dialogs/msg-box-dialog.slint:34 dialogs/msg-box-dialog.slint:60
 msgctxt "MsgBoxDialog"
 msgid "Error"
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:72
+#: dialogs/msg-box-dialog.slint:73
 msgctxt "MsgBoxDialog"
 msgid "Details: {0}"
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:91
+#: dialogs/msg-box-dialog.slint:92
 msgctxt "MsgBoxDialog"
 msgid ""
 "Failed to load the account list: the account configuration file is invalid. "
 "Check account.json or add the account again."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:94
+#: dialogs/msg-box-dialog.slint:95
 msgctxt "MsgBoxDialog"
 msgid "No login session was found. Please log in again."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:97
+#: dialogs/msg-box-dialog.slint:98
 msgctxt "MsgBoxDialog"
 msgid ""
 "The network client returned an error. Check the download source settings and "
 "retry."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:100
+#: dialogs/msg-box-dialog.slint:101
 msgctxt "MsgBoxDialog"
 msgid ""
 "Connection failed. Check your network connection and the download source "
 "settings."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:103
+#: dialogs/msg-box-dialog.slint:104
 msgctxt "MsgBoxDialog"
 msgid "The target directory is not empty. Choose an empty directory."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:106
+#: dialogs/msg-box-dialog.slint:107
 msgctxt "MsgBoxDialog"
 msgid ""
 "Download failed. Check your network connection and the download source "
 "settings, then retry."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:109
+#: dialogs/msg-box-dialog.slint:110
 msgctxt "MsgBoxDialog"
 msgid "The target file already exists. Delete or rename it and retry."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:112
+#: dialogs/msg-box-dialog.slint:113
 msgctxt "MsgBoxDialog"
 msgid "A file is in use by another program. Close the program and retry."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:115
+#: dialogs/msg-box-dialog.slint:116
 msgctxt "MsgBoxDialog"
 msgid "A required file was not found. It may have been moved or deleted."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:118
+#: dialogs/msg-box-dialog.slint:119
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Minecraft version configuration is invalid. Re-add the version or check "
 "its JSON file."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:121
+#: dialogs/msg-box-dialog.slint:122
 msgctxt "MsgBoxDialog"
 msgid "The operation was interrupted."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:124
+#: dialogs/msg-box-dialog.slint:125
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Java path configuration is invalid. Check the configured Java "
 "installation path."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:127
+#: dialogs/msg-box-dialog.slint:128
 msgctxt "MsgBoxDialog"
 msgid "No Java executable was found at the configured path."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:130
+#: dialogs/msg-box-dialog.slint:131
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Java release file is invalid. Check the Java installation or reinstall "
 "Java."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:133
+#: dialogs/msg-box-dialog.slint:134
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher configuration (config.json) is invalid. Fix or delete it and "
 "restart the launcher."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:136
+#: dialogs/msg-box-dialog.slint:137
 msgctxt "MsgBoxDialog"
 msgid ""
 "Failed to install the mod loader. The installer did not finish successfully; "
 "check the log and that the selected Java version can run the installer."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:139
+#: dialogs/msg-box-dialog.slint:140
 msgctxt "MsgBoxDialog"
 msgid "The saved login data is invalid. Please log in again."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:142
+#: dialogs/msg-box-dialog.slint:143
 msgctxt "MsgBoxDialog"
 msgid "The network is unavailable. Check your network connection."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:145
+#: dialogs/msg-box-dialog.slint:146
 msgctxt "MsgBoxDialog"
 msgid "Permission denied. Check the permissions of the launcher data directory."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:148
+#: dialogs/msg-box-dialog.slint:149
 msgctxt "MsgBoxDialog"
 msgid "A network request failed. Check your network connection and retry."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:151
+#: dialogs/msg-box-dialog.slint:152
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal communication failed. Please restart the launcher."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:154
+#: dialogs/msg-box-dialog.slint:155
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal state synchronization failed. Please retry or "
 "restart the launcher."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:157
+#: dialogs/msg-box-dialog.slint:158
 msgctxt "MsgBoxDialog"
 msgid "The selected item no longer exists. Refresh the list and try again."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:160
+#: dialogs/msg-box-dialog.slint:161
 msgctxt "MsgBoxDialog"
 msgid "The download task was not found. It may have finished or been removed."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:163
+#: dialogs/msg-box-dialog.slint:164
 msgctxt "MsgBoxDialog"
 msgid "An unknown error occurred. Check the log for details."
 msgstr ""
 
 #. Localized suffix for incompatible Java versions, read from Rust
-#: app-window.slint:36
+#: app-window.slint:50
 msgctxt "AppWindow"
 msgid "not compatible"
 msgstr ""
 
-#: app-window.slint:41 app-window.slint:81
+#: app-window.slint:55 app-window.slint:102
 msgctxt "AppWindow"
 msgid "Account"
 msgstr ""
 
-#: app-window.slint:43
+#: app-window.slint:57
 msgctxt "AppWindow"
 msgid "Minecraft Version"
 msgstr ""
 
-#: app-window.slint:44 app-window.slint:81
+#: app-window.slint:58 app-window.slint:102
 msgctxt "AppWindow"
 msgid "Downloader"
 msgstr ""
 
-#: app-window.slint:45
+#: app-window.slint:59 app-window.slint:102
+msgctxt "AppWindow"
+msgid "Resources"
+msgstr ""
+
+#: app-window.slint:60
 msgctxt "AppWindow"
 msgid "Java Installations"
 msgstr ""
 
-#: app-window.slint:46 app-window.slint:81
+#: app-window.slint:61 app-window.slint:102
 msgctxt "AppWindow"
 msgid "Settings"
 msgstr ""
 
-#: app-window.slint:81
+#: app-window.slint:102
 msgctxt "AppWindow"
 msgid "Home"
 msgstr ""
 
-#: app-window.slint:81
+#: app-window.slint:102
 msgctxt "AppWindow"
 msgid "Games"
 msgstr ""
 
-#: app-window.slint:81
+#: app-window.slint:102
 msgctxt "AppWindow"
 msgid "Java"
 msgstr ""

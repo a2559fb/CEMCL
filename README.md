@@ -47,6 +47,8 @@ a2559fb's Minecraft: Java Edition Launcher
 13. [uuid](https://crates.io/crates/uuid)：UUID生成
 14. [webbrowser](https://crates.io/crates/webbrowser)：打开浏览器
 15. [zip](https://crates.io/crates/zip)：解压缩
+16. [Modrinth](https://modrinth.com/)：Mod、整合包与光影信息及文件
+17. [MCIM](https://www.mcimirror.top/)：Modrinth 与 CurseForge 镜像
 
 ## 许可证
 Apache License 2.0

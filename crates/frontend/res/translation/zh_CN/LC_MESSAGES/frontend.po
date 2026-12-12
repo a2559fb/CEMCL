@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-12 10:58+0000\n"
+"POT-Creation-Date: 2026-12-12 13:04+0000\n"
 "PO-Revision-Date: 2026-04-10 18:06+0800\n"
 "Last-Translator:  <fmn_tzx@outlook.com>\n"
 "Language-Team: Chinese (simplified) <i18n-zh@googlegroups.com>\n"
@@ -362,6 +362,117 @@ msgctxt "SettingsPage"
 msgid "Credits:\n"
 msgstr "鸣谢：\n"
 
+#: pages/resources.slint:187
+msgctxt "ResourcesPage"
+msgid "Mods"
+msgstr "模组"
+
+#: pages/resources.slint:187
+msgctxt "ResourcesPage"
+msgid "Modpacks"
+msgstr "整合包"
+
+#: pages/resources.slint:187
+msgctxt "ResourcesPage"
+msgid "Shaders"
+msgstr "光影"
+
+#: pages/resources.slint:198
+msgctxt "ResourcesPage"
+msgid "Search mods, modpacks and shaders"
+msgstr "搜索模组、整合包与光影"
+
+#: pages/resources.slint:204
+msgctxt "ResourcesPage"
+msgid "Search"
+msgstr "搜索"
+
+#: pages/resources.slint:211 pages/resources.slint:350
+msgctxt "ResourcesPage"
+msgid "Loading..."
+msgstr "加载中..."
+
+#: pages/resources.slint:211
+msgctxt "ResourcesPage"
+msgid "No results"
+msgstr "没有结果"
+
+#: pages/resources.slint:261
+msgctxt "ResourcesPage"
+msgid "Back"
+msgstr "返回"
+
+#: pages/resources.slint:289
+msgctxt "ResourcesPage"
+msgid "Loaders: {0}"
+msgstr "加载器：{0}"
+
+#: pages/resources.slint:294
+msgctxt "ResourcesPage"
+msgid "Categories: {0}"
+msgstr "分类：{0}"
+
+#: pages/resources.slint:299
+msgctxt "ResourcesPage"
+msgid "Updated: {0}"
+msgstr "更新时间：{0}"
+
+#: pages/resources.slint:304
+msgctxt "ResourcesPage"
+msgid "License: {0}"
+msgstr "许可证：{0}"
+
+#: pages/resources.slint:309
+msgctxt "ResourcesPage"
+msgid "Open project page"
+msgstr "打开项目页面"
+
+#: pages/resources.slint:324
+msgctxt "ResourcesPage"
+msgid "Versions"
+msgstr "版本"
+
+#: pages/resources.slint:329
+msgctxt "ResourcesPage"
+msgid "Instance"
+msgstr "游戏实例"
+
+#: pages/resources.slint:345
+msgctxt "ResourcesPage"
+msgid "Add a Minecraft version to download resources."
+msgstr "请先添加 Minecraft 版本以启用资源下载。"
+
+#: pages/resources.slint:364
+msgctxt "ResourcesPage"
+msgid "File: {0}"
+msgstr "文件：{0}"
+
+#: pages/resources.slint:369
+msgctxt "ResourcesPage"
+msgid "Size: {0}"
+msgstr "大小：{0}"
+
+#: pages/resources.slint:373
+msgctxt "ResourcesPage"
+msgid "Game versions: {0}"
+msgstr "游戏版本：{0}"
+
+#: pages/resources.slint:387
+msgctxt "ResourcesPage"
+msgid "Description"
+msgstr "介绍"
+
+#: pages/resources.slint:400
+msgctxt "ResourcesPage"
+msgid ""
+"Downloads go to the selected instance's mods, shaderpacks or modpacks folder."
+msgstr "下载文件会保存到所选实例的 mods、shaderpacks 或 modpacks 目录。"
+
+#: pages/resources.slint:405
+msgctxt "ResourcesPage"
+msgid "Download"
+msgstr "下载"
+
 #: dialogs/game/add-game-dialog.slint:7 dialogs/game/add-game-dialog.slint:55
 msgctxt "AddGameDialog"
 msgid "Add a Game"
@@ -674,17 +785,17 @@ msgctxt "AskDialog"
 msgid "Delete Game"
 msgstr "删除游戏"
 
-#: dialogs/msg-box-dialog.slint:33 dialogs/msg-box-dialog.slint:59
+#: dialogs/msg-box-dialog.slint:34 dialogs/msg-box-dialog.slint:60
 msgctxt "MsgBoxDialog"
 msgid "Error"
 msgstr "错误"
 
-#: dialogs/msg-box-dialog.slint:72
+#: dialogs/msg-box-dialog.slint:73
 msgctxt "MsgBoxDialog"
 msgid "Details: {0}"
 msgstr "详细信息：{0}"
 
-#: dialogs/msg-box-dialog.slint:91
+#: dialogs/msg-box-dialog.slint:92
 msgctxt "MsgBoxDialog"
 msgid ""
 "Failed to load the account list: the account configuration file is invalid. "
@@ -692,191 +803,206 @@ msgid ""
 msgstr ""
 "无法加载账号列表：账号配置文件无效。请检查 account.json 或重新添加账号。"
 
-#: dialogs/msg-box-dialog.slint:94
+#: dialogs/msg-box-dialog.slint:95
 msgctxt "MsgBoxDialog"
 msgid "No login session was found. Please log in again."
 msgstr "未找到登录会话。请重新登录。"
 
-#: dialogs/msg-box-dialog.slint:97
+#: dialogs/msg-box-dialog.slint:98
 msgctxt "MsgBoxDialog"
 msgid ""
 "The network client returned an error. Check the download source settings and "
 "retry."
 msgstr "网络客户端返回错误。请检查下载源设置后重试。"
 
-#: dialogs/msg-box-dialog.slint:100
+#: dialogs/msg-box-dialog.slint:101
 msgctxt "MsgBoxDialog"
 msgid ""
 "Connection failed. Check your network connection and the download source "
 "settings."
 msgstr "连接失败。请检查网络连接和下载源设置。"
 
-#: dialogs/msg-box-dialog.slint:103
+#: dialogs/msg-box-dialog.slint:104
 msgctxt "MsgBoxDialog"
 msgid "The target directory is not empty. Choose an empty directory."
 msgstr "目标目录非空。请选择一个空目录。"
 
-#: dialogs/msg-box-dialog.slint:106
+#: dialogs/msg-box-dialog.slint:107
 msgctxt "MsgBoxDialog"
 msgid ""
 "Download failed. Check your network connection and the download source "
 "settings, then retry."
 msgstr "下载失败。请检查网络连接和下载源设置后重试。"
 
-#: dialogs/msg-box-dialog.slint:109
+#: dialogs/msg-box-dialog.slint:110
 msgctxt "MsgBoxDialog"
 msgid "The target file already exists. Delete or rename it and retry."
 msgstr "目标文件已存在。请删除或重命名后重试。"
 
-#: dialogs/msg-box-dialog.slint:112
+#: dialogs/msg-box-dialog.slint:113
 msgctxt "MsgBoxDialog"
 msgid "A file is in use by another program. Close the program and retry."
 msgstr "文件正被其他程序占用。请关闭该程序后重试。"
 
-#: dialogs/msg-box-dialog.slint:115
+#: dialogs/msg-box-dialog.slint:116
 msgctxt "MsgBoxDialog"
 msgid "A required file was not found. It may have been moved or deleted."
 msgstr "找不到所需文件。该文件可能已被移动或删除。"
 
-#: dialogs/msg-box-dialog.slint:118
+#: dialogs/msg-box-dialog.slint:119
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Minecraft version configuration is invalid. Re-add the version or check "
 "its JSON file."
 msgstr "Minecraft 版本配置无效。请重新添加该版本或检查其 JSON 文件。"
 
-#: dialogs/msg-box-dialog.slint:121
+#: dialogs/msg-box-dialog.slint:122
 msgctxt "MsgBoxDialog"
 msgid "The operation was interrupted."
 msgstr "操作已中断。"
 
-#: dialogs/msg-box-dialog.slint:124
+#: dialogs/msg-box-dialog.slint:125
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Java path configuration is invalid. Check the configured Java "
 "installation path."
 msgstr "Java 路径配置无效。请检查已配置的 Java 安装路径。"
 
-#: dialogs/msg-box-dialog.slint:127
+#: dialogs/msg-box-dialog.slint:128
 msgctxt "MsgBoxDialog"
 msgid "No Java executable was found at the configured path."
 msgstr "在配置的路径下找不到 Java 可执行文件。"
 
-#: dialogs/msg-box-dialog.slint:130
+#: dialogs/msg-box-dialog.slint:131
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Java release file is invalid. Check the Java installation or reinstall "
 "Java."
 msgstr "Java 的 release 文件无效。请检查 Java 安装或重新安装 Java。"
 
-#: dialogs/msg-box-dialog.slint:133
+#: dialogs/msg-box-dialog.slint:134
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher configuration (config.json) is invalid. Fix or delete it and "
 "restart the launcher."
 msgstr "启动器配置（config.json）无效。请修复或删除该文件后重启启动器。"
 
-#: dialogs/msg-box-dialog.slint:136
+#: dialogs/msg-box-dialog.slint:137
 msgctxt "MsgBoxDialog"
 msgid ""
 "Failed to install the mod loader. The installer did not finish successfully; "
 "check the log and that the selected Java version can run the installer."
-msgstr "Mod 加载器安装失败。安装程序未成功完成，请检查日志以及所选 Java 版本能否运行安装程序。"
+msgstr ""
+"Mod 加载器安装失败。安装程序未成功完成，请检查日志以及所选 Java 版本能否运行"
+"安装程序。"
 
-#: dialogs/msg-box-dialog.slint:139
+#: dialogs/msg-box-dialog.slint:140
 msgctxt "MsgBoxDialog"
 msgid "The saved login data is invalid. Please log in again."
 msgstr "已保存的登录数据无效。请重新登录。"
 
-#: dialogs/msg-box-dialog.slint:142
+#: dialogs/msg-box-dialog.slint:143
 msgctxt "MsgBoxDialog"
 msgid "The network is unavailable. Check your network connection."
 msgstr "网络不可用。请检查网络连接。"
 
-#: dialogs/msg-box-dialog.slint:145
+#: dialogs/msg-box-dialog.slint:146
 msgctxt "MsgBoxDialog"
 msgid ""
 "Permission denied. Check the permissions of the launcher data directory."
 msgstr "权限不足。请检查启动器数据目录的权限。"
 
-#: dialogs/msg-box-dialog.slint:148
+#: dialogs/msg-box-dialog.slint:149
 msgctxt "MsgBoxDialog"
 msgid "A network request failed. Check your network connection and retry."
 msgstr "网络请求失败。请检查网络连接后重试。"
 
-#: dialogs/msg-box-dialog.slint:151
+#: dialogs/msg-box-dialog.slint:152
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal communication failed. Please restart the launcher."
 msgstr "启动器内部通信失败。请重启启动器。"
 
-#: dialogs/msg-box-dialog.slint:154
+#: dialogs/msg-box-dialog.slint:155
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal state synchronization failed. Please retry or "
 "restart the launcher."
 msgstr "启动器内部状态同步失败。请重试或重启启动器。"
 
-#: dialogs/msg-box-dialog.slint:157
+#: dialogs/msg-box-dialog.slint:158
 msgctxt "MsgBoxDialog"
 msgid "The selected item no longer exists. Refresh the list and try again."
 msgstr "所选项目已不存在。请刷新列表后重试。"
 
-#: dialogs/msg-box-dialog.slint:160
+#: dialogs/msg-box-dialog.slint:161
 msgctxt "MsgBoxDialog"
 msgid "The download task was not found. It may have finished or been removed."
 msgstr "找不到该下载任务。它可能已完成或被删除。"
 
-#: dialogs/msg-box-dialog.slint:163
+#: dialogs/msg-box-dialog.slint:164
 msgctxt "MsgBoxDialog"
 msgid "An unknown error occurred. Check the log for details."
 msgstr "发生未知错误。请查看日志了解详情。"
 
 #. Localized suffix for incompatible Java versions, read from Rust
-#: app-window.slint:36
+#: app-window.slint:50
 msgctxt "AppWindow"
 msgid "not compatible"
 msgstr "不兼容"
 
-#: app-window.slint:41 app-window.slint:81
+#: app-window.slint:55 app-window.slint:102
 msgctxt "AppWindow"
 msgid "Account"
 msgstr "账号"
 
-#: app-window.slint:43
+#: app-window.slint:57
 msgctxt "AppWindow"
 msgid "Minecraft Version"
 msgstr "Minecraft版本"
 
-#: app-window.slint:44 app-window.slint:81
+#: app-window.slint:58 app-window.slint:102
 msgctxt "AppWindow"
 msgid "Downloader"
 msgstr "下载"
 
-#: app-window.slint:45
+#: app-window.slint:59 app-window.slint:102
+msgctxt "AppWindow"
+msgid "Resources"
+msgstr "资源下载"
+
+#: app-window.slint:60
 msgctxt "AppWindow"
 msgid "Java Installations"
 msgstr "Java版本"
 
-#: app-window.slint:46 app-window.slint:81
+#: app-window.slint:61 app-window.slint:102
 msgctxt "AppWindow"
 msgid "Settings"
 msgstr "设置"
 
-#: app-window.slint:81
+#: app-window.slint:102
 msgctxt "AppWindow"
 msgid "Home"
 msgstr "主页"
 
-#: app-window.slint:81
+#: app-window.slint:102
 msgctxt "AppWindow"
 msgid "Games"
 msgstr "游戏"
 
-#: app-window.slint:81
+#: app-window.slint:102
 msgctxt "AppWindow"
 msgid "Java"
 msgstr "Java"
+
+#~ msgctxt "ResourcesPage"
+#~ msgid "Details"
+#~ msgstr "详细信息"
+
+#~ msgctxt "ResourcesPage"
+#~ msgid "Select a resource to see its details."
+#~ msgstr "选择一个资源以查看详细信息。"
 
 #~ msgctxt "AccountsPage"
 #~ msgid "Account"

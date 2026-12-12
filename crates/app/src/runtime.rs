@@ -5,6 +5,7 @@
 
 use frontend::{UICommand, UIUpdate};
 use log::error;
+use mc::MCInstallation;
 
 use crate::{
     LauncherError,
@@ -13,6 +14,7 @@ use crate::{
     game::GameManager,
     java::JavaManager,
     launch::LaunchManager,
+    resources::ResourceManager,
     tasks::TaskManager,
     ui::UiSender,
 };
@@ -24,6 +26,7 @@ pub struct AppRuntime {
     games: GameManager,
     java_manager: JavaManager,
     launch: LaunchManager,
+    resources: ResourceManager,
     tasks: TaskManager,
     ui: UiSender,
 }
@@ -43,6 +46,7 @@ impl AppRuntime {
         // 先按路径修正版本中记录的 java_index，再为未选择 Java 的版本自动匹配
         games.remap_java_indices(&java_manager.take_index_map())?;
         games.resolve_java_indices(&java_manager);
+        let resources = ResourceManager::new(ui.clone())?;
 
         Ok(Self {
             account_manager,
@@ -51,6 +55,7 @@ impl AppRuntime {
             games,
             java_manager,
             launch: LaunchManager::new(ui.clone()),
+            resources,
             tasks,
             ui,
         })
@@ -179,6 +184,41 @@ impl AppRuntime {
                 self.tasks.cancel(id);
                 Ok(())
             }
+            UICommand::SearchResources(source, kind, query) => {
+                self.resources.search(source, kind, &query).await
+            }
+            UICommand::GetResourceVersions(source, kind, project, instance) => {
+                let installation = if instance < 0 {
+                    None
+                } else {
+                    Some(self.resource_instance(instance)?)
+                };
+                self.resources
+                    .select(
+                        source,
+                        kind,
+                        &project,
+                        installation.as_ref(),
+                        &self.config.general().game_path,
+                    )
+                    .await
+            }
+            UICommand::OpenResourcePage(url) => {
+                webbrowser::open(&url)?;
+                Ok(())
+            }
+            UICommand::DownloadResource(source, kind, project, version, instance) => {
+                let installation = self.resource_instance(instance)?;
+                self.resources.download(
+                    source,
+                    kind,
+                    &project,
+                    &version,
+                    &installation,
+                    &self.config.general().game_path,
+                    &self.tasks,
+                )
+            }
             UICommand::SetConfig(config) => self.config.apply(
                 config,
                 self.tasks.downloader_mut(),
@@ -201,6 +241,13 @@ impl AppRuntime {
             UICommand::SwitchAccount(index) => self.account_manager.switch_current(index),
             UICommand::SwitchGame(index) => self.games.switch_current(index),
         }
+    }
+
+    fn resource_instance(&self, index: i32) -> Result<MCInstallation, LauncherError> {
+        if index < 0 || index as usize >= self.games.version_count() {
+            return Err(LauncherError::OutOfRange);
+        }
+        Ok(self.games.version(index as u32).clone())
     }
 
     fn refresh_ui_info(&self) -> Result<(), LauncherError> {
@@ -233,7 +280,6 @@ impl AppRuntime {
 
     pub async fn run(&mut self) -> Result<(), LauncherError> {
         self.init()?;
-
         let mut cmd_receiver = self
             .cmd_receiver
             .take()
@@ -251,6 +297,7 @@ impl AppRuntime {
                         self.ui.send(UIUpdate::ShowMsgBox(msgid, detail))?;
                         self.ui.send(UIUpdate::SetHomePageStatus(frontend::home::State::Spare))?;
                         self.ui.send(UIUpdate::SetHomePageProgress(0.0, 0, 0))?;
+                        self.ui.send(UIUpdate::SetResourceIdle)?;
                     }
                 },
                 Some((uuid, avatar)) = avatar_receiver.recv() => {

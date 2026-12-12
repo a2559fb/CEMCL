@@ -47,6 +47,8 @@ Run `crates/frontend/update_tranlations.sh` to update the .po files.
 13. [uuid](https://crates.io/crates/uuid): UUID generating
 14. [webbrowser](https://crates.io/crates/webbrowser): opening web browser
 15. [zip](https://crates.io/crates/zip): decompressing
+16. [Modrinth](https://modrinth.com/): mod, modpack and shader metadata and files
+17. [MCIM](https://www.mcimirror.top/): Modrinth and CurseForge mirror
 
 ## License
 Apache License 2.0

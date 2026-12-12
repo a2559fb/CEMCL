@@ -1,6 +1,6 @@
 import { Button, StandardTableView, VerticalBox, HorizontalBox, ProgressIndicator } from "std-widgets.slint";
 import { TitleBar, SideBar, WindowFrame } from "components/components.slint";
-import { AccountsPage, HomePage, GamesPage, DownloaderPage, JavaPage, SettingsPage, State, Config, ConfigGeneral, ConfigDL, ConfigMC, TaskSetInfo } from "pages/pages.slint";
+import { AccountsPage, HomePage, GamesPage, DownloaderPage, ResourcesPage, ResourceProject, ResourceVersion, ResourceDetails, JavaPage, SettingsPage, State, Config, ConfigGeneral, ConfigDL, ConfigMC, TaskSetInfo } from "pages/pages.slint";
 import { AccountIconSpec, AccountInner } from "pages/accounts/accounts.slint";
 
 export { Config, ConfigGeneral, ConfigDL, ConfigMC, State }
@@ -32,6 +32,20 @@ export component AppWindow inherits Window {
     in-out property <int> progress-total;
     in-out property <[TaskSetInfo]> unfinished-list;
     in-out property <[TaskSetInfo]> finished-list;
+    // Resources page
+    in-out property <[ResourceProject]> resource-results;
+    in-out property <[ResourceVersion]> resource-versions;
+    in-out property <ResourceDetails> resource-details;
+    in-out property <[string]> resource-version-model;
+    in-out property <[string]> resource-version-ids;
+    in-out property <int> resource-selected-project: -1;
+    in-out property <int> resource-selected-version: -1;
+    in-out property <string> resource-project-id: "";
+    in-out property <int> resource-source: 0;
+    in-out property <int> resource-kind: 0;
+    in-out property <string> resource-query: "";
+    in-out property <bool> resource-searching: false;
+    in-out property <bool> resource-loading-versions: false;
     // Localized suffix for incompatible Java versions, read from Rust
     out property <string> not-compatible-text: @tr("not compatible");
     // Avatar icon size, read from Rust to generate the avatar bitmaps for the display scale
@@ -42,6 +56,7 @@ export component AppWindow inherits Window {
         "CE Minecraft Launcher",
         @tr("Minecraft Version"),
         @tr("Downloader"),
+        @tr("Resources"),
         @tr("Java Installations"),
         @tr("Settings")
     ];
@@ -59,6 +74,12 @@ export component AppWindow inherits Window {
     callback pause-taskset(string);
     callback resume-taskset(string);
     callback cancel-taskset(string);
+    callback search-resource(int, int, string);
+    callback resource-opened(int, int, string);
+    callback select-resource-project(int, int, string, int);
+    callback change-resource-instance(int, int, string, int);
+    callback download-resource(int, int, string, string, int);
+    callback open-resource-page(string);
 
     // Call UI (Rust)
     callback open-add-game-dialog();
@@ -78,15 +99,19 @@ export component AppWindow inherits Window {
             side-bar := SideBar {
                 header-height: title-bar.height;
                 title: "CEMCL";
-                model: [@tr("Account"), @tr("Home"), @tr("Games"), @tr("Downloader"), @tr("Java"), @tr("Settings")];
+                model: [@tr("Account"), @tr("Home"), @tr("Games"), @tr("Downloader"), @tr("Resources"), @tr("Java"), @tr("Settings")];
                 current-index: 1;
 
                 index-changed(from, to) => {
-                    if (from == 5){
+                    if (from == 6){
                         root.set-config(root.config);
                     }
                     if (to == 3) {
                         // Download Page
+                    }
+                    if (to == 4 && root.resource-results.length == 0 && !root.resource-searching) {
+                        root.resource-searching = true;
+                        root.resource-opened(root.resource-source, root.resource-kind, root.resource-query);
                     }
                 }
             }
@@ -145,14 +170,37 @@ export component AppWindow inherits Window {
                         cancel-task(id) => { root.cancel-taskset(id) }
                     }
 
-                    if (side-bar.current-index == 4): java-page := JavaPage {
+                    if (side-bar.current-index == 4): resources-page := ResourcesPage {
+                        results <=> root.resource-results;
+                        versions <=> root.resource-versions;
+                        details <=> root.resource-details;
+                        version-model <=> root.resource-version-model;
+                        version-ids <=> root.resource-version-ids;
+                        instance-model: root.combo-box-model;
+                        instance-index <=> root.game-index;
+                        selected-project <=> root.resource-selected-project;
+                        selected-version <=> root.resource-selected-version;
+                        project-id <=> root.resource-project-id;
+                        source <=> root.resource-source;
+                        kind <=> root.resource-kind;
+                        query <=> root.resource-query;
+                        searching <=> root.resource-searching;
+                        loading-versions <=> root.resource-loading-versions;
+                        search(source, kind, query) => { root.search-resource(source, kind, query) }
+                        project-selected(source, kind, project, instance) => { root.select-resource-project(source, kind, project, instance) }
+                        instance-changed(source, kind, project, instance) => { root.change-resource-instance(source, kind, project, instance) }
+                        download(source, kind, project, version, instance) => { root.download-resource(source, kind, project, version, instance) }
+                        open-page(url) => { root.open-resource-page(url) }
+                    }
+
+                    if (side-bar.current-index == 5): java-page := JavaPage {
                         model: java-model;
                         open-add-java-dialog => { open-add-java-dialog() }
                         del-java(index) => { del-java(index) }
                         current-index-changed(current-index) => {}
                     }
 
-                    if (side-bar.current-index == 5): settings-page := SettingsPage {
+                    if (side-bar.current-index == 6): settings-page := SettingsPage {
                         authors: authors;
                         version: version;
                         config <=> config;
