@@ -29,6 +29,8 @@ pub struct ConfigDL {
     pub fabric_source: String,
     /// Forge下载源
     pub forge_source: String,
+    /// NeoForge Maven 仓库根（含 releases 路径）
+    pub neoforge_source: String,
     /// MC本体下载源
     pub game_source: String,
     /// libraries下载源
@@ -41,6 +43,7 @@ impl From<ConfigDL> for DownloaderConfig {
         map.insert("assets_source".to_string(), value.assets_source);
         map.insert("fabric_source".to_string(), value.fabric_source);
         map.insert("forge_source".to_string(), value.forge_source);
+        map.insert("neoforge_source".to_string(), value.neoforge_source);
         map.insert("game_source".to_string(), value.game_source);
         map.insert("libraries_source".to_string(), value.libraries_source);
         Self {
@@ -57,6 +60,7 @@ impl From<DownloaderConfig> for ConfigDL {
             assets_source: value.mirrors["assets_source"].clone(),
             fabric_source: value.mirrors["fabric_source"].clone(),
             forge_source: value.mirrors["forge_source"].clone(),
+            neoforge_source: value.mirrors["neoforge_source"].clone(),
             game_source: value.mirrors["game_source"].clone(),
             libraries_source: value.mirrors["libraries_source"].clone(),
         }
@@ -70,6 +74,7 @@ impl From<frontend::ConfigDL> for ConfigDL {
             concurrency: value.concurrency,
             fabric_source: value.fabric_source,
             forge_source: value.forge_source,
+            neoforge_source: value.neoforge_source,
             game_source: value.game_source,
             libraries_source: value.libraries_source,
         }
@@ -106,6 +111,7 @@ impl From<ConfigDL> for frontend::ConfigDL {
             concurrency: value.concurrency,
             fabric_source: value.fabric_source,
             forge_source: value.forge_source,
+            neoforge_source: value.neoforge_source,
             game_source: value.game_source,
             libraries_source: value.libraries_source,
         }
@@ -152,6 +158,7 @@ impl Default for ConfigDL {
             concurrency: 10,
             fabric_source: String::from("https://maven.fabricmc.net"),
             forge_source: String::from("https://files.minecraftforge.net"),
+            neoforge_source: String::from("https://maven.neoforged.net/releases"),
             game_source: String::from("https://piston-meta.mojang.com"),
             libraries_source: String::from("https://libraries.minecraft.net"),
         }
@@ -208,6 +215,11 @@ impl ConfigManager {
                 .as_str()
                 .ok_or(LauncherError::LauncherConfigError)?,
         );
+        // 旧配置文件没有这一项，缺失时沿用默认的官方 Maven
+        config_dl.neoforge_source = match json["neoforge_source"].as_str() {
+            Some(source) => String::from(source),
+            None => ConfigDL::default().neoforge_source,
+        };
         config_general.game_path = PathBuf::from(
             json["game_path"]
                 .as_str()
@@ -300,6 +312,7 @@ impl ConfigManager {
                 "concurrency": config_dl.concurrency,
                 "fabric_source": config_dl.fabric_source,
                 "forge_source": config_dl.forge_source,
+                "neoforge_source": config_dl.neoforge_source,
                 "game_path": config.game_path.to_string_lossy(),
                 "game_source": config_dl.game_source,
                 "height": config_mc.height,

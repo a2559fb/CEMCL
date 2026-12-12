@@ -145,6 +145,18 @@ impl AppRuntime {
                     )
                     .await
             }
+            UICommand::GetAddModList(mc_type, index, mc_combo, mod_combo, mod_type) => {
+                self.games
+                    .add_mod_list(
+                        mc_type,
+                        index,
+                        mc_combo,
+                        mod_combo,
+                        &self.config.general().game_path,
+                        mod_type,
+                    )
+                    .await
+            }
             UICommand::GetEditGameConfig(index) => self.games.get_edit_game_config(
                 index,
                 &self.config.general().game_path,

@@ -130,20 +130,48 @@ pub(crate) fn read_cached_sha1(cache_path: &Path) -> Option<String> {
         .then(|| token.to_lowercase())
 }
 
-/// fabric库名（`group:artifact:version`）对应的maven相对路径
+/// maven坐标（`group:artifact:version[:classifier][@ext]`）对应的相对路径
+///
+/// Fabric/Quilt/Forge 的 profile json 只给出坐标，没有 artifact 路径。
+/// classifier 参与文件名（`artifact-version-classifier.jar`），不是目录。
 pub(crate) fn maven_relative_path(name: &str) -> Option<PathBuf> {
-    let parts: Vec<&str> = name.split(':').collect();
-    if parts.len() < 3 {
+    let (coords, ext) = match name.split_once('@') {
+        Some((coords, ext)) => (coords, ext),
+        None => (name, "jar"),
+    };
+    if ext.is_empty() || !ext.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return None;
     }
+
+    let parts: Vec<&str> = coords.split(':').collect();
+    if parts.len() < 3 || parts.len() > 4 {
+        return None;
+    }
+    // 坐标来自网络，不能让它写出库目录之外
+    for part in &parts {
+        if part.is_empty() || part.contains(['/', '\\']) || *part == ".." {
+            return None;
+        }
+    }
+
     let mut path = PathBuf::new();
     for group in parts[0].split('.') {
+        if group.is_empty() || group == ".." {
+            return None;
+        }
         path.push(group);
     }
-    for part in &parts[1..] {
-        path.push(part);
+    path.push(parts[1]);
+    path.push(parts[2]);
+
+    let mut file = format!("{}-{}", parts[1], parts[2]);
+    if let Some(classifier) = parts.get(3) {
+        file.push('-');
+        file.push_str(classifier);
     }
-    path.push(format!("{}-{}.jar", parts[1], parts[2]));
+    file.push('.');
+    file.push_str(ext);
+    path.push(file);
     Some(path)
 }
 

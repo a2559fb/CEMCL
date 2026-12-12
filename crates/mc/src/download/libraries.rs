@@ -34,8 +34,13 @@ fn download_lib(save_path: &Path, node: &Value, mirror: &str) -> Result<TaskInfo
 }
 
 enum CandidateKind {
-    Mojang { node: Value },
-    Fabric { file_url: String },
+    Mojang {
+        node: Value,
+    },
+    /// 只有 maven 坐标与仓库地址的库（Fabric/Quilt/旧版 Forge）
+    Maven {
+        file_url: String,
+    },
 }
 
 struct Candidate {
@@ -109,23 +114,25 @@ pub async fn download_libraries(
                     },
                 });
             }
-        } else if let Some(url) = item["url"].as_str() {
-            if url == "https://maven.fabricmc.net/" {
-                // Fabric
-                let name = item["name"].as_str().ok_or(DownloadError::DataInvalid)?;
-                let rel_path = maven_relative_path(name).ok_or(DownloadError::DataInvalid)?;
-                let local_path = lib_dir.join(&rel_path);
-                // fabric的profile json不带哈希，首次下载时从maven的<path>.sha1校验，
-                // 校验得到的哈希缓存在<jar>.sha1，之后按缓存离线校验
-                let cached_sha1 = read_cached_sha1(&append_suffix(&local_path, ".sha1"));
-                if scheduled.insert(local_path.clone()) {
-                    let file_url = format!("{fabric_mirror}/{}", url_path(&rel_path));
-                    candidates.push(Candidate {
-                        path: local_path,
-                        sha1: cached_sha1,
-                        kind: CandidateKind::Fabric { file_url },
-                    });
-                }
+        } else if let Some(url) = item["url"].as_str()
+            && let Some(name) = item["name"].as_str()
+            && let Some(rel_path) = maven_relative_path(name)
+        {
+            // Fabric/Quilt/旧版 Forge 的 profile json 只给 maven 坐标与仓库，不带哈希：
+            // 首次下载时从maven的<path>.sha1校验，哈希缓存在<jar>.sha1，之后离线校验
+            let local_path = lib_dir.join(&rel_path);
+            let cached_sha1 = read_cached_sha1(&append_suffix(&local_path, ".sha1"));
+            if scheduled.insert(local_path.clone()) {
+                let file_url = if url == "https://maven.fabricmc.net/" {
+                    format!("{fabric_mirror}/{}", url_path(&rel_path))
+                } else {
+                    format!("{}/{}", url.trim_end_matches('/'), url_path(&rel_path))
+                };
+                candidates.push(Candidate {
+                    path: local_path,
+                    sha1: cached_sha1,
+                    kind: CandidateKind::Maven { file_url },
+                });
             }
         }
     }
@@ -162,7 +169,7 @@ pub async fn download_libraries(
                     to_extract.push(candidate.path);
                 }
             }
-            CandidateKind::Fabric { file_url } => {
+            CandidateKind::Maven { file_url } => {
                 if needs {
                     remove_file_if_exists(&candidate.path)?;
                     if let Some(dir) = candidate.path.parent() {

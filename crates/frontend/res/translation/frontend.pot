@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-10-31 07:19+0000\n"
+"POT-Creation-Date: 2026-12-12 10:58+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -77,22 +77,22 @@ msgctxt "AccountsPage"
 msgid "Name"
 msgstr ""
 
-#: pages/accounts/accounts.slint:76
+#: pages/accounts/accounts.slint:78
 msgctxt "AccountsPage"
 msgid "UUID"
 msgstr ""
 
-#: pages/accounts/accounts.slint:88
+#: pages/accounts/accounts.slint:91
 msgctxt "AccountsPage"
 msgid "Token"
 msgstr ""
 
-#: pages/accounts/accounts.slint:103
+#: pages/accounts/accounts.slint:109
 msgctxt "AccountsPage"
 msgid "Delete"
 msgstr ""
 
-#: pages/accounts/accounts.slint:121
+#: pages/accounts/accounts.slint:127
 msgctxt "AccountsPage"
 msgid "Add"
 msgstr ""
@@ -115,146 +115,6 @@ msgstr ""
 #: pages/home.slint:89
 msgctxt "HomePage"
 msgid "Start"
-msgstr ""
-
-#: pages/settings.slint:52
-msgctxt "SettingsPage"
-msgid "Launcher Settings"
-msgstr ""
-
-#: pages/settings.slint:56
-msgctxt "SettingsPage"
-msgid "General"
-msgstr ""
-
-#: pages/settings.slint:58
-msgctxt "SettingsPage"
-msgid "Minecraft Path"
-msgstr ""
-
-#: pages/settings.slint:65
-msgctxt "SettingsPage"
-msgid "Progress Display"
-msgstr ""
-
-#: pages/settings.slint:67
-msgctxt "SettingsPage"
-msgid "By Size"
-msgstr ""
-
-#: pages/settings.slint:67
-msgctxt "SettingsPage"
-msgid "By Number"
-msgstr ""
-
-#: pages/settings.slint:67
-msgctxt "SettingsPage"
-msgid "Both"
-msgstr ""
-
-#: pages/settings.slint:78
-msgctxt "SettingsPage"
-msgid "Quit after Launch"
-msgstr ""
-
-#: pages/settings.slint:87
-msgctxt "SettingsPage"
-msgid "Downloading Settings"
-msgstr ""
-
-#: pages/settings.slint:90
-msgctxt "SettingsPage"
-msgid "Concurrency"
-msgstr ""
-
-#: pages/settings.slint:98
-msgctxt "SettingsPage"
-msgid "Assets Source"
-msgstr ""
-
-#: pages/settings.slint:106
-msgctxt "SettingsPage"
-msgid "Libraries Source"
-msgstr ""
-
-#: pages/settings.slint:114
-msgctxt "SettingsPage"
-msgid "Minecraft Source"
-msgstr ""
-
-#: pages/settings.slint:122
-msgctxt "SettingsPage"
-msgid "Fabric Source"
-msgstr ""
-
-#: pages/settings.slint:130
-msgctxt "SettingsPage"
-msgid "Forge Source"
-msgstr ""
-
-#: pages/settings.slint:143 pages/settings.slint:147
-msgctxt "SettingsPage"
-msgid "Default Minecraft Settings"
-msgstr ""
-
-#: pages/settings.slint:150
-msgctxt "SettingsPage"
-msgid "Java version"
-msgstr ""
-
-#: pages/settings.slint:159
-msgctxt "SettingsPage"
-msgid "Wrapper"
-msgstr ""
-
-#: pages/settings.slint:167
-msgctxt "SettingsPage"
-msgid "Minimum Memory"
-msgstr ""
-
-#: pages/settings.slint:175
-msgctxt "SettingsPage"
-msgid "Maximum Memory"
-msgstr ""
-
-#: pages/settings.slint:183
-msgctxt "SettingsPage"
-msgid "Window Height"
-msgstr ""
-
-#: pages/settings.slint:191
-msgctxt "SettingsPage"
-msgid "Window Width"
-msgstr ""
-
-#: pages/settings.slint:204
-msgctxt "SettingsPage"
-msgid "About"
-msgstr ""
-
-#: pages/settings.slint:222
-msgctxt "SettingsPage"
-msgid "Version: "
-msgstr ""
-
-#: pages/settings.slint:223
-msgctxt "SettingsPage"
-msgid "GitHub Repository: "
-msgstr ""
-
-#: pages/settings.slint:224
-msgctxt "SettingsPage"
-msgid "Developers: "
-msgstr ""
-
-#: pages/settings.slint:225
-msgctxt "SettingsPage"
-msgid "License: "
-msgstr ""
-
-#: pages/settings.slint:227
-msgctxt "SettingsPage"
-msgid "Credits:\n"
 msgstr ""
 
 #: pages/java.slint:14
@@ -357,124 +217,270 @@ msgctxt "DownloaderPage"
 msgid "Finished"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:7 dialogs/game/add-game-dialog.slint:56
+#: pages/settings.slint:53
+msgctxt "SettingsPage"
+msgid "Launcher Settings"
+msgstr ""
+
+#: pages/settings.slint:57
+msgctxt "SettingsPage"
+msgid "General"
+msgstr ""
+
+#: pages/settings.slint:59
+msgctxt "SettingsPage"
+msgid "Minecraft Path"
+msgstr ""
+
+#: pages/settings.slint:66
+msgctxt "SettingsPage"
+msgid "Progress Display"
+msgstr ""
+
+#: pages/settings.slint:68
+msgctxt "SettingsPage"
+msgid "By Size"
+msgstr ""
+
+#: pages/settings.slint:68
+msgctxt "SettingsPage"
+msgid "By Number"
+msgstr ""
+
+#: pages/settings.slint:68
+msgctxt "SettingsPage"
+msgid "Both"
+msgstr ""
+
+#: pages/settings.slint:79
+msgctxt "SettingsPage"
+msgid "Quit after Launch"
+msgstr ""
+
+#: pages/settings.slint:88
+msgctxt "SettingsPage"
+msgid "Downloading Settings"
+msgstr ""
+
+#: pages/settings.slint:91
+msgctxt "SettingsPage"
+msgid "Concurrency"
+msgstr ""
+
+#: pages/settings.slint:99
+msgctxt "SettingsPage"
+msgid "Assets Source"
+msgstr ""
+
+#: pages/settings.slint:107
+msgctxt "SettingsPage"
+msgid "Libraries Source"
+msgstr ""
+
+#: pages/settings.slint:115
+msgctxt "SettingsPage"
+msgid "Minecraft Source"
+msgstr ""
+
+#: pages/settings.slint:123
+msgctxt "SettingsPage"
+msgid "Fabric Source"
+msgstr ""
+
+#: pages/settings.slint:131
+msgctxt "SettingsPage"
+msgid "Forge Source"
+msgstr ""
+
+#: pages/settings.slint:139
+msgctxt "SettingsPage"
+msgid "NeoForge Source"
+msgstr ""
+
+#: pages/settings.slint:152 pages/settings.slint:156
+msgctxt "SettingsPage"
+msgid "Default Minecraft Settings"
+msgstr ""
+
+#: pages/settings.slint:159
+msgctxt "SettingsPage"
+msgid "Java version"
+msgstr ""
+
+#: pages/settings.slint:168
+msgctxt "SettingsPage"
+msgid "Wrapper"
+msgstr ""
+
+#: pages/settings.slint:176
+msgctxt "SettingsPage"
+msgid "Minimum Memory"
+msgstr ""
+
+#: pages/settings.slint:184
+msgctxt "SettingsPage"
+msgid "Maximum Memory"
+msgstr ""
+
+#: pages/settings.slint:192
+msgctxt "SettingsPage"
+msgid "Window Height"
+msgstr ""
+
+#: pages/settings.slint:200
+msgctxt "SettingsPage"
+msgid "Window Width"
+msgstr ""
+
+#: pages/settings.slint:213
+msgctxt "SettingsPage"
+msgid "About"
+msgstr ""
+
+#: pages/settings.slint:231
+msgctxt "SettingsPage"
+msgid "Version: "
+msgstr ""
+
+#: pages/settings.slint:232
+msgctxt "SettingsPage"
+msgid "GitHub Repository: "
+msgstr ""
+
+#: pages/settings.slint:233
+msgctxt "SettingsPage"
+msgid "Developers: "
+msgstr ""
+
+#: pages/settings.slint:234
+msgctxt "SettingsPage"
+msgid "License: "
+msgstr ""
+
+#: pages/settings.slint:236
+msgctxt "SettingsPage"
+msgid "Credits:\n"
+msgstr ""
+
+#: dialogs/game/add-game-dialog.slint:7 dialogs/game/add-game-dialog.slint:55
 msgctxt "AddGameDialog"
 msgid "Add a Game"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:70
+#: dialogs/game/add-game-dialog.slint:69
 msgctxt "AddGameDialog"
 msgid "Minecraft Version"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "All"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "Release"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "Snapshot"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "Old Alpha"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "Old Beta"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:95
-#: dialogs/game/add-game-dialog.slint:95
+#: dialogs/game/add-game-dialog.slint:94
+#: dialogs/game/add-game-dialog.slint:94
+#: dialogs/game/add-game-dialog.slint:94
 msgctxt "AddGameDialog"
 msgid "Version"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:96
+#: dialogs/game/add-game-dialog.slint:95
 msgctxt "AddGameDialog"
 msgid "Type"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:121
-#: dialogs/game/add-game-dialog.slint:121
+#: dialogs/game/add-game-dialog.slint:120
+#: dialogs/game/add-game-dialog.slint:120
 msgctxt "AddGameDialog"
 msgid "Loading..."
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:133
+#: dialogs/game/add-game-dialog.slint:132
 msgctxt "AddGameDialog"
 msgid "Mod Loader"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:135
+#: dialogs/game/add-game-dialog.slint:134
 msgctxt "AddGameDialog"
 msgid "None"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:160
+#: dialogs/game/add-game-dialog.slint:163
 msgctxt "AddGameDialog"
 msgid "Modified"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:182
+#: dialogs/game/add-game-dialog.slint:185
 msgctxt "AddGameDialog"
 msgid "Customize"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:186
+#: dialogs/game/add-game-dialog.slint:189
 msgctxt "AddGameDialog"
 msgid "Window height"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:193
+#: dialogs/game/add-game-dialog.slint:196
 msgctxt "AddGameDialog"
 msgid "Window width"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:200
+#: dialogs/game/add-game-dialog.slint:203
 msgctxt "AddGameDialog"
 msgid "Description"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:207
+#: dialogs/game/add-game-dialog.slint:210
 msgctxt "AddGameDialog"
 msgid "Game args"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:214
+#: dialogs/game/add-game-dialog.slint:217
 msgctxt "AddGameDialog"
 msgid "Java version"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:222
+#: dialogs/game/add-game-dialog.slint:225
 msgctxt "AddGameDialog"
 msgid "JVM args"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:229
+#: dialogs/game/add-game-dialog.slint:232
 msgctxt "AddGameDialog"
 msgid "Wrapper"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:236
+#: dialogs/game/add-game-dialog.slint:239
 msgctxt "AddGameDialog"
 msgid "Minimum memory"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:243
+#: dialogs/game/add-game-dialog.slint:246
 msgctxt "AddGameDialog"
 msgid "Maximum memory"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:252
+#: dialogs/game/add-game-dialog.slint:255
 msgctxt "AddGameDialog"
 msgid "Separated"
 msgstr ""
@@ -547,9 +553,13 @@ msgstr ""
 
 #: dialogs/game/forge-download-dialog.slint:5
 #: dialogs/game/forge-download-dialog.slint:5
-#: dialogs/game/forge-download-dialog.slint:5
 msgctxt "ForgeDownloadDialog"
-msgid "Installing Forge"
+msgid "Installing Mod Loader"
+msgstr ""
+
+#: dialogs/game/forge-download-dialog.slint:43
+msgctxt "ForgeDownloadDialog"
+msgid "Installing mod loader {}"
 msgstr ""
 
 #: dialogs/game/forge-download-dialog.slint:60
@@ -772,48 +782,55 @@ msgstr ""
 
 #: dialogs/msg-box-dialog.slint:136
 msgctxt "MsgBoxDialog"
-msgid "The saved login data is invalid. Please log in again."
+msgid ""
+"Failed to install the mod loader. The installer did not finish successfully; "
+"check the log and that the selected Java version can run the installer."
 msgstr ""
 
 #: dialogs/msg-box-dialog.slint:139
 msgctxt "MsgBoxDialog"
-msgid "The network is unavailable. Check your network connection."
+msgid "The saved login data is invalid. Please log in again."
 msgstr ""
 
 #: dialogs/msg-box-dialog.slint:142
 msgctxt "MsgBoxDialog"
-msgid "Permission denied. Check the permissions of the launcher data directory."
+msgid "The network is unavailable. Check your network connection."
 msgstr ""
 
 #: dialogs/msg-box-dialog.slint:145
 msgctxt "MsgBoxDialog"
-msgid "A network request failed. Check your network connection and retry."
+msgid "Permission denied. Check the permissions of the launcher data directory."
 msgstr ""
 
 #: dialogs/msg-box-dialog.slint:148
+msgctxt "MsgBoxDialog"
+msgid "A network request failed. Check your network connection and retry."
+msgstr ""
+
+#: dialogs/msg-box-dialog.slint:151
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal communication failed. Please restart the launcher."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:151
+#: dialogs/msg-box-dialog.slint:154
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal state synchronization failed. Please retry or "
 "restart the launcher."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:154
+#: dialogs/msg-box-dialog.slint:157
 msgctxt "MsgBoxDialog"
 msgid "The selected item no longer exists. Refresh the list and try again."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:157
+#: dialogs/msg-box-dialog.slint:160
 msgctxt "MsgBoxDialog"
 msgid "The download task was not found. It may have finished or been removed."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:160
+#: dialogs/msg-box-dialog.slint:163
 msgctxt "MsgBoxDialog"
 msgid "An unknown error occurred. Check the log for details."
 msgstr ""

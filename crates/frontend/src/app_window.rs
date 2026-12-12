@@ -36,6 +36,8 @@ pub enum UICommand {
     /// Filter, MC version index, MC version type combo index, mod loader combo index
     GetAddModListFabric(Option<MCType>, u32, i32, i32),
     GetAddModListForge(Option<MCType>, u32, i32, i32),
+    /// Filter, MC version index, MC version type combo index, mod loader type
+    GetAddModList(Option<MCType>, u32, i32, i32, ModType),
     GetEditGameConfig(u32),
     GetEditGameVersion(u32),
     GetOfflineAccount,
@@ -63,6 +65,8 @@ pub enum UIUpdate {
     /// List, MC version type combo index, MC version index, mod loader combo index
     SetAddModListFabric(Vec<Fabric>, i32, u32, i32),
     SetAddModListForge(Vec<Forge>, i32, u32, i32),
+    /// Version list, MC version type combo index, MC version index, mod loader combo index
+    SetAddModList(Vec<String>, i32, u32, i32),
     SetAuthors(String),
     SetConfig(Config),
     SetEditGameConfig(MCConfig),
@@ -81,6 +85,7 @@ pub enum UIUpdate {
     SetVersion(String),
     /// Localized error category and its raw detail to display in the message box
     ShowMsgBox(msg_box::MsgID, String),
+    /// Technical version id of the installer to install (e.g. `neoforge-21.1.2`)
     ShowForgeDownloadDialog(String),
     SetForgeDownloadProgress(f32),
     SetForgeDownloadInstalling(bool),
@@ -494,6 +499,28 @@ impl AppWindow {
                                 return;
                             }
                             dialog.set_mod_list(game::ui_forge_list(&list));
+                            dialog.set_mod_loading(false);
+                        }) {
+                            error!("{e}");
+                        }
+                    }
+                    Err(e) => {
+                        error!("{e}");
+                    }
+                }
+            }
+            UIUpdate::SetAddModList(list, mc_combo, mc_index, mod_combo) => {
+                match get(add_game_dialog) {
+                    Ok(w) => {
+                        if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
+                            // Ignore responses for a selection the user already switched away from.
+                            if dialog.get_game_type() != mc_combo
+                                || dialog.get_game_index() != mc_index as i32
+                                || dialog.get_mod_type() != mod_combo
+                            {
+                                return;
+                            }
+                            dialog.set_mod_list(game::ui_mod_version_list(&list));
                             dialog.set_mod_loading(false);
                         }) {
                             error!("{e}");

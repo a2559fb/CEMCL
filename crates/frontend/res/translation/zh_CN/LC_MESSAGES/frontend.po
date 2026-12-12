@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-10-31 07:19+0000\n"
+"POT-Creation-Date: 2026-12-12 10:58+0000\n"
 "PO-Revision-Date: 2026-04-10 18:06+0800\n"
 "Last-Translator:  <fmn_tzx@outlook.com>\n"
 "Language-Team: Chinese (simplified) <i18n-zh@googlegroups.com>\n"
@@ -77,22 +77,22 @@ msgctxt "AccountsPage"
 msgid "Name"
 msgstr "用户名"
 
-#: pages/accounts/accounts.slint:76
+#: pages/accounts/accounts.slint:78
 msgctxt "AccountsPage"
 msgid "UUID"
 msgstr "UUID"
 
-#: pages/accounts/accounts.slint:88
+#: pages/accounts/accounts.slint:91
 msgctxt "AccountsPage"
 msgid "Token"
 msgstr "Token"
 
-#: pages/accounts/accounts.slint:103
+#: pages/accounts/accounts.slint:109
 msgctxt "AccountsPage"
 msgid "Delete"
 msgstr "删除"
 
-#: pages/accounts/accounts.slint:121
+#: pages/accounts/accounts.slint:127
 msgctxt "AccountsPage"
 msgid "Add"
 msgstr "添加"
@@ -116,146 +116,6 @@ msgstr "登录中"
 msgctxt "HomePage"
 msgid "Start"
 msgstr "启动"
-
-#: pages/settings.slint:52
-msgctxt "SettingsPage"
-msgid "Launcher Settings"
-msgstr "启动器设置"
-
-#: pages/settings.slint:56
-msgctxt "SettingsPage"
-msgid "General"
-msgstr "通用"
-
-#: pages/settings.slint:58
-msgctxt "SettingsPage"
-msgid "Minecraft Path"
-msgstr "Minecraft路径"
-
-#: pages/settings.slint:65
-msgctxt "SettingsPage"
-msgid "Progress Display"
-msgstr "进度显示方式"
-
-#: pages/settings.slint:67
-msgctxt "SettingsPage"
-msgid "By Size"
-msgstr "按大小"
-
-#: pages/settings.slint:67
-msgctxt "SettingsPage"
-msgid "By Number"
-msgstr "按数量"
-
-#: pages/settings.slint:67
-msgctxt "SettingsPage"
-msgid "Both"
-msgstr "均显示"
-
-#: pages/settings.slint:78
-msgctxt "SettingsPage"
-msgid "Quit after Launch"
-msgstr "启动后关闭启动器"
-
-#: pages/settings.slint:87
-msgctxt "SettingsPage"
-msgid "Downloading Settings"
-msgstr "下载设置"
-
-#: pages/settings.slint:90
-msgctxt "SettingsPage"
-msgid "Concurrency"
-msgstr "并发数"
-
-#: pages/settings.slint:98
-msgctxt "SettingsPage"
-msgid "Assets Source"
-msgstr "Assets下载源"
-
-#: pages/settings.slint:106
-msgctxt "SettingsPage"
-msgid "Libraries Source"
-msgstr "Libraries下载源"
-
-#: pages/settings.slint:114
-msgctxt "SettingsPage"
-msgid "Minecraft Source"
-msgstr "Minecraft下载源"
-
-#: pages/settings.slint:122
-msgctxt "SettingsPage"
-msgid "Fabric Source"
-msgstr "Fabric下载源"
-
-#: pages/settings.slint:130
-msgctxt "SettingsPage"
-msgid "Forge Source"
-msgstr "Forge下载源"
-
-#: pages/settings.slint:143 pages/settings.slint:147
-msgctxt "SettingsPage"
-msgid "Default Minecraft Settings"
-msgstr "Minecraft默认配置"
-
-#: pages/settings.slint:150
-msgctxt "SettingsPage"
-msgid "Java version"
-msgstr "Java版本"
-
-#: pages/settings.slint:159
-msgctxt "SettingsPage"
-msgid "Wrapper"
-msgstr "封装器"
-
-#: pages/settings.slint:167
-msgctxt "SettingsPage"
-msgid "Minimum Memory"
-msgstr "最小分配内存"
-
-#: pages/settings.slint:175
-msgctxt "SettingsPage"
-msgid "Maximum Memory"
-msgstr "最大分配内存"
-
-#: pages/settings.slint:183
-msgctxt "SettingsPage"
-msgid "Window Height"
-msgstr "窗口高度"
-
-#: pages/settings.slint:191
-msgctxt "SettingsPage"
-msgid "Window Width"
-msgstr "窗口宽度"
-
-#: pages/settings.slint:204
-msgctxt "SettingsPage"
-msgid "About"
-msgstr "关于"
-
-#: pages/settings.slint:222
-msgctxt "SettingsPage"
-msgid "Version: "
-msgstr "版本："
-
-#: pages/settings.slint:223
-msgctxt "SettingsPage"
-msgid "GitHub Repository: "
-msgstr "GitHub仓库："
-
-#: pages/settings.slint:224
-msgctxt "SettingsPage"
-msgid "Developers: "
-msgstr "开发者："
-
-#: pages/settings.slint:225
-msgctxt "SettingsPage"
-msgid "License: "
-msgstr "许可证："
-
-#: pages/settings.slint:227
-msgctxt "SettingsPage"
-msgid "Credits:\n"
-msgstr "鸣谢：\n"
 
 #: pages/java.slint:14
 msgctxt "JavaPage"
@@ -357,122 +217,267 @@ msgctxt "DownloaderPage"
 msgid "Finished"
 msgstr "已完成"
 
-#: dialogs/game/add-game-dialog.slint:7 dialogs/game/add-game-dialog.slint:56
+#: pages/settings.slint:53
+msgctxt "SettingsPage"
+msgid "Launcher Settings"
+msgstr "启动器设置"
+
+#: pages/settings.slint:57
+msgctxt "SettingsPage"
+msgid "General"
+msgstr "通用"
+
+#: pages/settings.slint:59
+msgctxt "SettingsPage"
+msgid "Minecraft Path"
+msgstr "Minecraft路径"
+
+#: pages/settings.slint:66
+msgctxt "SettingsPage"
+msgid "Progress Display"
+msgstr "进度显示方式"
+
+#: pages/settings.slint:68
+msgctxt "SettingsPage"
+msgid "By Size"
+msgstr "按大小"
+
+#: pages/settings.slint:68
+msgctxt "SettingsPage"
+msgid "By Number"
+msgstr "按数量"
+
+#: pages/settings.slint:68
+msgctxt "SettingsPage"
+msgid "Both"
+msgstr "均显示"
+
+#: pages/settings.slint:79
+msgctxt "SettingsPage"
+msgid "Quit after Launch"
+msgstr "启动后关闭启动器"
+
+#: pages/settings.slint:88
+msgctxt "SettingsPage"
+msgid "Downloading Settings"
+msgstr "下载设置"
+
+#: pages/settings.slint:91
+msgctxt "SettingsPage"
+msgid "Concurrency"
+msgstr "并发数"
+
+#: pages/settings.slint:99
+msgctxt "SettingsPage"
+msgid "Assets Source"
+msgstr "Assets下载源"
+
+#: pages/settings.slint:107
+msgctxt "SettingsPage"
+msgid "Libraries Source"
+msgstr "Libraries下载源"
+
+#: pages/settings.slint:115
+msgctxt "SettingsPage"
+msgid "Minecraft Source"
+msgstr "Minecraft下载源"
+
+#: pages/settings.slint:123
+msgctxt "SettingsPage"
+msgid "Fabric Source"
+msgstr "Fabric下载源"
+
+#: pages/settings.slint:131
+msgctxt "SettingsPage"
+msgid "Forge Source"
+msgstr "Forge下载源"
+
+#: pages/settings.slint:139
+msgctxt "SettingsPage"
+msgid "NeoForge Source"
+msgstr "NeoForge 下载源"
+
+#: pages/settings.slint:152 pages/settings.slint:156
+msgctxt "SettingsPage"
+msgid "Default Minecraft Settings"
+msgstr "Minecraft默认配置"
+
+#: pages/settings.slint:159
+msgctxt "SettingsPage"
+msgid "Java version"
+msgstr "Java版本"
+
+#: pages/settings.slint:168
+msgctxt "SettingsPage"
+msgid "Wrapper"
+msgstr "封装器"
+
+#: pages/settings.slint:176
+msgctxt "SettingsPage"
+msgid "Minimum Memory"
+msgstr "最小分配内存"
+
+#: pages/settings.slint:184
+msgctxt "SettingsPage"
+msgid "Maximum Memory"
+msgstr "最大分配内存"
+
+#: pages/settings.slint:192
+msgctxt "SettingsPage"
+msgid "Window Height"
+msgstr "窗口高度"
+
+#: pages/settings.slint:200
+msgctxt "SettingsPage"
+msgid "Window Width"
+msgstr "窗口宽度"
+
+#: pages/settings.slint:213
+msgctxt "SettingsPage"
+msgid "About"
+msgstr "关于"
+
+#: pages/settings.slint:231
+msgctxt "SettingsPage"
+msgid "Version: "
+msgstr "版本："
+
+#: pages/settings.slint:232
+msgctxt "SettingsPage"
+msgid "GitHub Repository: "
+msgstr "GitHub仓库："
+
+#: pages/settings.slint:233
+msgctxt "SettingsPage"
+msgid "Developers: "
+msgstr "开发者："
+
+#: pages/settings.slint:234
+msgctxt "SettingsPage"
+msgid "License: "
+msgstr "许可证："
+
+#: pages/settings.slint:236
+msgctxt "SettingsPage"
+msgid "Credits:\n"
+msgstr "鸣谢：\n"
+
+#: dialogs/game/add-game-dialog.slint:7 dialogs/game/add-game-dialog.slint:55
 msgctxt "AddGameDialog"
 msgid "Add a Game"
 msgstr "添加游戏"
 
-#: dialogs/game/add-game-dialog.slint:70
+#: dialogs/game/add-game-dialog.slint:69
 msgctxt "AddGameDialog"
 msgid "Minecraft Version"
 msgstr "Minecraft版本"
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "All"
 msgstr "全部"
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "Release"
 msgstr "稳定版"
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "Snapshot"
 msgstr "快照版"
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "Old Alpha"
 msgstr "远古版Alpha"
 
-#: dialogs/game/add-game-dialog.slint:72
+#: dialogs/game/add-game-dialog.slint:71
 msgctxt "AddGameDialog"
 msgid "Old Beta"
 msgstr "远古版Beta"
 
-#: dialogs/game/add-game-dialog.slint:95
+#: dialogs/game/add-game-dialog.slint:94
 msgctxt "AddGameDialog"
 msgid "Version"
 msgstr "版本"
 
-#: dialogs/game/add-game-dialog.slint:96
+#: dialogs/game/add-game-dialog.slint:95
 msgctxt "AddGameDialog"
 msgid "Type"
 msgstr "类型"
 
-#: dialogs/game/add-game-dialog.slint:121
+#: dialogs/game/add-game-dialog.slint:120
 msgctxt "AddGameDialog"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: dialogs/game/add-game-dialog.slint:133
+#: dialogs/game/add-game-dialog.slint:132
 msgctxt "AddGameDialog"
 msgid "Mod Loader"
 msgstr "Mod加载器"
 
-#: dialogs/game/add-game-dialog.slint:135
+#: dialogs/game/add-game-dialog.slint:134
 msgctxt "AddGameDialog"
 msgid "None"
 msgstr "无"
 
-#: dialogs/game/add-game-dialog.slint:160
+#: dialogs/game/add-game-dialog.slint:163
 msgctxt "AddGameDialog"
 msgid "Modified"
 msgstr "修改日期"
 
-#: dialogs/game/add-game-dialog.slint:182
+#: dialogs/game/add-game-dialog.slint:185
 msgctxt "AddGameDialog"
 msgid "Customize"
 msgstr "自定义"
 
-#: dialogs/game/add-game-dialog.slint:186
+#: dialogs/game/add-game-dialog.slint:189
 msgctxt "AddGameDialog"
 msgid "Window height"
 msgstr "窗口高度"
 
-#: dialogs/game/add-game-dialog.slint:193
+#: dialogs/game/add-game-dialog.slint:196
 msgctxt "AddGameDialog"
 msgid "Window width"
 msgstr "窗口宽度"
 
-#: dialogs/game/add-game-dialog.slint:200
+#: dialogs/game/add-game-dialog.slint:203
 msgctxt "AddGameDialog"
 msgid "Description"
 msgstr "备注"
 
-#: dialogs/game/add-game-dialog.slint:207
+#: dialogs/game/add-game-dialog.slint:210
 msgctxt "AddGameDialog"
 msgid "Game args"
 msgstr "Minecraft参数"
 
-#: dialogs/game/add-game-dialog.slint:214
+#: dialogs/game/add-game-dialog.slint:217
 msgctxt "AddGameDialog"
 msgid "Java version"
 msgstr "Java版本"
 
-#: dialogs/game/add-game-dialog.slint:222
+#: dialogs/game/add-game-dialog.slint:225
 msgctxt "AddGameDialog"
 msgid "JVM args"
 msgstr "JVM参数"
 
-#: dialogs/game/add-game-dialog.slint:229
+#: dialogs/game/add-game-dialog.slint:232
 msgctxt "AddGameDialog"
 msgid "Wrapper"
 msgstr "封装器"
 
-#: dialogs/game/add-game-dialog.slint:236
+#: dialogs/game/add-game-dialog.slint:239
 msgctxt "AddGameDialog"
 msgid "Minimum memory"
 msgstr "最小分配内存"
 
-#: dialogs/game/add-game-dialog.slint:243
+#: dialogs/game/add-game-dialog.slint:246
 msgctxt "AddGameDialog"
 msgid "Maximum memory"
 msgstr "最大分配内存"
 
-#: dialogs/game/add-game-dialog.slint:252
+#: dialogs/game/add-game-dialog.slint:255
 msgctxt "AddGameDialog"
 msgid "Separated"
 msgstr "版本隔离"
@@ -544,8 +549,13 @@ msgstr "删除"
 
 #: dialogs/game/forge-download-dialog.slint:5
 msgctxt "ForgeDownloadDialog"
-msgid "Installing Forge"
-msgstr "正在安装Forge"
+msgid "Installing Mod Loader"
+msgstr "正在安装模组加载器"
+
+#: dialogs/game/forge-download-dialog.slint:43
+msgctxt "ForgeDownloadDialog"
+msgid "Installing mod loader {}"
+msgstr "正在安装模组加载器 {0}"
 
 #: dialogs/game/forge-download-dialog.slint:60
 msgctxt "ForgeDownloadDialog"
@@ -679,7 +689,8 @@ msgctxt "MsgBoxDialog"
 msgid ""
 "Failed to load the account list: the account configuration file is invalid. "
 "Check account.json or add the account again."
-msgstr "无法加载账号列表：账号配置文件无效。请检查 account.json 或重新添加账号。"
+msgstr ""
+"无法加载账号列表：账号配置文件无效。请检查 account.json 或重新添加账号。"
 
 #: dialogs/msg-box-dialog.slint:94
 msgctxt "MsgBoxDialog"
@@ -767,49 +778,56 @@ msgstr "启动器配置（config.json）无效。请修复或删除该文件后�
 
 #: dialogs/msg-box-dialog.slint:136
 msgctxt "MsgBoxDialog"
+msgid ""
+"Failed to install the mod loader. The installer did not finish successfully; "
+"check the log and that the selected Java version can run the installer."
+msgstr "Mod 加载器安装失败。安装程序未成功完成，请检查日志以及所选 Java 版本能否运行安装程序。"
+
+#: dialogs/msg-box-dialog.slint:139
+msgctxt "MsgBoxDialog"
 msgid "The saved login data is invalid. Please log in again."
 msgstr "已保存的登录数据无效。请重新登录。"
 
-#: dialogs/msg-box-dialog.slint:139
+#: dialogs/msg-box-dialog.slint:142
 msgctxt "MsgBoxDialog"
 msgid "The network is unavailable. Check your network connection."
 msgstr "网络不可用。请检查网络连接。"
 
-#: dialogs/msg-box-dialog.slint:142
+#: dialogs/msg-box-dialog.slint:145
 msgctxt "MsgBoxDialog"
 msgid ""
 "Permission denied. Check the permissions of the launcher data directory."
 msgstr "权限不足。请检查启动器数据目录的权限。"
 
-#: dialogs/msg-box-dialog.slint:145
+#: dialogs/msg-box-dialog.slint:148
 msgctxt "MsgBoxDialog"
 msgid "A network request failed. Check your network connection and retry."
 msgstr "网络请求失败。请检查网络连接后重试。"
 
-#: dialogs/msg-box-dialog.slint:148
+#: dialogs/msg-box-dialog.slint:151
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal communication failed. Please restart the launcher."
 msgstr "启动器内部通信失败。请重启启动器。"
 
-#: dialogs/msg-box-dialog.slint:151
+#: dialogs/msg-box-dialog.slint:154
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal state synchronization failed. Please retry or "
 "restart the launcher."
 msgstr "启动器内部状态同步失败。请重试或重启启动器。"
 
-#: dialogs/msg-box-dialog.slint:154
+#: dialogs/msg-box-dialog.slint:157
 msgctxt "MsgBoxDialog"
 msgid "The selected item no longer exists. Refresh the list and try again."
 msgstr "所选项目已不存在。请刷新列表后重试。"
 
-#: dialogs/msg-box-dialog.slint:157
+#: dialogs/msg-box-dialog.slint:160
 msgctxt "MsgBoxDialog"
 msgid "The download task was not found. It may have finished or been removed."
 msgstr "找不到该下载任务。它可能已完成或被删除。"
 
-#: dialogs/msg-box-dialog.slint:160
+#: dialogs/msg-box-dialog.slint:163
 msgctxt "MsgBoxDialog"
 msgid "An unknown error occurred. Check the log for details."
 msgstr "发生未知错误。请查看日志了解详情。"

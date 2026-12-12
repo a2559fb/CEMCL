@@ -185,17 +185,7 @@ impl VersionManager {
                 .join("versions")
                 .join(&installation.version)
                 .join(format!("{}.json", installation.version));
-            let min_java = if let Ok(content) = std::fs::read_to_string(&json_path) {
-                if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                    json["javaVersion"]["majorVersion"]
-                        .as_u64()
-                        .map(|v| ::java::java_version::JavaVersion::from(v.to_string().as_str()))
-                } else {
-                    None
-                }
-            } else {
-                None
-            };
+            let min_java = i_min_java(&json_path, 4);
 
             installation.java_index = java_manager.find_best_java_index(min_java.as_ref());
         }
@@ -476,6 +466,27 @@ fn i_get_index(
             v.as_u64().ok_or(LauncherError::GameConfigError)? as u32
         )),
     }
+}
+
+/// 读取版本要求的最低 Java 版本；mod loader 的 profile 通常不写 javaVersion，
+/// 需要沿 `inheritsFrom` 找到原版 json 里的要求。
+fn i_min_java(path: &Path, depth: u8) -> Option<::java::java_version::JavaVersion> {
+    if depth == 0 {
+        return None;
+    }
+    let json: serde_json::Value = serde_json::from_str(&read_to_string(path).ok()?).ok()?;
+    if let Some(major) = json["javaVersion"]["majorVersion"].as_u64() {
+        return Some(::java::java_version::JavaVersion::from(
+            major.to_string().as_str(),
+        ));
+    }
+    let parent = json["inheritsFrom"].as_str()?;
+    let parent_path = path
+        .parent()?
+        .parent()?
+        .join(parent)
+        .join(format!("{parent}.json"));
+    i_min_java(&parent_path, depth - 1)
 }
 
 /// 读取 .minecraft 版本 json 中的游戏类型

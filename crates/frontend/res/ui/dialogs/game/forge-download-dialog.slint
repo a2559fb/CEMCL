@@ -2,7 +2,7 @@ import { Button, ProgressIndicator, VerticalBox } from "std-widgets.slint";
 import { TitleBar, WindowFrame } from "../../components/components.slint";
 
 export component ForgeDownloadDialog inherits Dialog {
-    title: @tr("Installing Forge");
+    title: @tr("Installing Mod Loader");
     preferred-height: 200px;
     preferred-width: 400px;
     // The title bar is drawn by the dialog itself
@@ -31,7 +31,7 @@ export component ForgeDownloadDialog inherits Dialog {
             spacing: 0px;
 
             title-bar := TitleBar {
-                title-text: @tr("Installing Forge");
+                title-text: @tr("Installing Mod Loader");
                 show-minimize: false;
                 show-maximize: false;
                 close => { root.close(); }
@@ -40,7 +40,7 @@ export component ForgeDownloadDialog inherits Dialog {
 
             VerticalBox {
                 Text {
-                    text: root.installing ? @tr("Installing Forge") : message;
+                    text: root.installing ? @tr("Installing mod loader {}", root.message) : message;
                     wrap: word-wrap;
                 }
 

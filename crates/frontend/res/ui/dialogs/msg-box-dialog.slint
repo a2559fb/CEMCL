@@ -18,6 +18,7 @@ export enum MsgID {
     JavaNotFound,
     JavaReleaseInvalid,
     LauncherConfig,
+    LoaderInstallFailed,
     LoginInvalid,
     Network,
     PermissionDenied,
@@ -131,6 +132,9 @@ export component MsgBoxDialog inherits Dialog {
         }
         LauncherConfig when msgid == MsgID.LauncherConfig: {
             description.text: @tr("The launcher configuration (config.json) is invalid. Fix or delete it and restart the launcher.");
+        }
+        LoaderInstallFailed when msgid == MsgID.LoaderInstallFailed: {
+            description.text: @tr("Failed to install the mod loader. The installer did not finish successfully; check the log and that the selected Java version can run the installer.");
         }
         LoginInvalid when msgid == MsgID.LoginInvalid: {
             description.text: @tr("The saved login data is invalid. Please log in again.");

@@ -14,6 +14,7 @@ export struct ConfigDL {
     game_source: string,
     fabric_source: string,
     forge_source: string,
+    neoforge_source: string,
     concurrency: int
 }
 
@@ -130,6 +131,14 @@ export component SettingsPage inherits VerticalBox {
                         MyText { text: @tr("Forge Source"); }
                         LineEdit {
                             text <=> config.dl.forge-source;
+                            edited => { set-config(root.config); }
+                        }
+                    }
+
+                    Row {
+                        MyText { text: @tr("NeoForge Source"); }
+                        LineEdit {
+                            text <=> config.dl.neoforge-source;
                             edited => { set-config(root.config); }
                         }
                     }

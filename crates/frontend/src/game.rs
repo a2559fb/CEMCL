@@ -12,6 +12,8 @@ use crate::ui::{self, AddGameDialog, EditGameDialog, ForgeDownloadDialog};
 pub enum ModType {
     Fabric,
     Forge,
+    Quilt,
+    NeoForge,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -167,6 +169,19 @@ pub fn ui_forge_list(forge_list: &Vec<Forge>) -> ModelRc<ModelRc<StandardListVie
     ModelRc::from(rc::Rc::new(VecModel::from(ui_forge_list)))
 }
 
+/// 获取ui用的mod列表（单列版本号，Quilt/NeoForge 共用）
+pub fn ui_mod_version_list(list: &Vec<String>) -> ModelRc<ModelRc<StandardListViewItem>> {
+    let mut rows: Vec<ModelRc<StandardListViewItem>> = Vec::new();
+    for version in list {
+        let model: rc::Rc<VecModel<StandardListViewItem>> = rc::Rc::new(VecModel::from(vec![
+            StandardListViewItem::from(version.as_str()).into(),
+        ]));
+        let row: ModelRc<StandardListViewItem> = ModelRc::from(model);
+        rows.push(row);
+    }
+    ModelRc::from(rc::Rc::new(VecModel::from(rows)))
+}
+
 /// 获取ui用的game_list
 pub fn ui_game_list(game_list: &Vec<MCInfo>) -> ModelRc<ModelRc<StandardListViewItem>> {
     let mut ui_game_list: Vec<ModelRc<StandardListViewItem>> = Vec::new();
@@ -242,6 +257,8 @@ pub fn add_game_dialog(
         let msg = match filter {
             1 => UICommand::GetAddModListForge(t, index as u32, mc_type, filter),
             2 => UICommand::GetAddModListFabric(t, index as u32, mc_type, filter),
+            3 => UICommand::GetAddModList(t, index as u32, mc_type, filter, ModType::Quilt),
+            4 => UICommand::GetAddModList(t, index as u32, mc_type, filter, ModType::NeoForge),
             _ => {
                 error!("Unexpected mod type {filter}");
                 return;
@@ -265,6 +282,8 @@ pub fn add_game_dialog(
         let mod_filter = match mod_type {
             1 => Some(ModType::Forge),
             2 => Some(ModType::Fabric),
+            3 => Some(ModType::Quilt),
+            4 => Some(ModType::NeoForge),
             _ => None,
         };
         tx_clone

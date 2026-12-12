@@ -18,6 +18,7 @@ use crate::download::{
 };
 use crate::launch::LaunchError::{DeserializeError, IOError};
 
+#[derive(Debug)]
 pub enum LaunchError {
     DataInvalid,
     DeserializeError(serde_json::Error),
@@ -171,7 +172,7 @@ fn get_classpaths(n: &Value, game_path: &Path) -> Result<Vec<PathBuf>, LaunchErr
                     .ok_or(LaunchError::DataInvalid)?,
             );
         } else {
-            // fabric
+            // fabric/quilt/旧版 forge：只有 maven 坐标
             let name = item["name"].as_str().ok_or(LaunchError::DataInvalid)?;
             temp.push(maven_relative_path(name).ok_or(LaunchError::DataInvalid)?);
         }
@@ -355,7 +356,7 @@ pub async fn get_launch_command(
             .replace("${auth_uuid}", &account.uuid)
             // .replace("${authlib_injector_param}", "") // 暂不支持
             .replace("${classpath}", &cp)
-            .replace("${classpath_separator}", ":")
+            .replace("${classpath_separator}", &sep.to_string())
             .replace("${game_assets}", &assets_root) // support old versions
             .replace("${game_directory}", &game_dir)
             .replace("${launcher_name}", "\"CE Minecraft Launcher\"")

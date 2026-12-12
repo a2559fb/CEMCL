@@ -35,6 +35,8 @@ pub struct ConfigDL {
     pub fabric_source: String,
     /// Forge下载源
     pub forge_source: String,
+    /// NeoForge下载源
+    pub neoforge_source: String,
     /// MC本体下载源
     pub game_source: String,
     /// libraries下载源
@@ -76,6 +78,7 @@ impl From<ui::ConfigDL> for ConfigDL {
             fabric_source: value.fabric_source.into(),
             forge_source: value.forge_source.into(),
             game_source: value.game_source.into(),
+            neoforge_source: value.neoforge_source.into(),
             libraries_source: value.libraries_source.into(),
         }
     }
@@ -126,6 +129,7 @@ impl From<ConfigDL> for ui::ConfigDL {
             fabric_source: value.fabric_source.into(),
             forge_source: value.forge_source.into(),
             game_source: value.game_source.into(),
+            neoforge_source: value.neoforge_source.into(),
             libraries_source: value.libraries_source.into(),
         }
     }
