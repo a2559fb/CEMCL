@@ -113,7 +113,11 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
   `index-changed(from, to)`，标题只在标题栏显示。当前顺序为账号、首页、游戏、下载、资源、Java、设置。
   首页默认索引 1，进入资源页 4 时按需首次搜索，离开设置页 6 时保存配置。
 - 页面属性按需用 `<=>` 双向绑定，回调转发给根窗口。需要跨页面保留的状态放在窗口模型中。
-  页内列表与详情切换参考 `pages/resources.slint` 的 `AnimatedPage`，确保退出的详情层不拦截列表操作。
+  二级页用 `AnimatedPage` 切换，复用 `PageHeader` 返回，确保退出的详情层不拦截列表操作。
+  仅消息、确认和安装进度保留独立窗口。
+- 添加账号、添加 Java、添加与编辑游戏通过 [forms.rs](crates/frontend/src/forms.rs) 收发带请求编号的
+  `UICommand::Form` 和 `UIUpdate::Form`。返回或切换选项后丢弃过期响应，成功才退出表单。
+  添加游戏先选版本和加载器，再与编辑页共用配置表单。编辑和确认删除时按版本名定位。
 - 颜色用 `Palette`，常规间距用 `StyleMetrics.layout-spacing`，外边距用 `StyleMetrics.layout-padding`。
   卡片用 `RoundedBackground` 或 `Palette.control-background` 配 8px 圆角。
   复用 `Title`、`SubTitle`、`SectionTitle` 区分层级，避免复制字号、字重和主题色。
@@ -187,7 +191,7 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 | 资源与加载器 | `cargo test -p app --test resources`、`cargo test -p mc --test manifest_loaders --test loader_launch` |
 | 下载与校验 | `cargo test -p downloader -p utils`、`cargo test -p mc --test download` |
 | 账号皮肤 | `cargo test -p mc --test skin`，检查缓存命中、离线回退和高缩放显示 |
-| Slint 与翻译 | `cargo check -p frontend`，涉及消息或类型时再运行 `cargo check -p app`，文案按上节检查 |
+| Slint 与翻译 | `cargo check -p frontend`，涉及消息或类型时再运行 `cargo check -p app`，二级页交互用 `cargo test -p frontend --test forms`，文案按上节检查 |
 
 界面改动用隔离的测试用户环境运行 `cargo run -p app --bin cemcl`，避免影响真实配置。
 按涉及的功能检查中英文、窄窗口和高缩放、空列表与加载失败、快速切换、弹窗关闭后返回结果、

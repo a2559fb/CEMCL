@@ -65,8 +65,7 @@ impl AccountManager {
         };
         self.add(account.clone())?;
         self.avatars.load_account(&account);
-        self.refresh_ui_acc_list()?;
-        self.ui.send(UIUpdate::QuitLoginDialog)
+        self.refresh_ui_acc_list()
     }
 
     pub fn del_from_ui(&mut self, index: u32) -> Result<(), LauncherError> {
@@ -96,27 +95,19 @@ impl AccountManager {
         let mut session = self
             .take_auth_session()
             .ok_or(LauncherError::AuthSessionNotFound)?;
-        while let Ok(action) = session.poll().await {
-            match action {
+        loop {
+            match session.poll().await? {
                 AuthPollAction::Continue(step) => info!("Step {step} / 5"),
                 AuthPollAction::Done(account) => {
                     info!("Step 5 / 5");
                     self.add(account.clone())?;
                     self.avatars.load_account(&account);
                     self.refresh_ui_acc_list()?;
-                    self.ui.send(UIUpdate::QuitLoginDialog)?;
                     break;
                 }
             }
         }
         Ok(())
-    }
-
-    pub fn get_offline_account(&self) -> Result<(), LauncherError> {
-        self.ui.send(UIUpdate::SetOfflineAccount(frontend_account(
-            Account::default(),
-            None,
-        )))
     }
 
     pub async fn request_login(&mut self) -> Result<(), LauncherError> {

@@ -1,7 +1,7 @@
 //! 游戏版本管理：版本列表、添加游戏（含 Fabric/Quilt/Forge/NeoForge 安装）与相关界面状态
 
 use downloader::{TaskSetStatusInfo, taskset::TaskSetStatus};
-use frontend::{MsgID, UIUpdate, game::ModType};
+use frontend::{MsgID, UIUpdate, forms::FormUpdate, game::ModType};
 use log::error;
 use mc::{
     MCInstallation,
@@ -19,7 +19,6 @@ use std::{
 
 use crate::{
     LauncherError,
-    config::ConfigManager,
     java::JavaManager,
     tasks::TaskManager,
     ui::UiSender,
@@ -51,6 +50,19 @@ impl CacheData {
             dl_mc_list: None,
         }
     }
+}
+
+/// 选择的行号仅对页面实际展示过的列表有效。下载失败重试时也不能用新列表解释旧行号。
+fn i_selected_loader<'a, T>(
+    cache: &'a Option<(String, Vec<T>)>,
+    version: &str,
+    index: u32,
+) -> Result<&'a T, LauncherError> {
+    cache
+        .as_ref()
+        .filter(|(cached, _)| cached == version)
+        .and_then(|(_, list)| list.get(index as usize))
+        .ok_or(LauncherError::OutOfRange)
 }
 
 /// 等待安装器完成的待添加版本
@@ -154,10 +166,20 @@ impl GameManager {
         self.versions.set_current_index(index)
     }
 
-    pub fn del_game(&mut self, index: u32) -> Result<(), LauncherError> {
+    // 安装器可能在编辑或确认删除期间改变排序，不能沿用打开页面时的行号。
+    fn i_version_index(&self, name: &str) -> Result<u32, LauncherError> {
+        self.versions
+            .get_version_list()
+            .iter()
+            .position(|v| v.version == name)
+            .map(|index| index as u32)
+            .ok_or(LauncherError::OutOfRange)
+    }
+
+    pub fn del_game(&mut self, name: &str) -> Result<(), LauncherError> {
+        let index = self.i_version_index(name)?;
         self.versions.del(index)?;
-        self.refresh_ui_version_list()?;
-        self.ui.send(UIUpdate::QuitEditGameDialog)
+        self.refresh_ui_version_list()
     }
 
     /// 添加版本；已存在同名版本时保持原配置，避免添加原版 + mod 版时产生重复项
@@ -170,9 +192,10 @@ impl GameManager {
 
     pub fn edit_game(
         &mut self,
-        index: u32,
+        name: &str,
         installation: frontend::game::MCConfig,
     ) -> Result<(), LauncherError> {
+        let index = self.i_version_index(name)?;
         let mut version = self.versions.get(index).clone();
         version.description = installation.description;
         version.game_args = installation.game_args;
@@ -189,291 +212,119 @@ impl GameManager {
         version.xms = installation.xms;
         version.xmx = installation.xmx;
         self.versions.edit(index, version)?;
-        self.refresh_ui_version_list()?;
-        self.ui.send(UIUpdate::QuitEditGameDialog)
+        self.refresh_ui_version_list()
     }
 
-    pub fn get_edit_game_config(
+    pub fn game_settings(
         &self,
-        index: u32,
+        name: &str,
+        editing: bool,
         game_path: &Path,
         java: &JavaManager,
-    ) -> Result<(), LauncherError> {
-        let version = self.versions.get(index).clone();
-        let java_list = java.info_list(game_path, Some(&version.version));
-        self.ui
-            .send(UIUpdate::SetEditGameConfig(frontend::game::MCConfig {
-                java_index: version.java_index.map(|i| i as i32).unwrap_or(-1),
-                ..frontend_mc_config(version)
-            }))?;
-        self.ui
-            .send(UIUpdate::SetEditGameJavaList(java_list.clone()))?;
-        self.ui.send(UIUpdate::SetJavaList(java_list))
-    }
-
-    pub fn get_edit_game_version(&self, index: u32) -> Result<(), LauncherError> {
-        self.ui.send(UIUpdate::SetEditGameVersion(
-            self.versions.get(index).version.clone(),
-        ))
-    }
-
-    pub fn add_game_default(
-        &self,
-        config: &ConfigManager,
-        java: &JavaManager,
-    ) -> Result<(), LauncherError> {
-        let config_mc = self.versions.get_config();
-        let java_list = java.info_list(&config.general().game_path, None);
-        let java_index = java.get_default().map(|i| i as i32).unwrap_or(-1);
-        self.ui
-            .send(UIUpdate::SetAddGameDefault(frontend::game::MCConfig {
+    ) -> Result<FormUpdate, LauncherError> {
+        let config = if editing {
+            frontend_mc_config(self.version(self.i_version_index(name)?).clone())
+        } else {
+            let defaults = self.versions.get_config();
+            frontend::game::MCConfig {
                 description: String::new(),
                 game_args: Vec::new(),
-                height: config_mc.height,
-                java_index,
+                height: defaults.height,
+                java_index: java.get_default().map(|i| i as i32).unwrap_or(-1),
                 jvm_args: Vec::new(),
                 separated: false,
-                width: config_mc.width,
-                wrapper: config_mc.wrapper.clone(),
-                xms: config_mc.xms.clone(),
-                xmx: config_mc.xmx.clone(),
-            }))?;
-        self.ui
-            .send(UIUpdate::SetAddGameJavaList(java_list.clone()))?;
-        // Also send the Java list for the Java page table
-        self.ui.send(UIUpdate::SetJavaList(java_list))
-    }
-
-    pub async fn add_game_java_list(
-        &mut self,
-        mc_type: Option<frontend::game::MCType>,
-        mc_index: u32,
-        game_path: &Path,
-        java: &JavaManager,
-    ) -> Result<(), LauncherError> {
-        let mut list = if let Some(list) = &self.cache.dl_mc_list {
-            list.clone()
-        } else {
-            let list = mc::manifest::list_game(game_path).await?;
-            self.cache.dl_mc_list = Some(list.clone());
-            list
+                width: defaults.width,
+                wrapper: defaults.wrapper.clone(),
+                xms: defaults.xms.clone(),
+                xmx: defaults.xmx.clone(),
+            }
         };
-
-        if let Some(mc_type) = mc_type {
-            list.retain(|v| frontend_mc_type(v.game_type.clone()) == mc_type);
-        }
-
-        if (mc_index as usize) < list.len() {
-            let mc = &list[mc_index as usize];
-            let java_list = java.info_list(game_path, Some(&mc.version));
-            self.ui.send(UIUpdate::SetAddGameJavaList(java_list))?;
-        }
-        Ok(())
+        Ok(FormUpdate::Settings(
+            config,
+            java.info_list(game_path, Some(name)),
+        ))
     }
 
     pub async fn add_game_list(
         &mut self,
         filter: Option<frontend::game::MCType>,
-        combo_index: i32,
         game_path: &Path,
-    ) -> Result<(), LauncherError> {
-        let mut list = if let Some(list) = &self.cache.dl_mc_list {
-            list.clone()
-        } else {
-            let list = mc::manifest::list_game(game_path).await?;
-            self.cache.dl_mc_list = Some(list.clone());
-            list
+    ) -> Result<FormUpdate, LauncherError> {
+        let list = match &self.cache.dl_mc_list {
+            Some(list) => list,
+            None => self
+                .cache
+                .dl_mc_list
+                .insert(mc::manifest::list_game(game_path).await?),
         };
-
-        if let Some(mc_type) = filter {
-            list.retain(|v| frontend_mc_type(v.game_type.clone()) == mc_type);
-        }
-
-        let dl_list = list.into_iter().map(frontend_mc_dl).collect();
-
-        self.ui.send(UIUpdate::SetAddGameList(dl_list, combo_index))
+        let versions = list
+            .iter()
+            .filter(|v| {
+                filter
+                    .as_ref()
+                    .is_none_or(|t| frontend_mc_type(v.game_type.clone()) == *t)
+            })
+            .cloned()
+            .map(frontend_mc_dl)
+            .collect();
+        Ok(FormUpdate::Versions(versions))
     }
 
-    pub async fn add_mod_list_fabric(
-        &mut self,
-        mc_type: Option<frontend::game::MCType>,
-        index: u32,
-        mc_combo: i32,
-        mod_combo: i32,
-        game_path: &Path,
-    ) -> Result<(), LauncherError> {
-        let mut list = if let Some(list) = &self.cache.dl_mc_list {
-            list.clone()
-        } else {
-            let list = mc::manifest::list_game(game_path).await?;
-            self.cache.dl_mc_list = Some(list.clone());
-            list
-        };
-
-        if let Some(mc_type) = mc_type {
-            list.retain(|v| frontend_mc_type(v.game_type.clone()) == mc_type);
-        }
-
-        let mc = list[index as usize].clone();
-
-        let fabric_list = match &self.cache.dl_fabric_list {
-            Some((cached_version, list)) if cached_version == &mc.version => list.clone(),
-            _ => {
-                let list = mc::manifest::list_fabric(&mc.version).await?;
-                self.cache.dl_fabric_list = Some((mc.version.clone(), list.clone()));
-                list
-            }
-        }
-        .into_iter()
-        .map(frontend_fabric)
-        .collect();
-        self.ui.send(UIUpdate::SetAddModListFabric(
-            fabric_list,
-            mc_combo,
-            index,
-            mod_combo,
-        ))
-    }
-
-    pub async fn add_mod_list_forge(
-        &mut self,
-        mc_type: Option<frontend::game::MCType>,
-        index: u32,
-        mc_combo: i32,
-        mod_combo: i32,
-        game_path: &Path,
-    ) -> Result<(), LauncherError> {
-        let mut list = if let Some(list) = &self.cache.dl_mc_list {
-            list.clone()
-        } else {
-            let list = mc::manifest::list_game(game_path).await?;
-            self.cache.dl_mc_list = Some(list.clone());
-            list
-        };
-
-        if let Some(mc_type) = mc_type {
-            list.retain(|v| frontend_mc_type(v.game_type.clone()) == mc_type);
-        }
-
-        let mc = list[index as usize].clone();
-
-        let forge_list = match &self.cache.dl_forge_list {
-            Some((cached_version, list)) if cached_version == &mc.version => list.clone(),
-            _ => {
-                let list = mc::manifest::list_forge(&mc.version).await?;
-                self.cache.dl_forge_list = Some((mc.version.clone(), list.clone()));
-                list
-            }
-        }
-        .into_iter()
-        .map(frontend_forge)
-        .collect();
-        self.ui.send(UIUpdate::SetAddModListForge(
-            forge_list, mc_combo, index, mod_combo,
-        ))
-    }
-
-    /// 按 loader 类型获取版本列表（Fabric/Forge 保留原有命令，这里统一分发）
     pub async fn add_mod_list(
         &mut self,
-        mc_type: Option<frontend::game::MCType>,
-        index: u32,
-        mc_combo: i32,
-        mod_combo: i32,
-        game_path: &Path,
-        mod_type: ModType,
-    ) -> Result<(), LauncherError> {
-        match mod_type {
+        version: String,
+        kind: ModType,
+    ) -> Result<FormUpdate, LauncherError> {
+        match kind {
             ModType::Fabric => {
-                self.add_mod_list_fabric(mc_type, index, mc_combo, mod_combo, game_path)
-                    .await
-            }
-            ModType::Quilt => {
-                self.add_mod_list_quilt(mc_type, index, mc_combo, mod_combo, game_path)
-                    .await
+                let list = match &self.cache.dl_fabric_list {
+                    Some((cached, list)) if cached == &version && !list.is_empty() => list.clone(),
+                    _ => {
+                        let list = mc::manifest::list_fabric(&version).await?;
+                        self.cache.dl_fabric_list = Some((version, list.clone()));
+                        list
+                    }
+                };
+                Ok(FormUpdate::Fabric(
+                    list.into_iter().map(frontend_fabric).collect(),
+                ))
             }
             ModType::Forge => {
-                self.add_mod_list_forge(mc_type, index, mc_combo, mod_combo, game_path)
-                    .await
+                let list = match &self.cache.dl_forge_list {
+                    Some((cached, list)) if cached == &version && !list.is_empty() => list.clone(),
+                    _ => {
+                        let list = mc::manifest::list_forge(&version).await?;
+                        self.cache.dl_forge_list = Some((version, list.clone()));
+                        list
+                    }
+                };
+                Ok(FormUpdate::Forge(
+                    list.into_iter().map(frontend_forge).collect(),
+                ))
+            }
+            ModType::Quilt => {
+                let list = match &self.cache.dl_quilt_list {
+                    Some((cached, list)) if cached == &version && !list.is_empty() => list.clone(),
+                    _ => {
+                        let list = list_quilt(&version).await?;
+                        self.cache.dl_quilt_list = Some((version, list.clone()));
+                        list
+                    }
+                };
+                Ok(FormUpdate::Loaders(list))
             }
             ModType::NeoForge => {
-                self.add_mod_list_neoforge(mc_type, index, mc_combo, mod_combo, game_path)
-                    .await
+                let list = match &self.cache.dl_neoforge_list {
+                    Some((cached, list)) if cached == &version && !list.is_empty() => list.clone(),
+                    _ => {
+                        let list = list_neoforge(&version).await?;
+                        self.cache.dl_neoforge_list = Some((version, list.clone()));
+                        list
+                    }
+                };
+                Ok(FormUpdate::Loaders(list))
             }
         }
-    }
-
-    pub async fn add_mod_list_quilt(
-        &mut self,
-        mc_type: Option<frontend::game::MCType>,
-        index: u32,
-        mc_combo: i32,
-        mod_combo: i32,
-        game_path: &Path,
-    ) -> Result<(), LauncherError> {
-        let mut list = if let Some(list) = &self.cache.dl_mc_list {
-            list.clone()
-        } else {
-            let list = mc::manifest::list_game(game_path).await?;
-            self.cache.dl_mc_list = Some(list.clone());
-            list
-        };
-
-        if let Some(mc_type) = mc_type {
-            list.retain(|v| frontend_mc_type(v.game_type.clone()) == mc_type);
-        }
-
-        let mc = list.get(index as usize).ok_or(LauncherError::OutOfRange)?;
-
-        let quilt_list = match &self.cache.dl_quilt_list {
-            Some((cached_version, list)) if cached_version == &mc.version => list.clone(),
-            _ => {
-                let list = list_quilt(&mc.version).await?;
-                self.cache.dl_quilt_list = Some((mc.version.clone(), list.clone()));
-                list
-            }
-        };
-        self.ui.send(UIUpdate::SetAddModList(
-            quilt_list, mc_combo, index, mod_combo,
-        ))
-    }
-
-    pub async fn add_mod_list_neoforge(
-        &mut self,
-        mc_type: Option<frontend::game::MCType>,
-        index: u32,
-        mc_combo: i32,
-        mod_combo: i32,
-        game_path: &Path,
-    ) -> Result<(), LauncherError> {
-        let mut list = if let Some(list) = &self.cache.dl_mc_list {
-            list.clone()
-        } else {
-            let list = mc::manifest::list_game(game_path).await?;
-            self.cache.dl_mc_list = Some(list.clone());
-            list
-        };
-
-        if let Some(mc_type) = mc_type {
-            list.retain(|v| frontend_mc_type(v.game_type.clone()) == mc_type);
-        }
-
-        let mc = list.get(index as usize).ok_or(LauncherError::OutOfRange)?;
-
-        let neoforge_list = match &self.cache.dl_neoforge_list {
-            Some((cached_version, list)) if cached_version == &mc.version => list.clone(),
-            _ => {
-                let list = list_neoforge(&mc.version).await?;
-                self.cache.dl_neoforge_list = Some((mc.version.clone(), list.clone()));
-                list
-            }
-        };
-        self.ui.send(UIUpdate::SetAddModList(
-            neoforge_list,
-            mc_combo,
-            index,
-            mod_combo,
-        ))
     }
 
     /// 启动 mod loader 安装器：下载安装器，下载完成后在游戏目录内无人值守运行。
@@ -557,8 +408,7 @@ impl GameManager {
 
     pub async fn add_game(
         &mut self,
-        mc_type: Option<frontend::game::MCType>,
-        mc_index: u32,
+        name: &str,
         mod_type: Option<ModType>,
         mod_index: u32,
         config: frontend::game::MCConfig,
@@ -566,17 +416,13 @@ impl GameManager {
         java: &JavaManager,
         tasks: &TaskManager,
     ) -> Result<(), LauncherError> {
-        let mut mc_list = if let Some(list) = self.cache.dl_mc_list.take() {
-            list
-        } else {
-            mc::manifest::list_game(game_path).await?
-        };
-
-        if let Some(filter) = mc_type {
-            mc_list.retain(|v| frontend_mc_type(v.game_type.clone()) == filter);
-        }
-
-        let version = mc_list[mc_index as usize].clone();
+        let version = self
+            .cache
+            .dl_mc_list
+            .as_ref()
+            .and_then(|list| list.iter().find(|v| v.version == name))
+            .ok_or(LauncherError::OutOfRange)?
+            .clone();
         let ver_type = version.game_type.clone();
 
         // 判断原版是否已下载，未下载则先下载
@@ -597,12 +443,7 @@ impl GameManager {
 
             match filter {
                 ModType::Fabric => {
-                    let mod_list = match self.cache.dl_fabric_list.take() {
-                        Some((cached_version, list)) if cached_version == version.version => list,
-                        _ => mc::manifest::list_fabric(&version.version).await?,
-                    };
-
-                    let fabric = &mod_list[mod_index as usize];
+                    let fabric = i_selected_loader(&self.cache.dl_fabric_list, name, mod_index)?;
 
                     download_fabric(game_path, &version.version, fabric.clone()).await?;
 
@@ -616,17 +457,9 @@ impl GameManager {
                     let installation = i_installation(&config, mod_version, ver_type);
                     self.add_installation(installation)?;
                     self.refresh_ui_version_list()?;
-                    self.ui.send(UIUpdate::QuitAddGameDialog)?;
                 }
                 ModType::Quilt => {
-                    let mod_list = match self.cache.dl_quilt_list.take() {
-                        Some((cached_version, list)) if cached_version == version.version => list,
-                        _ => list_quilt(&version.version).await?,
-                    };
-
-                    let loader = mod_list
-                        .get(mod_index as usize)
-                        .ok_or(LauncherError::OutOfRange)?;
+                    let loader = i_selected_loader(&self.cache.dl_quilt_list, name, mod_index)?;
 
                     // Quilt 无独立安装环节，profile json 就是安装结果
                     let mod_version = download_quilt(game_path, &version.version, loader).await?;
@@ -634,18 +467,10 @@ impl GameManager {
                     let installation = i_installation(&config, mod_version, ver_type);
                     self.add_installation(installation)?;
                     self.refresh_ui_version_list()?;
-                    self.ui.send(UIUpdate::QuitAddGameDialog)?;
                 }
                 ModType::Forge => {
-                    let mod_list = match self.cache.dl_forge_list.take() {
-                        Some((cached_version, list)) if cached_version == version.version => list,
-                        _ => mc::manifest::list_forge(&version.version).await?,
-                    };
-
-                    let forge = mod_list
-                        .get(mod_index as usize)
-                        .ok_or(LauncherError::OutOfRange)?
-                        .clone();
+                    let forge =
+                        i_selected_loader(&self.cache.dl_forge_list, name, mod_index)?.clone();
 
                     let task_info =
                         download_forge(&version.version, forge.clone(), "{forge_source}");
@@ -691,18 +516,10 @@ impl GameManager {
                         mc = version.version,
                         forge = forge.version,
                     )))?;
-                    self.ui.send(UIUpdate::QuitAddGameDialog)?;
                 }
                 ModType::NeoForge => {
-                    let mod_list = match self.cache.dl_neoforge_list.take() {
-                        Some((cached_version, list)) if cached_version == version.version => list,
-                        _ => list_neoforge(&version.version).await?,
-                    };
-
-                    let neoforge = mod_list
-                        .get(mod_index as usize)
-                        .ok_or(LauncherError::OutOfRange)?
-                        .clone();
+                    let neoforge =
+                        i_selected_loader(&self.cache.dl_neoforge_list, name, mod_index)?.clone();
 
                     let (mod_version, task_info) = neoforge_installer(&version.version, &neoforge)?;
                     let taskset = format!("{mc}-{mod_version}", mc = version.version);
@@ -721,16 +538,15 @@ impl GameManager {
 
                     self.ui
                         .send(UIUpdate::ShowForgeDownloadDialog(mod_version))?;
-                    self.ui.send(UIUpdate::QuitAddGameDialog)?;
                 }
             }
         } else {
             // 无 mod loader，直接添加原版
             self.add_installation(vanilla)?;
             self.refresh_ui_version_list()?;
-            self.ui.send(UIUpdate::QuitAddGameDialog)?;
         }
 
+        self.cache.dl_mc_list = None;
         Ok(())
     }
 
@@ -781,7 +597,6 @@ impl GameManager {
                         self.add_installation(installation)?;
                         self.refresh_ui_version_list()?;
                         self.ui.send(UIUpdate::QuitForgeDownloadDialog)?;
-                        self.ui.send(UIUpdate::QuitAddGameDialog)?;
                     }
                     None => {
                         self.ui.send(UIUpdate::QuitForgeDownloadDialog)?;

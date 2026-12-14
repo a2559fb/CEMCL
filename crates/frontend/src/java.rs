@@ -1,12 +1,9 @@
 //! Java Page 相关
 
-use log::error;
-use slint::{ComponentHandle, ModelRc, StandardListViewItem, VecModel};
+use slint::{ModelRc, StandardListViewItem, VecModel};
 use std::rc;
-use tokio::sync::mpsc::UnboundedSender;
 
-use crate::app_window::UICommand;
-use crate::ui::{self, AddJavaDialog, AppWindow};
+use crate::ui::AppWindow;
 
 /// Java 安装信息，用于前端展示
 #[derive(Clone)]
@@ -15,38 +12,6 @@ pub struct JavaInfo {
     pub path: String,
     /// 是否与当前选中的 MC 版本兼容
     pub compatible: bool,
-}
-
-/// Create the Add Java dialog and wire up callbacks
-pub fn add_java_dialog(
-    tx: UnboundedSender<UICommand>,
-) -> Result<slint::Weak<AddJavaDialog>, slint::PlatformError> {
-    let ui = AddJavaDialog::new()?;
-    let ui_weak = ui.as_weak();
-
-    let tx_clone = tx.clone();
-    ui.on_add_java(move |path| {
-        if let Err(e) = tx_clone.send(UICommand::AddJava(path.into())) {
-            error!("{e}");
-        }
-    });
-
-    let tx_clone = tx.clone();
-    ui.on_check_java(move |path| {
-        if let Err(e) = tx_clone.send(UICommand::CheckJava(path.into())) {
-            error!("{e}");
-        }
-    });
-
-    let ui_weak_clone = ui_weak.clone();
-    ui.on_drag_window(move || {
-        if let Some(ui) = ui_weak_clone.upgrade() {
-            ui::drag_window(&ui);
-        }
-    });
-
-    ui.show()?;
-    Ok(ui_weak)
 }
 
 /// Convert a list of JavaInfo to a Slint model for the Java table (Java Page)

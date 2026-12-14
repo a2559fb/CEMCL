@@ -1,11 +1,9 @@
 //! Account Page相关
 
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ModelRc, VecModel};
 use std::rc::Rc;
-use tokio::sync::mpsc::UnboundedSender;
 
-use crate::app_window::UICommand;
-use crate::ui::{self, LoginDialog};
+use crate::ui;
 
 #[derive(Clone)]
 pub enum AccountType {
@@ -117,37 +115,4 @@ fn ui_account(account: &Account, icon_size: u32) -> ui::AccountInner {
         user_name: account.user_name.clone().into(),
         uuid: account.uuid.clone().into(),
     }
-}
-
-pub fn login_dialog(
-    tx: UnboundedSender<UICommand>,
-) -> Result<slint::Weak<LoginDialog>, slint::PlatformError> {
-    let ui = LoginDialog::new()?;
-    let ui_weak = ui.as_weak();
-
-    let tx_clone = tx.clone();
-    ui.on_msa_clicked(move || {
-        tx_clone.send(UICommand::RequestLogin);
-    });
-
-    let tx_clone = tx.clone();
-    ui.on_msa_ok_clicked(move || {
-        tx_clone.send(UICommand::FinishLogin);
-    });
-
-    let tx_clone = tx.clone();
-    ui.on_offline_ok_clicked(move |user_name, uuid| {
-        tx_clone.send(UICommand::AddOfflineAccount(user_name.into(), uuid.into()));
-    });
-
-    let ui_weak_clone = ui_weak.clone();
-    ui.on_drag_window(move || {
-        if let Some(ui) = ui_weak_clone.upgrade() {
-            ui::drag_window(&ui);
-        }
-    });
-
-    ui.show()?;
-    tx.send(UICommand::GetOfflineAccount).unwrap();
-    Ok(ui_weak)
 }

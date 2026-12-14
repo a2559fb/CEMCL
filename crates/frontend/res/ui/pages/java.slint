@@ -1,35 +1,158 @@
-import { Button, HorizontalBox, StandardTableView, VerticalBox } from "std-widgets.slint";
-import { HorizontalSpacing } from "../components/components.slint";
+import { Button, HorizontalBox, LineEdit, Palette, ScrollView, StandardTableView, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { AnimatedPage, HorizontalSpacing, PageHeader, SubTitle } from "../components/components.slint";
+
+export enum JavaCheckResult {
+    None,
+    Detected,
+    PathIsEmpty,
+    JavaExecutableNotFound,
+    ReleaseFileInvalid,
+    IOError,
+}
 
 export component JavaPage inherits VerticalBox {
     in-out property <[[StandardListViewItem]]> model <=> table.rows;
+    in-out property <bool> adding: false;
+    in property <bool> busy;
+    in-out property <string> java-path;
+    in-out property <string> check-version;
+    in-out property <JavaCheckResult> check-result;
 
-    callback open-add-java-dialog();
+    callback begin-add();
     callback del-java(index: int);
-    callback current-index-changed(current-index: int);
+    callback check-java(string);
+    callback add-java(string);
 
-    table := StandardTableView {
-        min-width: 250px;
-        columns: [
-            { title: @tr("Version") },
-            { title: @tr("Path") }
-        ];
-        current-row-changed(current-row) => { root.current-index-changed(current-row) }
-    }
+    Rectangle {
+        clip: true;
+        horizontal-stretch: 1;
+        vertical-stretch: 1;
 
-    HorizontalBox {
-        padding: 0px;
+        // 列表页
+        AnimatedPage {
+            active: !root.adding;
+            hidden-y: 6px;
+            hidden-opacity: 0.85;
 
-        HorizontalSpacing {}
+            VerticalLayout {
+                spacing: StyleMetrics.layout-spacing;
 
-        add-btn := Button {
-            text: @tr("Add");
-            clicked => { open-add-java-dialog() }
+                table := StandardTableView {
+                    min-width: 250px;
+                    columns: [
+                        { title: @tr("Version") },
+                        { title: @tr("Path") }
+                    ];
+                }
+
+                HorizontalBox {
+                    padding: 0px;
+
+                    HorizontalSpacing {}
+
+                    list-add-btn := Button {
+                        text: @tr("Add");
+                        clicked => { root.begin-add(); }
+                    }
+
+                    del-btn := Button {
+                        text: @tr("Delete");
+                        enabled: table.current-row >= 0 && table.current-row < root.model.length;
+                        clicked => { root.del-java(table.current-row); }
+                    }
+                }
+            }
         }
 
-        del-btn := Button {
-            text: @tr("Delete");
-            clicked => { del-java(table.current-row) }
+        // 添加页
+        AnimatedPage {
+            background: Palette.background;
+            active: root.adding;
+            hidden-y: 10px;
+
+            VerticalLayout {
+                spacing: StyleMetrics.layout-spacing;
+
+                PageHeader {
+                    title: @tr("Add a Java Installation");
+                    back => { root.adding = false; }
+                }
+
+                ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: StyleMetrics.layout-spacing;
+
+                        SubTitle { text: @tr("Java Home"); }
+
+                        HorizontalLayout {
+                            spacing: StyleMetrics.layout-spacing;
+
+                            path-input := LineEdit {
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                text <=> root.java-path;
+                                edited => {
+                                    root.check-result = JavaCheckResult.None;
+                                    root.check-version = "";
+                                }
+                            }
+
+                            check-btn := Button {
+                                horizontal-stretch: 0;
+                                text: @tr("Detect");
+                                enabled: !root.busy;
+                                clicked => {
+                                    root.check-result = JavaCheckResult.None;
+                                    root.check-version = "";
+                                    root.check-java(root.java-path);
+                                }
+                            }
+                        }
+
+                        if root.check-result != JavaCheckResult.None : Text {
+                            wrap: word-wrap;
+
+                            states [
+                                Detected when root.check-result == JavaCheckResult.Detected: {
+                                    text: @tr("Java {0} detected", root.check-version);
+                                }
+                                PathIsEmpty when root.check-result == JavaCheckResult.PathIsEmpty: {
+                                    text: @tr("Path is empty");
+                                }
+                                JavaExecutableNotFound when root.check-result == JavaCheckResult.JavaExecutableNotFound: {
+                                    text: @tr("Java executable not found in this path");
+                                }
+                                ReleaseFileInvalid when root.check-result == JavaCheckResult.ReleaseFileInvalid: {
+                                    text: @tr("Release file is invalid");
+                                }
+                                IOError when root.check-result == JavaCheckResult.IOError: {
+                                    text: @tr("Failed to read Java information");
+                                }
+                            ]
+                        }
+
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: StyleMetrics.layout-spacing;
+
+                            Button {
+                                text: @tr("Cancel");
+                                clicked => { root.adding = false; }
+                            }
+
+                            submit-btn := Button {
+                                text: @tr("Add");
+                                primary: true;
+                                enabled: !root.busy && root.java-path != "";
+                                clicked => { root.add-java(root.java-path); }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

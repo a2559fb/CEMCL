@@ -6,45 +6,22 @@ use std::sync::{Arc, Mutex};
 use crate::game::{MCInfo, ui_combo_box_list, ui_game_list};
 use crate::java::{self, JavaInfo};
 use crate::settings::Config;
-use crate::ui::{
-    self, AddGameDialog, AddJavaDialog, EditGameDialog, ForgeDownloadDialog, LoginDialog,
-    MsgBoxDialog,
-};
+use crate::ui::{self, ForgeDownloadDialog, MsgBoxDialog};
 use crate::{
     account::{self, Account},
-    game::{self, Fabric, Forge, MCConfig, MCDL, MCType, ModType},
-    home, msg_box,
+    forms::{self, FormCommand, FormUpdate},
+    game, home, msg_box,
 };
 
 // UI -> App
 pub enum UICommand {
-    /// User name and UUID
-    AddOfflineAccount(String, String),
-    AddGame(Option<MCType>, u32, Option<ModType>, u32, MCConfig),
-    AddJava(String),
-    CheckJava(String),
+    Form(i32, FormCommand),
     DelAccount(u32),
-    DelGame(u32),
     DelJava(u32),
     EditAccount(u32, Account),
-    EditGame(u32, MCConfig),
-    FinishLogin,
-    GetAddGameDefault,
-    GetAddGameJavaList(Option<MCType>, u32),
-    /// Filter and MC version type combo index
-    GetAddGameList(Option<MCType>, i32),
-    /// Filter, MC version index, MC version type combo index, mod loader combo index
-    GetAddModListFabric(Option<MCType>, u32, i32, i32),
-    GetAddModListForge(Option<MCType>, u32, i32, i32),
-    /// Filter, MC version index, MC version type combo index, mod loader type
-    GetAddModList(Option<MCType>, u32, i32, i32, ModType),
-    GetEditGameConfig(u32),
-    GetEditGameVersion(u32),
-    GetOfflineAccount,
     HideForgeDownloadDialog,
     CancelForgeDownload,
     PauseTaskSet(String),
-    RequestLogin,
     ResumeTaskSet(String),
     CancelTaskSet(String),
     SearchResources(
@@ -81,20 +58,9 @@ pub enum UICommand {
 pub enum UIUpdate {
     SetAccountIndex(u32),
     SetAccountList(Vec<Account>),
-    SetAddGameDefault(MCConfig),
-    SetAddGameJavaList(Vec<JavaInfo>),
-    /// List and MC version type combo index
-    SetAddGameList(Vec<MCDL>, i32),
-    /// List, MC version type combo index, MC version index, mod loader combo index
-    SetAddModListFabric(Vec<Fabric>, i32, u32, i32),
-    SetAddModListForge(Vec<Forge>, i32, u32, i32),
-    /// Version list, MC version type combo index, MC version index, mod loader combo index
-    SetAddModList(Vec<String>, i32, u32, i32),
+    Form(i32, FormUpdate),
     SetAuthors(String),
     SetConfig(Config),
-    SetEditGameConfig(MCConfig),
-    SetEditGameJavaList(Vec<JavaInfo>),
-    SetEditGameVersion(String),
     SetHomePageProgress(f32, u32, u32),
     SetHomePageStatus(home::State),
     SetGameIndex(u32),
@@ -102,8 +68,6 @@ pub enum UIUpdate {
     SetJavaIndex(i32),
     SetJavaList(Vec<JavaInfo>),
     SetJavaModel(Vec<JavaInfo>),
-    SetJavaCheckResult(ui::JavaCheckResult, String),
-    SetOfflineAccount(Account),
     SetTaskSetList(Vec<crate::downloader::TaskSetInfo>),
     /// Source, kind and the project list
     SetResourceList(
@@ -126,10 +90,6 @@ pub enum UIUpdate {
     SetForgeDownloadInstalling(bool),
     QuitForgeDownloadDialog,
     Quit,
-    QuitAddGameDialog,
-    QuitAddJavaDialog,
-    QuitEditGameDialog,
-    QuitLoginDialog,
 }
 
 #[derive(Debug)]
@@ -176,25 +136,14 @@ pub struct AppWindow {
     ui: crate::ui::AppWindow,
     update_sender: tokio::sync::mpsc::UnboundedSender<UIUpdate>,
     cmd_receiver: Option<tokio::sync::mpsc::UnboundedReceiver<UICommand>>,
-    // dialogs
-    add_game_dialog: Arc<Mutex<Option<slint::Weak<AddGameDialog>>>>,
-    add_java_dialog: Arc<Mutex<Option<slint::Weak<AddJavaDialog>>>>,
-    edit_game_dialog: Arc<Mutex<Option<slint::Weak<EditGameDialog>>>>,
-    forge_download_dialog: Arc<Mutex<Option<slint::Weak<ForgeDownloadDialog>>>>,
-    login_dialog: Arc<Mutex<Option<slint::Weak<LoginDialog>>>>,
-    msg_box_dialog: Arc<Mutex<Option<slint::Weak<MsgBoxDialog>>>>,
 }
 
 impl AppWindow {
     pub fn new() -> Result<Self, AppWindowError> {
-        let (cmd_tx, mut cmd_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
         let (update_tx, mut update_rx) = tokio::sync::mpsc::unbounded_channel();
         let ui = ui::AppWindow::new()?;
-        let add_game_dialog = Arc::new(Mutex::new(None));
-        let add_java_dialog = Arc::new(Mutex::new(None));
-        let edit_game_dialog = Arc::new(Mutex::new(None));
         let forge_download_dialog = Arc::new(Mutex::new(None));
-        let login_dialog = Arc::new(Mutex::new(None));
         let msg_box_dialog = Arc::new(Mutex::new(None));
 
         let ui_weak = ui.as_weak();
@@ -204,18 +153,6 @@ impl AppWindow {
             let tx = tx.clone();
             if let Err(e) = msg_box::ask_box(msg_box::AskID::DelAccConfirm, move || {
                 if let Err(e) = tx.send(UICommand::DelAccount(index as u32)) {
-                    error!("{e}");
-                }
-            }) {
-                error!("{e}")
-            }
-        });
-
-        let tx = cmd_tx.clone();
-        ui.on_del_game(move |index| {
-            let tx = tx.clone();
-            if let Err(e) = msg_box::ask_box(msg_box::AskID::DelGameConfirm, move || {
-                if let Err(e) = tx.send(UICommand::DelGame(index as u32)) {
                     error!("{e}");
                 }
             }) {
@@ -237,86 +174,7 @@ impl AppWindow {
             }
         });
 
-        let tx = cmd_tx.clone();
-        let dialog = add_game_dialog.clone();
-        ui.on_open_add_game_dialog(move || match dialog.lock() {
-            Ok(mut dialog) => {
-                let tx = tx.clone();
-                match game::add_game_dialog(tx) {
-                    Ok(w) => {
-                        *dialog = Some(w);
-                    }
-                    Err(e) => {
-                        error!("{e}");
-                    }
-                }
-            }
-            Err(e) => {
-                error!("{e}");
-            }
-        });
-
-        let tx = cmd_tx.clone();
-        let dialog = add_java_dialog.clone();
-        ui.on_open_add_java_dialog(move || match dialog.lock() {
-            Ok(mut dialog) => {
-                let tx = tx.clone();
-                match java::add_java_dialog(tx) {
-                    Ok(w) => {
-                        *dialog = Some(w);
-                    }
-                    Err(e) => {
-                        error!("{e}");
-                    }
-                }
-            }
-            Err(e) => {
-                error!("{e}");
-            }
-        });
-
-        let tx = cmd_tx.clone();
-        let dialog = edit_game_dialog.clone();
-        ui.on_open_edit_game_dialog(move |index| match dialog.lock() {
-            Ok(mut dialog) => {
-                let tx = tx.clone();
-                match game::edit_game_dialog(tx, index as u32) {
-                    Ok(w) => {
-                        *dialog = Some(w);
-                    }
-                    Err(e) => {
-                        error!("{e}");
-                    }
-                }
-            }
-            Err(e) => {
-                error!("{e}");
-            }
-        });
-
-        let tx = cmd_tx.clone();
-        ui.on_open_edit_java_dialog(move |index| {
-            // TODO: implement edit java dialog
-        });
-
-        let tx = cmd_tx.clone();
-        let dialog = login_dialog.clone();
-        ui.on_open_login_dialog(move || match dialog.lock() {
-            Ok(mut dialog) => {
-                let tx = tx.clone();
-                match account::login_dialog(tx) {
-                    Ok(w) => {
-                        *dialog = Some(w);
-                    }
-                    Err(e) => {
-                        error!("{e}");
-                    }
-                }
-            }
-            Err(e) => {
-                error!("{e}");
-            }
-        });
+        forms::bind(&ui, cmd_tx.clone());
 
         let ui_weak_clone = ui_weak.clone();
         ui.on_drag_window(move || {
@@ -447,26 +305,14 @@ impl AppWindow {
             }
         });
 
-        let ui_weak_clone = ui_weak.clone();
-        let add_game_dialog_clone = add_game_dialog.clone();
-        let add_java_dialog_clone = add_java_dialog.clone();
-        let edit_game_dialog_clone = edit_game_dialog.clone();
-        let forge_download_dialog_clone = forge_download_dialog.clone();
-        let login_dialog_clone = login_dialog.clone();
-        let msg_box_dialog_clone = msg_box_dialog.clone();
-        let cmd_tx_clone = cmd_tx.clone();
         tokio::spawn(async move {
             while let Some(update) = update_rx.recv().await {
                 AppWindow::handle(
                     update,
-                    ui_weak_clone.clone(),
-                    add_game_dialog_clone.clone(),
-                    add_java_dialog_clone.clone(),
-                    edit_game_dialog_clone.clone(),
-                    forge_download_dialog_clone.clone(),
-                    login_dialog_clone.clone(),
-                    msg_box_dialog_clone.clone(),
-                    cmd_tx_clone.clone(),
+                    ui_weak.clone(),
+                    forge_download_dialog.clone(),
+                    msg_box_dialog.clone(),
+                    cmd_tx.clone(),
                 )
                 .await;
             }
@@ -476,23 +322,13 @@ impl AppWindow {
             ui,
             update_sender: update_tx,
             cmd_receiver: Some(cmd_rx),
-            add_game_dialog,
-            add_java_dialog,
-            edit_game_dialog,
-            forge_download_dialog,
-            login_dialog,
-            msg_box_dialog,
         })
     }
 
     async fn handle(
         update: UIUpdate,
         ui_weak: slint::Weak<ui::AppWindow>,
-        add_game_dialog: Arc<Mutex<Option<slint::Weak<AddGameDialog>>>>,
-        add_java_dialog: Arc<Mutex<Option<slint::Weak<AddJavaDialog>>>>,
-        edit_game_dialog: Arc<Mutex<Option<slint::Weak<EditGameDialog>>>>,
         forge_download_dialog: Arc<Mutex<Option<slint::Weak<ForgeDownloadDialog>>>>,
-        login_dialog: Arc<Mutex<Option<slint::Weak<LoginDialog>>>>,
         msg_box_dialog: Arc<Mutex<Option<slint::Weak<MsgBoxDialog>>>>,
         cmd_sender: tokio::sync::mpsc::UnboundedSender<UICommand>,
     ) {
@@ -515,121 +351,11 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
-            UIUpdate::SetAddGameDefault(config) => match get(add_game_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(|dialog| {
-                        dialog.set_game_config(config.into());
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
+            UIUpdate::Form(request, result) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    forms::apply(&ui, request, result);
+                }) {
                     error!("{e}");
-                }
-            },
-            UIUpdate::SetAddGameJavaList(list) => match get(add_game_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        let Some(ui) = ui_weak.upgrade() else {
-                            return;
-                        };
-                        let items: Vec<slint::SharedString> =
-                            java::ui_java_combo_box_list(&list, &ui)
-                                .iter()
-                                .map(|s| s.as_str().into())
-                                .collect();
-                        dialog.set_java_combo_model(slint::ModelRc::from(std::rc::Rc::new(
-                            slint::VecModel::from(items),
-                        )));
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
-            UIUpdate::SetAddGameList(list, combo_index) => match get(add_game_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        // Ignore responses for a version type the user already switched away from.
-                        if dialog.get_game_type() != combo_index {
-                            return;
-                        }
-                        dialog.set_game_list(game::ui_game_dl_list(&list));
-                        dialog.set_game_loading(false);
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
-            UIUpdate::SetAddModListFabric(list, mc_combo, mc_index, mod_combo) => {
-                match get(add_game_dialog) {
-                    Ok(w) => {
-                        if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                            // Ignore responses for a selection the user already switched away from.
-                            if dialog.get_game_type() != mc_combo
-                                || dialog.get_game_index() != mc_index as i32
-                                || dialog.get_mod_type() != mod_combo
-                            {
-                                return;
-                            }
-                            dialog.set_mod_list(game::ui_fabric_list(&list));
-                            dialog.set_mod_loading(false);
-                        }) {
-                            error!("{e}");
-                        }
-                    }
-                    Err(e) => {
-                        error!("{e}");
-                    }
-                }
-            }
-            UIUpdate::SetAddModListForge(list, mc_combo, mc_index, mod_combo) => {
-                match get(add_game_dialog) {
-                    Ok(w) => {
-                        if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                            // Ignore responses for a selection the user already switched away from.
-                            if dialog.get_game_type() != mc_combo
-                                || dialog.get_game_index() != mc_index as i32
-                                || dialog.get_mod_type() != mod_combo
-                            {
-                                return;
-                            }
-                            dialog.set_mod_list(game::ui_forge_list(&list));
-                            dialog.set_mod_loading(false);
-                        }) {
-                            error!("{e}");
-                        }
-                    }
-                    Err(e) => {
-                        error!("{e}");
-                    }
-                }
-            }
-            UIUpdate::SetAddModList(list, mc_combo, mc_index, mod_combo) => {
-                match get(add_game_dialog) {
-                    Ok(w) => {
-                        if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                            // Ignore responses for a selection the user already switched away from.
-                            if dialog.get_game_type() != mc_combo
-                                || dialog.get_game_index() != mc_index as i32
-                                || dialog.get_mod_type() != mod_combo
-                            {
-                                return;
-                            }
-                            dialog.set_mod_list(game::ui_mod_version_list(&list));
-                            dialog.set_mod_loading(false);
-                        }) {
-                            error!("{e}");
-                        }
-                    }
-                    Err(e) => {
-                        error!("{e}");
-                    }
                 }
             }
             UIUpdate::SetAuthors(authors) => {
@@ -646,52 +372,6 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
-            UIUpdate::SetEditGameConfig(config) => match get(edit_game_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        dialog.set_game_config(config.into());
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
-            UIUpdate::SetEditGameJavaList(list) => match get(edit_game_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        let Some(ui) = ui_weak.upgrade() else {
-                            return;
-                        };
-                        let items: Vec<slint::SharedString> =
-                            java::ui_java_combo_box_list(&list, &ui)
-                                .iter()
-                                .map(|s| s.as_str().into())
-                                .collect();
-                        dialog.set_java_combo_model(slint::ModelRc::from(std::rc::Rc::new(
-                            slint::VecModel::from(items),
-                        )));
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
-            UIUpdate::SetEditGameVersion(version) => match get(edit_game_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        dialog.set_version(version.into());
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
             UIUpdate::SetHomePageProgress(progress, current, total) => {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
                     ui.set_progress(progress);
@@ -767,32 +447,6 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
-            UIUpdate::SetJavaCheckResult(result, version) => match get(add_java_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        dialog.set_check_result(result);
-                        dialog.set_check_version(version.into());
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
-            UIUpdate::SetOfflineAccount(account) => match get(login_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        dialog.set_user_name(account.user_name.into());
-                        dialog.set_uuid(account.uuid.into());
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
             UIUpdate::SetTaskSetList(list) => {
                 let unfinished: Vec<crate::downloader::TaskSetInfo> = list
                     .iter()
@@ -976,54 +630,6 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
-            UIUpdate::QuitAddGameDialog => match get(add_game_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        dialog.hide().unwrap();
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
-            UIUpdate::QuitAddJavaDialog => match get(add_java_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        dialog.hide().unwrap();
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
-            UIUpdate::QuitEditGameDialog => match get(edit_game_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        dialog.hide().unwrap();
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
-            UIUpdate::QuitLoginDialog => match get(login_dialog) {
-                Ok(w) => {
-                    if let Err(e) = w.upgrade_in_event_loop(move |dialog| {
-                        dialog.hide().unwrap();
-                    }) {
-                        error!("{e}");
-                    }
-                }
-                Err(e) => {
-                    error!("{e}");
-                }
-            },
         }
     }
 

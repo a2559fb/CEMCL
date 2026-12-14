@@ -3,7 +3,10 @@
 //! `AppRuntime` 只负责组合各 manager 并分发 UI 命令；
 //! 账号、Java、游戏、下载与启动的具体逻辑分别位于对应的 manager。
 
-use frontend::{UICommand, UIUpdate};
+use frontend::{
+    UICommand, UIUpdate,
+    forms::{FormCommand, FormUpdate},
+};
 use log::error;
 use mc::MCInstallation;
 
@@ -72,34 +75,14 @@ impl AppRuntime {
     /// 分发 UI 命令；具体业务由各 manager 处理
     async fn handle(&mut self, cmd: UICommand) -> Result<(), LauncherError> {
         match cmd {
-            UICommand::AddOfflineAccount(user_name, uuid) => {
-                self.account_manager.add_offline(user_name, uuid)
-            }
-            UICommand::AddGame(mc_type, mc_index, mod_type, mod_index, config) => {
-                self.games
-                    .add_game(
-                        mc_type,
-                        mc_index,
-                        mod_type,
-                        mod_index,
-                        config,
-                        &self.config.general().game_path,
-                        &self.java_manager,
-                        &self.tasks,
-                    )
-                    .await
-            }
-            UICommand::AddJava(java_path) => {
-                self.java_manager
-                    .add_from_ui(std::path::PathBuf::from(java_path))?;
-                let index_map = self.java_manager.take_index_map();
-                self.games.remap_java_indices(&index_map)
-            }
-            UICommand::CheckJava(java_path) => {
-                self.java_manager.check(std::path::PathBuf::from(java_path))
-            }
+            UICommand::Form(id, command) => match self.handle_form(command).await {
+                Ok(result) => self.ui.send(UIUpdate::Form(id, result)),
+                Err(e) => {
+                    self.ui.send(UIUpdate::Form(id, FormUpdate::Failed))?;
+                    Err(e)
+                }
+            },
             UICommand::DelAccount(index) => self.account_manager.del_from_ui(index),
-            UICommand::DelGame(index) => self.games.del_game(index),
             UICommand::DelJava(index) => {
                 self.java_manager.del_from_ui(index)?;
                 let index_map = self.java_manager.take_index_map();
@@ -108,74 +91,12 @@ impl AppRuntime {
             UICommand::EditAccount(index, account) => {
                 self.account_manager.edit_from_ui(index, account)
             }
-            UICommand::EditGame(index, installation) => self.games.edit_game(index, installation),
-            UICommand::FinishLogin => self.account_manager.finish_login().await,
-            UICommand::GetAddGameDefault => self
-                .games
-                .add_game_default(&self.config, &self.java_manager),
-            UICommand::GetAddGameJavaList(mc_type, mc_index) => {
-                self.games
-                    .add_game_java_list(
-                        mc_type,
-                        mc_index,
-                        &self.config.general().game_path,
-                        &self.java_manager,
-                    )
-                    .await
-            }
-            UICommand::GetAddGameList(filter, combo_index) => {
-                self.games
-                    .add_game_list(filter, combo_index, &self.config.general().game_path)
-                    .await
-            }
-            UICommand::GetAddModListFabric(mc_type, index, mc_combo, mod_combo) => {
-                self.games
-                    .add_mod_list_fabric(
-                        mc_type,
-                        index,
-                        mc_combo,
-                        mod_combo,
-                        &self.config.general().game_path,
-                    )
-                    .await
-            }
-            UICommand::GetAddModListForge(mc_type, index, mc_combo, mod_combo) => {
-                self.games
-                    .add_mod_list_forge(
-                        mc_type,
-                        index,
-                        mc_combo,
-                        mod_combo,
-                        &self.config.general().game_path,
-                    )
-                    .await
-            }
-            UICommand::GetAddModList(mc_type, index, mc_combo, mod_combo, mod_type) => {
-                self.games
-                    .add_mod_list(
-                        mc_type,
-                        index,
-                        mc_combo,
-                        mod_combo,
-                        &self.config.general().game_path,
-                        mod_type,
-                    )
-                    .await
-            }
-            UICommand::GetEditGameConfig(index) => self.games.get_edit_game_config(
-                index,
-                &self.config.general().game_path,
-                &self.java_manager,
-            ),
-            UICommand::GetEditGameVersion(index) => self.games.get_edit_game_version(index),
-            UICommand::GetOfflineAccount => self.account_manager.get_offline_account(),
             UICommand::HideForgeDownloadDialog => self.games.hide_forge_download_dialog(),
             UICommand::CancelForgeDownload => self.games.cancel_forge_download(&self.tasks),
             UICommand::PauseTaskSet(id) => {
                 self.tasks.pause(id);
                 Ok(())
             }
-            UICommand::RequestLogin => self.account_manager.request_login().await,
             UICommand::ResumeTaskSet(id) => {
                 self.tasks.resume(id);
                 Ok(())
@@ -258,6 +179,60 @@ impl AppRuntime {
             UICommand::SwitchAccount(index) => self.account_manager.switch_current(index),
             UICommand::SwitchGame(index) => self.games.switch_current(index),
         }
+    }
+
+    async fn handle_form(&mut self, command: FormCommand) -> Result<FormUpdate, LauncherError> {
+        let game_path = &self.config.general().game_path;
+        match command {
+            FormCommand::GetOfflineAccount => {
+                let account = mc::account::Account::default();
+                return Ok(FormUpdate::OfflineAccount(account.user_name, account.uuid));
+            }
+            FormCommand::AddOfflineAccount(name, uuid) => {
+                self.account_manager.add_offline(name, uuid)?
+            }
+            FormCommand::RequestLogin => {
+                self.account_manager.request_login().await?;
+                return Ok(FormUpdate::LoginReady);
+            }
+            FormCommand::FinishLogin => self.account_manager.finish_login().await?,
+            FormCommand::CheckJava(path) => {
+                let (result, version) = self.java_manager.check((&path).into());
+                return Ok(FormUpdate::JavaCheck(path, result, version));
+            }
+            FormCommand::AddJava(path) => {
+                self.java_manager.add_from_ui(path.into())?;
+                self.games
+                    .remap_java_indices(&self.java_manager.take_index_map())?;
+            }
+            FormCommand::GetVersions(filter) => {
+                return self.games.add_game_list(filter, game_path).await;
+            }
+            FormCommand::GetLoaders(version, kind) => {
+                return self.games.add_mod_list(version, kind).await;
+            }
+            FormCommand::GetSettings(version, editing) => {
+                return self
+                    .games
+                    .game_settings(&version, editing, game_path, &self.java_manager);
+            }
+            FormCommand::AddGame(version, kind, index, config) => {
+                self.games
+                    .add_game(
+                        &version,
+                        kind,
+                        index,
+                        config,
+                        game_path,
+                        &self.java_manager,
+                        &self.tasks,
+                    )
+                    .await?;
+            }
+            FormCommand::EditGame(version, config) => self.games.edit_game(&version, config)?,
+            FormCommand::DelGame(version) => self.games.del_game(&version)?,
+        }
+        Ok(FormUpdate::Saved)
     }
 
     fn resource_instance(&self, index: i32) -> Result<MCInstallation, LauncherError> {

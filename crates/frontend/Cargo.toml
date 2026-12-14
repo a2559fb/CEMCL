@@ -13,3 +13,6 @@ tokio = { workspace = true }
 
 [build-dependencies]
 slint-build = "1.19.1"
+
+[dev-dependencies]
+i-slint-backend-testing = { version = "1.19.1", features = ["renderer-software"] }

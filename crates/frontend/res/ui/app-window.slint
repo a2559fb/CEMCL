@@ -1,10 +1,10 @@
 import { Button, StandardTableView, VerticalBox, HorizontalBox, ProgressIndicator } from "std-widgets.slint";
 import { TitleBar, SideBar, WindowFrame } from "components/components.slint";
-import { AccountsPage, HomePage, GamesPage, DownloaderPage, ResourcesPage, ResourceProject, ResourceVersion, ResourceDetails, JavaPage, SettingsPage, State, Config, ConfigGeneral, ConfigDL, ConfigMC, TaskSetInfo } from "pages/pages.slint";
+import { AccountsPage, HomePage, GamesPage, GameStep, MCConfig, JavaCheckResult, DownloaderPage, ResourcesPage, ResourceProject, ResourceVersion, ResourceDetails, JavaPage, SettingsPage, State, Config, ConfigGeneral, ConfigDL, ConfigMC, TaskSetInfo } from "pages/pages.slint";
 import { AccountIconSpec, AccountInner } from "pages/accounts/accounts.slint";
 
-export { Config, ConfigGeneral, ConfigDL, ConfigMC, State }
-export { AddGameDialog, EditGameDialog, AskDialog, LoginDialog, AddJavaDialog, ForgeDownloadDialog, MsgBoxDialog, MsgID } from "dialogs/dialogs.slint";
+export { Config, ConfigGeneral, ConfigDL, ConfigMC, State, GameStep, MCConfig, JavaCheckResult }
+export { AskDialog, ForgeDownloadDialog, MsgBoxDialog, MsgID } from "dialogs/dialogs.slint";
 
 export component AppWindow inherits Window {
     preferred-height: 600px;
@@ -32,6 +32,34 @@ export component AppWindow inherits Window {
     in-out property <int> progress-total;
     in-out property <[TaskSetInfo]> unfinished-list;
     in-out property <[TaskSetInfo]> finished-list;
+    // Each form accepts only its latest request, even after navigating back and reopening.
+    private property <int> serial;
+    function next-request() -> int {
+        root.serial += 1;
+        return root.serial;
+    }
+
+    in-out property <bool> adding-account;
+    in-out property <int> account-request;
+    in-out property <bool> login-ready;
+    in-out property <string> offline-name;
+    in-out property <string> offline-uuid;
+
+    in-out property <bool> adding-java;
+    in-out property <int> java-request;
+    in-out property <string> java-path;
+    in-out property <JavaCheckResult> check-result;
+    in-out property <string> check-version;
+
+    in-out property <GameStep> game-step;
+    in-out property <int> game-request;
+    in-out property <bool> game-ready;
+    in-out property <MCConfig> game-config;
+    in-out property <[string]> game-java-choices;
+    in-out property <[[StandardListViewItem]]> game-versions;
+    in-out property <[[StandardListViewItem]]> game-loaders;
+    in-out property <string> edit-version;
+
     // Resources page
     out property <string> all-versions: @tr("All versions");
     in-out property <[string]> resource-filters: [root.all-versions];
@@ -67,7 +95,25 @@ export component AppWindow inherits Window {
 
     // Send command to App
     callback del-acc(int);
-    callback del-game(int);
+    callback get-offline(int);
+    callback request-login(int);
+    callback finish-login(int);
+    callback add-offline(int, string, string);
+    callback check-java(int, string);
+    callback add-java(int, string);
+    callback load-versions(int, int);
+    callback load-loaders(int, string, int);
+    callback load-settings(int, string, bool);
+    callback add-game(int, string, int, int, MCConfig);
+    callback edit-game(int, string, MCConfig);
+    callback del-game(string);
+    callback confirm-delete(int, string);
+    public function delete-confirmed(version: string) {
+        if root.game-step == GameStep.Edit && root.edit-version == version && root.game-request == 0 {
+            root.game-request = root.next-request();
+            root.confirm-delete(root.game-request, version);
+        }
+    }
     callback del-java(int);
     callback edit-acc(int, AccountInner);
     callback set-config(Config);
@@ -84,11 +130,6 @@ export component AppWindow inherits Window {
     callback open-resource-page(string);
 
     // Call UI (Rust)
-    callback open-add-game-dialog();
-    callback open-add-java-dialog();
-    callback open-edit-game-dialog(int);
-    callback open-edit-java-dialog(int);
-    callback open-login-dialog();
     callback drag-window();
 
     WindowFrame {
@@ -108,8 +149,11 @@ export component AppWindow inherits Window {
                     if (from == 6){
                         root.set-config(root.config);
                     }
-                    if (to == 3) {
-                        // Download Page
+                    if (from == 2 && to != from) {
+                        // The game form uses Java indices that can change on the Java page.
+                        root.game-request = 0;
+                        root.game-step = GameStep.List;
+                        root.game-ready = false;
                     }
                     if (to == 4 && root.resource-results.length == 0 && !root.resource-searching) {
                         root.resource-searching = true;
@@ -139,7 +183,33 @@ export component AppWindow inherits Window {
                         accounts <=> acc-list;
                         del-acc(index) => { del-acc(index) }
                         edit-acc(index, account) => { edit-acc(index, account) }
-                        open-login-dialog() => { root.open-login-dialog() }
+                        adding <=> root.adding-account;
+                        login-ready <=> root.login-ready;
+                        busy: root.account-request != 0;
+                        user-name <=> root.offline-name;
+                        uuid <=> root.offline-uuid;
+                        begin-add => {
+                            root.login-ready = false;
+                            root.offline-name = "";
+                            root.offline-uuid = "";
+                            root.adding-account = true;
+                            root.account-request = root.next-request();
+                            root.get-offline(root.account-request);
+                        }
+                        request-login => {
+                            root.login-ready = false;
+                            root.account-request = root.next-request();
+                            root.request-login(root.account-request);
+                        }
+                        finish-login => {
+                            root.login-ready = false;
+                            root.account-request = root.next-request();
+                            root.finish-login(root.account-request);
+                        }
+                        add-offline(name, uuid) => {
+                            root.account-request = root.next-request();
+                            root.add-offline(root.account-request, name, uuid);
+                        }
                         switch-acc(index) => { root.switch-acc(index) }
                     }
 
@@ -158,8 +228,36 @@ export component AppWindow inherits Window {
                     if (side-bar.current-index == 2): games-page := GamesPage {
                         current-index <=> game-index;
                         model: game-model;
-                        open-add-game-dialog => { open-add-game-dialog() }
-                        open-edit-game-dialog(index) => { open-edit-game-dialog(index) }
+                        step <=> root.game-step;
+                        versions <=> root.game-versions;
+                        loaders <=> root.game-loaders;
+                        game-config <=> root.game-config;
+                        java-choices <=> root.game-java-choices;
+                        ready <=> root.game-ready;
+                        busy: root.game-request != 0;
+                        edit-version <=> root.edit-version;
+                        invalidate => { root.game-request = 0; }
+                        load-versions(filter) => {
+                            root.game-request = root.next-request();
+                            root.load-versions(root.game-request, filter);
+                        }
+                        load-loaders(version, loader) => {
+                            root.game-request = root.next-request();
+                            root.load-loaders(root.game-request, version, loader);
+                        }
+                        load-settings(version, editing) => {
+                            root.game-request = root.next-request();
+                            root.load-settings(root.game-request, version, editing);
+                        }
+                        add-game(version, loader, index, config) => {
+                            root.game-request = root.next-request();
+                            root.add-game(root.game-request, version, loader, index, config);
+                        }
+                        edit-game(version, config) => {
+                            root.game-request = root.next-request();
+                            root.edit-game(root.game-request, version, config);
+                        }
+                        del-game(version) => { root.del-game(version); }
                         current-index-changed(current-index) => { switch-ver(current-index) }
                     }
 
@@ -200,9 +298,27 @@ export component AppWindow inherits Window {
 
                     if (side-bar.current-index == 5): java-page := JavaPage {
                         model: java-model;
-                        open-add-java-dialog => { open-add-java-dialog() }
-                        del-java(index) => { del-java(index) }
-                        current-index-changed(current-index) => {}
+                        adding <=> root.adding-java;
+                        busy: root.java-request != 0;
+                        java-path <=> root.java-path;
+                        check-version <=> root.check-version;
+                        check-result <=> root.check-result;
+                        begin-add => {
+                            root.java-request = 0;
+                            root.java-path = "";
+                            root.check-version = "";
+                            root.check-result = JavaCheckResult.None;
+                            root.adding-java = true;
+                        }
+                        check-java(path) => {
+                            root.java-request = root.next-request();
+                            root.check-java(root.java-request, path);
+                        }
+                        add-java(path) => {
+                            root.java-request = root.next-request();
+                            root.add-java(root.java-request, path);
+                        }
+                        del-java(index) => { root.del-java(index); }
                     }
 
                     if (side-bar.current-index == 6): settings-page := SettingsPage {

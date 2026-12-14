@@ -6,8 +6,7 @@ use std::rc;
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::app_window::UICommand;
-use crate::msg_box;
-use crate::ui::{self, AddGameDialog, EditGameDialog, ForgeDownloadDialog};
+use crate::ui::{self, ForgeDownloadDialog};
 
 pub enum ModType {
     Fabric,
@@ -144,10 +143,8 @@ pub fn ui_fabric_list(fabric_list: &Vec<Fabric>) -> ModelRc<ModelRc<StandardList
     let mut ui_fabric_list: Vec<ModelRc<StandardListViewItem>> = Vec::new();
     for fabric in fabric_list {
         let version = StandardListViewItem::from(fabric.loader_version.as_str());
-        let model: rc::Rc<VecModel<StandardListViewItem>> = rc::Rc::new(VecModel::from(vec![
-            version.into(),
-            StandardListViewItem::default(),
-        ]));
+        let model: rc::Rc<VecModel<StandardListViewItem>> =
+            rc::Rc::new(VecModel::from(vec![version]));
         let row: ModelRc<StandardListViewItem> = ModelRc::from(model);
         ui_fabric_list.push(row);
     }
@@ -215,170 +212,6 @@ pub fn ui_game_dl_list(game_list: &Vec<MCDL>) -> ModelRc<ModelRc<StandardListVie
         ui_game_list.push(row);
     }
     ModelRc::from(rc::Rc::new(VecModel::from(ui_game_list)))
-}
-
-pub fn add_game_dialog(
-    tx: UnboundedSender<UICommand>,
-) -> Result<slint::Weak<AddGameDialog>, slint::PlatformError> {
-    let ui = AddGameDialog::new()?;
-    let ui_weak = ui.as_weak();
-
-    let tx_clone = tx.clone();
-    ui.on_get_default_game_config(move || {
-        if let Err(e) = tx_clone.send(UICommand::GetAddGameDefault) {
-            error!("{e}");
-        }
-    });
-
-    let tx_clone = tx.clone();
-    ui.on_get_game_list(move |index| {
-        let filter = match index {
-            1 => Some(MCType::Release),
-            2 => Some(MCType::Snapshot),
-            3 => Some(MCType::OldAlpha),
-            4 => Some(MCType::OldBeta),
-            _ => None,
-        };
-
-        if let Err(e) = tx_clone.send(UICommand::GetAddGameList(filter, index)) {
-            error!("{e}");
-        }
-    });
-
-    let tx_clone = tx.clone();
-    ui.on_get_mod_list(move |mc_type, index, filter| {
-        let t = match mc_type {
-            1 => Some(MCType::Release),
-            2 => Some(MCType::Snapshot),
-            3 => Some(MCType::OldAlpha),
-            4 => Some(MCType::OldBeta),
-            _ => None,
-        };
-        let msg = match filter {
-            1 => UICommand::GetAddModListForge(t, index as u32, mc_type, filter),
-            2 => UICommand::GetAddModListFabric(t, index as u32, mc_type, filter),
-            3 => UICommand::GetAddModList(t, index as u32, mc_type, filter, ModType::Quilt),
-            4 => UICommand::GetAddModList(t, index as u32, mc_type, filter, ModType::NeoForge),
-            _ => {
-                error!("Unexpected mod type {filter}");
-                return;
-            }
-        };
-
-        if let Err(e) = tx_clone.send(msg) {
-            error!("{e}");
-        }
-    });
-
-    let tx_clone = tx.clone();
-    ui.on_add_game(move |mc_type, mc_index, mod_type, mod_index, config| {
-        let mc_filter = match mc_type {
-            1 => Some(MCType::Release),
-            2 => Some(MCType::Snapshot),
-            3 => Some(MCType::OldAlpha),
-            4 => Some(MCType::OldBeta),
-            _ => None,
-        };
-        let mod_filter = match mod_type {
-            1 => Some(ModType::Forge),
-            2 => Some(ModType::Fabric),
-            3 => Some(ModType::Quilt),
-            4 => Some(ModType::NeoForge),
-            _ => None,
-        };
-        tx_clone
-            .send(UICommand::AddGame(
-                mc_filter,
-                mc_index as u32,
-                mod_filter,
-                mod_index as u32,
-                config.into(),
-            ))
-            .unwrap();
-    });
-
-    let tx_clone = tx.clone();
-    ui.on_game_selected(move |mc_type, mc_index| {
-        let mc_filter = match mc_type {
-            1 => Some(MCType::Release),
-            2 => Some(MCType::Snapshot),
-            3 => Some(MCType::OldAlpha),
-            4 => Some(MCType::OldBeta),
-            _ => None,
-        };
-        if let Err(e) = tx_clone.send(UICommand::GetAddGameJavaList(mc_filter, mc_index as u32)) {
-            error!("{e}");
-        }
-    });
-
-    let ui_weak_clone = ui_weak.clone();
-    ui.on_cancel_clicked(move || {
-        if let Some(ui) = ui_weak_clone.upgrade() {
-            ui.hide().unwrap();
-        } else {
-            error!("Failed to upgrade a weak pointer.");
-        }
-    });
-
-    let ui_weak_clone = ui_weak.clone();
-    ui.on_drag_window(move || {
-        if let Some(ui) = ui_weak_clone.upgrade() {
-            ui::drag_window(&ui);
-        }
-    });
-
-    ui.show()?;
-    tx.send(UICommand::GetAddGameDefault).unwrap();
-    tx.send(UICommand::GetAddGameList(None, 0)).unwrap();
-    Ok(ui_weak)
-}
-
-pub fn edit_game_dialog(
-    tx: UnboundedSender<UICommand>,
-    index: u32,
-) -> Result<slint::Weak<EditGameDialog>, slint::PlatformError> {
-    let ui = EditGameDialog::new()?;
-    let ui_weak = ui.as_weak();
-
-    let tx_clone = tx.clone();
-    ui.on_del_game(move || {
-        let tx = tx_clone.clone();
-        if let Err(e) = msg_box::ask_box(msg_box::AskID::DelGameConfirm, move || {
-            if let Err(e) = tx.send(UICommand::DelGame(index as u32)) {
-                error!("{e}");
-            }
-        }) {
-            error!("{e}")
-        }
-    });
-
-    let tx_clone = tx.clone();
-    ui.on_edit_game(move |config| {
-        if let Err(e) = tx_clone.send(UICommand::EditGame(index, config.into())) {
-            error!("{e}");
-        }
-    });
-
-    let ui_weak_clone = ui_weak.clone();
-    ui.on_cancel_clicked(move || {
-        if let Some(ui) = ui_weak_clone.upgrade() {
-            ui.hide().unwrap();
-        } else {
-            error!("Failed to upgrade a weak pointer.");
-        }
-    });
-
-    let ui_weak_clone = ui_weak.clone();
-    ui.on_drag_window(move || {
-        if let Some(ui) = ui_weak_clone.upgrade() {
-            ui::drag_window(&ui);
-        }
-    });
-
-    ui.show()?;
-    tx.send(UICommand::GetEditGameConfig(index)).unwrap();
-    tx.send(UICommand::GetEditGameVersion(index)).unwrap();
-    Ok(ui_weak)
 }
 
 /// Forge 安装进度弹窗

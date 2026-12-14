@@ -6,6 +6,10 @@ export component SideBarItem inherits Rectangle {
 
     callback clicked <=> area.clicked;
 
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+
     min-height: label.preferred-height + StyleMetrics.layout-spacing;
 
     states [

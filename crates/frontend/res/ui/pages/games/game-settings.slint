@@ -1,0 +1,89 @@
+import { Switch, LineEdit, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { SettingsGroup, MyText, MySpinBox, JavaVersionSelector } from "../../components/components.slint";
+import { MCConfig } from "game-config.slint";
+
+export component GameSettings inherits ScrollView {
+    in-out property <MCConfig> game-config;
+    in-out property <[string]> java-combo-model;
+
+    VerticalBox {
+        alignment: start;
+        padding: 0px;
+        padding-right: StyleMetrics.layout-spacing;
+        SettingsGroup {
+            title: @tr("Customize");
+            Row {
+                MyText { text: @tr("Window height"); }
+                MySpinBox {
+                    value <=> game-config.height;
+                }
+            }
+
+            Row {
+                MyText { text: @tr("Window width"); }
+                MySpinBox {
+                    value <=> game-config.width;
+                }
+            }
+
+            Row {
+                MyText { text: @tr("Description"); }
+                LineEdit {
+                    text <=> game-config.description;
+                }
+            }
+
+            Row {
+                MyText { text: @tr("Game args"); }
+                LineEdit {
+                    text <=> game-config.game-args;
+                }
+            }
+
+            Row {
+                MyText { text: @tr("Java version"); }
+                JavaVersionSelector {
+                    model <=> root.java-combo-model;
+                    current-index <=> game-config.java-index;
+                }
+            }
+
+            Row {
+                MyText { text: @tr("JVM args"); }
+                LineEdit {
+                    text <=> game-config.jvm-args;
+                }
+            }
+
+            Row {
+                MyText { text: @tr("Wrapper"); }
+                LineEdit {
+                    text <=> game-config.wrapper;
+                }
+            }
+
+            Row {
+                MyText { text: @tr("Minimum memory"); }
+                LineEdit {
+                    text <=> game-config.xms;
+                }
+            }
+
+            Row {
+                MyText { text: @tr("Maximum memory"); }
+                LineEdit {
+                    text <=> game-config.xmx;
+                }
+            }
+
+            Row {
+                Switch {
+                    colspan: 2;
+                    text: @tr("Separated");
+                    horizontal-stretch: 1;
+                    checked <=> game-config.separated;
+                }
+            }
+        }
+    }
+}

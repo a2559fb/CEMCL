@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-12 13:04+0000\n"
+"POT-Creation-Date: 2026-12-14 09:41+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -32,6 +32,11 @@ msgctxt "TitleBar"
 msgid "Close"
 msgstr ""
 
+#: components/page-header.slint:17
+msgctxt "PageHeader"
+msgid "Back"
+msgstr ""
+
 #: pages/accounts/accounts-list.slint:12
 msgctxt "AccountsList"
 msgid "Other Accounts"
@@ -57,44 +62,96 @@ msgctxt "Account"
 msgid "Other"
 msgstr ""
 
-#: pages/accounts/accounts.slint:40
+#: pages/accounts/accounts.slint:59
+msgctxt "AccountsPage"
+msgid "No accounts yet"
+msgstr ""
+
+#: pages/accounts/accounts.slint:63
+msgctxt "AccountsPage"
+msgid "Add an offline or Microsoft account to get started."
+msgstr ""
+
+#: pages/accounts/accounts.slint:72 pages/accounts/accounts.slint:184
+msgctxt "AccountsPage"
+msgid "Add"
+msgstr ""
+
+#: pages/accounts/accounts.slint:97
 msgctxt "AccountsPage"
 msgid "Edit"
 msgstr ""
 
-#: pages/accounts/accounts.slint:48
+#: pages/accounts/accounts.slint:105
 msgctxt "AccountsPage"
 msgid "Switch"
 msgstr ""
 
-#: pages/accounts/accounts.slint:61
+#: pages/accounts/accounts.slint:118
 msgctxt "AccountsPage"
 msgid "Edit {}"
 msgstr ""
 
-#: pages/accounts/accounts.slint:64
+#: pages/accounts/accounts.slint:121 pages/accounts/accounts.slint:227
 msgctxt "AccountsPage"
 msgid "Name"
 msgstr ""
 
-#: pages/accounts/accounts.slint:78
+#: pages/accounts/accounts.slint:135 pages/accounts/accounts.slint:237
 msgctxt "AccountsPage"
 msgid "UUID"
 msgstr ""
 
-#: pages/accounts/accounts.slint:91
+#: pages/accounts/accounts.slint:148
 msgctxt "AccountsPage"
 msgid "Token"
 msgstr ""
 
-#: pages/accounts/accounts.slint:109
+#: pages/accounts/accounts.slint:166
 msgctxt "AccountsPage"
 msgid "Delete"
 msgstr ""
 
-#: pages/accounts/accounts.slint:127
+#: pages/accounts/accounts.slint:206
 msgctxt "AccountsPage"
-msgid "Add"
+msgid "Add an Account"
+msgstr ""
+
+#: pages/accounts/accounts.slint:223
+msgctxt "AccountsPage"
+msgid "Offline Account"
+msgstr ""
+
+#: pages/accounts/accounts.slint:250
+msgctxt "AccountsPage"
+msgid "Add Offline Account"
+msgstr ""
+
+#: pages/accounts/accounts.slint:265
+msgctxt "AccountsPage"
+msgid "Microsoft Account"
+msgstr ""
+
+#: pages/accounts/accounts.slint:269
+msgctxt "AccountsPage"
+msgid ""
+"Your code will be copied automatically. Sign in using your browser, then "
+"select Finish Login."
+msgstr ""
+
+#: pages/accounts/accounts.slint:275
+msgctxt "AccountsPage"
+msgid "Please wait..."
+msgstr ""
+
+#: pages/accounts/accounts.slint:285
+msgctxt "AccountsPage"
+msgid "Open in Web Browser"
+msgstr ""
+
+#: pages/accounts/accounts.slint:291
+msgctxt "AccountsPage"
+msgid "Finish Login"
 msgstr ""
 
 #: pages/home.slint:44
@@ -117,49 +174,200 @@ msgctxt "HomePage"
 msgid "Start"
 msgstr ""
 
-#: pages/java.slint:14
+#: pages/java.slint:43
 msgctxt "JavaPage"
 msgid "Version"
 msgstr ""
 
-#: pages/java.slint:15
+#: pages/java.slint:44
 msgctxt "JavaPage"
 msgid "Path"
 msgstr ""
 
-#: pages/java.slint:26
+#: pages/java.slint:54 pages/java.slint:147
 msgctxt "JavaPage"
 msgid "Add"
 msgstr ""
 
-#: pages/java.slint:31
+#: pages/java.slint:59
 msgctxt "JavaPage"
 msgid "Delete"
 msgstr ""
 
-#: pages/games.slint:15
+#: pages/java.slint:77
+msgctxt "JavaPage"
+msgid "Add a Java Installation"
+msgstr ""
+
+#: pages/java.slint:88
+msgctxt "JavaPage"
+msgid "Java Home"
+msgstr ""
+
+#: pages/java.slint:105
+msgctxt "JavaPage"
+msgid "Detect"
+msgstr ""
+
+#: pages/java.slint:120
+msgctxt "JavaPage"
+msgid "Java {0} detected"
+msgstr ""
+
+#: pages/java.slint:123
+msgctxt "JavaPage"
+msgid "Path is empty"
+msgstr ""
+
+#: pages/java.slint:126
+msgctxt "JavaPage"
+msgid "Java executable not found in this path"
+msgstr ""
+
+#: pages/java.slint:129
+msgctxt "JavaPage"
+msgid "Release file is invalid"
+msgstr ""
+
+#: pages/java.slint:132
+msgctxt "JavaPage"
+msgid "Failed to read Java information"
+msgstr ""
+
+#: pages/java.slint:142
+msgctxt "JavaPage"
+msgid "Cancel"
+msgstr ""
+
+#: pages/games.slint:36
+msgctxt "VersionTable"
+msgid "Loading..."
+msgstr ""
+
+#: pages/games.slint:106 pages/games.slint:166 pages/games.slint:187
+#: pages/games.slint:106 pages/games.slint:166 pages/games.slint:187
 msgctxt "GamesPage"
 msgid "Version"
 msgstr ""
 
-#: pages/games.slint:16
+#: pages/games.slint:107 pages/games.slint:166
 msgctxt "GamesPage"
 msgid "Type"
 msgstr ""
 
-#: pages/games.slint:17
+#: pages/games.slint:108
 msgctxt "GamesPage"
 msgid "Description"
 msgstr ""
 
-#: pages/games.slint:28
+#: pages/games.slint:121 pages/games.slint:253
 msgctxt "GamesPage"
 msgid "Add"
 msgstr ""
 
-#: pages/games.slint:33
+#: pages/games.slint:131
 msgctxt "GamesPage"
 msgid "Edit"
+msgstr ""
+
+#: pages/games.slint:149
+msgctxt "GamesPage"
+msgid "Add a Game"
+msgstr ""
+
+#: pages/games.slint:159
+msgctxt "GamesPage"
+msgid "Minecraft Version"
+msgstr ""
+
+#: pages/games.slint:162
+msgctxt "GamesPage"
+msgid "All"
+msgstr ""
+
+#: pages/games.slint:162
+msgctxt "GamesPage"
+msgid "Release"
+msgstr ""
+
+#: pages/games.slint:162
+msgctxt "GamesPage"
+msgid "Snapshot"
+msgstr ""
+
+#: pages/games.slint:162
+msgctxt "GamesPage"
+msgid "Old Alpha"
+msgstr ""
+
+#: pages/games.slint:162
+msgctxt "GamesPage"
+msgid "Old Beta"
+msgstr ""
+
+#: pages/games.slint:169 pages/games.slint:192
+msgctxt "GamesPage"
+msgid "No versions available"
+msgstr ""
+
+#: pages/games.slint:178
+msgctxt "GamesPage"
+msgid "Mod Loader"
+msgstr ""
+
+#: pages/games.slint:181
+msgctxt "GamesPage"
+msgid "None"
+msgstr ""
+
+#: pages/games.slint:187
+msgctxt "GamesPage"
+msgid "Modified"
+msgstr ""
+
+#: pages/games.slint:191
+msgctxt "GamesPage"
+msgid "Select a Minecraft version first"
+msgstr ""
+
+#: pages/games.slint:192
+msgctxt "GamesPage"
+msgid "Vanilla Minecraft"
+msgstr ""
+
+#: pages/games.slint:200
+msgctxt "GamesPage"
+msgid "Retry"
+msgstr ""
+
+#: pages/games.slint:207
+msgctxt "GamesPage"
+msgid "Next"
+msgstr ""
+
+#: pages/games.slint:224
+msgctxt "GamesPage"
+msgid "Edit {}"
+msgstr ""
+
+#: pages/games.slint:225
+msgctxt "GamesPage"
+msgid "Add {}"
+msgstr ""
+
+#: pages/games.slint:239
+msgctxt "GamesPage"
+msgid "Loading..."
+msgstr ""
+
+#: pages/games.slint:247
+msgctxt "GamesPage"
+msgid "Delete"
+msgstr ""
+
+#: pages/games.slint:253
+msgctxt "GamesPage"
+msgid "Save"
 msgstr ""
 
 #: pages/downloader.slint:38
@@ -362,304 +570,170 @@ msgctxt "SettingsPage"
 msgid "Credits:\n"
 msgstr ""
 
-#: pages/resources.slint:187
+#: pages/resources.slint:192
 msgctxt "ResourcesPage"
 msgid "Mods"
 msgstr ""
 
-#: pages/resources.slint:187
+#: pages/resources.slint:192
 msgctxt "ResourcesPage"
 msgid "Modpacks"
 msgstr ""
 
-#: pages/resources.slint:187
+#: pages/resources.slint:192
 msgctxt "ResourcesPage"
 msgid "Shaders"
 msgstr ""
 
-#: pages/resources.slint:198
+#: pages/resources.slint:219
 msgctxt "ResourcesPage"
 msgid "Search mods, modpacks and shaders"
 msgstr ""
 
-#: pages/resources.slint:204
+#: pages/resources.slint:226
 msgctxt "ResourcesPage"
 msgid "Search"
 msgstr ""
 
-#: pages/resources.slint:211 pages/resources.slint:350
+#: pages/resources.slint:233 pages/resources.slint:360
 msgctxt "ResourcesPage"
 msgid "Loading..."
 msgstr ""
 
-#: pages/resources.slint:211
+#: pages/resources.slint:233
 msgctxt "ResourcesPage"
 msgid "No results"
 msgstr ""
 
-#: pages/resources.slint:261
-msgctxt "ResourcesPage"
-msgid "Back"
-msgstr ""
-
-#: pages/resources.slint:289
+#: pages/resources.slint:300
 msgctxt "ResourcesPage"
 msgid "Loaders: {0}"
 msgstr ""
 
-#: pages/resources.slint:294
+#: pages/resources.slint:305
 msgctxt "ResourcesPage"
 msgid "Categories: {0}"
 msgstr ""
 
-#: pages/resources.slint:299
+#: pages/resources.slint:310
 msgctxt "ResourcesPage"
 msgid "Updated: {0}"
 msgstr ""
 
-#: pages/resources.slint:304
+#: pages/resources.slint:315
 msgctxt "ResourcesPage"
 msgid "License: {0}"
 msgstr ""
 
-#: pages/resources.slint:309
-msgctxt "ResourcesPage"
-msgid "Open project page"
-msgstr ""
-
-#: pages/resources.slint:324
+#: pages/resources.slint:330
 msgctxt "ResourcesPage"
 msgid "Versions"
 msgstr ""
 
-#: pages/resources.slint:329
+#: pages/resources.slint:335
 msgctxt "ResourcesPage"
 msgid "Instance"
 msgstr ""
 
-#: pages/resources.slint:345
+#: pages/resources.slint:355
 msgctxt "ResourcesPage"
 msgid "Add a Minecraft version to download resources."
 msgstr ""
 
 #: pages/resources.slint:364
 msgctxt "ResourcesPage"
+msgid "No compatible versions"
+msgstr ""
+
+#: pages/resources.slint:377
+msgctxt "ResourcesPage"
 msgid "File: {0}"
 msgstr ""
 
-#: pages/resources.slint:369
+#: pages/resources.slint:382
 msgctxt "ResourcesPage"
 msgid "Size: {0}"
 msgstr ""
 
-#: pages/resources.slint:373
+#: pages/resources.slint:386
 msgctxt "ResourcesPage"
 msgid "Game versions: {0}"
 msgstr ""
 
-#: pages/resources.slint:387
+#: pages/resources.slint:400
 msgctxt "ResourcesPage"
 msgid "Description"
 msgstr ""
 
-#: pages/resources.slint:400
+#: pages/resources.slint:413
 msgctxt "ResourcesPage"
 msgid ""
 "Downloads go to the selected instance's mods, shaderpacks or modpacks folder."
 msgstr ""
 
-#: pages/resources.slint:405
+#: pages/resources.slint:423
+msgctxt "ResourcesPage"
+msgid "Open project page"
+msgstr ""
+
+#: pages/resources.slint:429
 msgctxt "ResourcesPage"
 msgid "Download"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:7 dialogs/game/add-game-dialog.slint:55
-msgctxt "AddGameDialog"
-msgid "Add a Game"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:69
-msgctxt "AddGameDialog"
-msgid "Minecraft Version"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:71
-msgctxt "AddGameDialog"
-msgid "All"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:71
-msgctxt "AddGameDialog"
-msgid "Release"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:71
-msgctxt "AddGameDialog"
-msgid "Snapshot"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:71
-msgctxt "AddGameDialog"
-msgid "Old Alpha"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:71
-msgctxt "AddGameDialog"
-msgid "Old Beta"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:94
-#: dialogs/game/add-game-dialog.slint:94
-#: dialogs/game/add-game-dialog.slint:94
-msgctxt "AddGameDialog"
-msgid "Version"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:95
-msgctxt "AddGameDialog"
-msgid "Type"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:120
-#: dialogs/game/add-game-dialog.slint:120
-msgctxt "AddGameDialog"
-msgid "Loading..."
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:132
-msgctxt "AddGameDialog"
-msgid "Mod Loader"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:134
-msgctxt "AddGameDialog"
-msgid "None"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:163
-msgctxt "AddGameDialog"
-msgid "Modified"
-msgstr ""
-
-#: dialogs/game/add-game-dialog.slint:185
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:14
+msgctxt "GameSettings"
 msgid "Customize"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:189
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:16
+msgctxt "GameSettings"
 msgid "Window height"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:196
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:23
+msgctxt "GameSettings"
 msgid "Window width"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:203
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:30
+msgctxt "GameSettings"
 msgid "Description"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:210
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:37
+msgctxt "GameSettings"
 msgid "Game args"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:217
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:44
+msgctxt "GameSettings"
 msgid "Java version"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:225
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:52
+msgctxt "GameSettings"
 msgid "JVM args"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:232
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:59
+msgctxt "GameSettings"
 msgid "Wrapper"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:239
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:66
+msgctxt "GameSettings"
 msgid "Minimum memory"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:246
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:73
+msgctxt "GameSettings"
 msgid "Maximum memory"
 msgstr ""
 
-#: dialogs/game/add-game-dialog.slint:255
-msgctxt "AddGameDialog"
+#: pages/games/game-settings.slint:82
+msgctxt "GameSettings"
 msgid "Separated"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:7
-#: dialogs/game/edit-game-dialog.slint:7
-msgctxt "EditGameDialog"
-msgid "Edit a Game"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:48
-msgctxt "EditGameDialog"
-msgid "Edit {}"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:52
-msgctxt "EditGameDialog"
-msgid "Window height"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:59
-msgctxt "EditGameDialog"
-msgid "Window width"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:66
-msgctxt "EditGameDialog"
-msgid "Description"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:73
-msgctxt "EditGameDialog"
-msgid "Game args"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:80
-msgctxt "EditGameDialog"
-msgid "Java version"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:88
-msgctxt "EditGameDialog"
-msgid "JVM args"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:95
-msgctxt "EditGameDialog"
-msgid "Wrapper"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:102
-msgctxt "EditGameDialog"
-msgid "Minimum memory"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:109
-msgctxt "EditGameDialog"
-msgid "Maximum memory"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:118
-msgctxt "EditGameDialog"
-msgid "Separated"
-msgstr ""
-
-#: dialogs/game/edit-game-dialog.slint:130
-msgctxt "EditGameDialog"
-msgid "Delete"
 msgstr ""
 
 #: dialogs/game/forge-download-dialog.slint:5
@@ -683,109 +757,24 @@ msgctxt "ForgeDownloadDialog"
 msgid "Cancel"
 msgstr ""
 
-#: dialogs/login-dialog.slint:5 dialogs/login-dialog.slint:32
-msgctxt "LoginDialog"
-msgid "Add an Account"
-msgstr ""
-
-#: dialogs/login-dialog.slint:43
-msgctxt "LoginDialog"
-msgid "Offline Account"
-msgstr ""
-
-#: dialogs/login-dialog.slint:46
-msgctxt "LoginDialog"
-msgid "Name"
-msgstr ""
-
-#: dialogs/login-dialog.slint:53
-msgctxt "LoginDialog"
-msgid "UUID"
-msgstr ""
-
-#: dialogs/login-dialog.slint:63 dialogs/login-dialog.slint:95
-msgctxt "LoginDialog"
-msgid "OK"
-msgstr ""
-
-#: dialogs/login-dialog.slint:75
-msgctxt "LoginDialog"
-msgid "Microsoft Account"
-msgstr ""
-
-#: dialogs/login-dialog.slint:80
-msgctxt "LoginDialog"
-msgid "Your user code will be automatically copied."
-msgstr ""
-
-#: dialogs/login-dialog.slint:80
-msgctxt "LoginDialog"
-msgid "Press OK after you finish logging in."
-msgstr ""
-
-#: dialogs/login-dialog.slint:87
-msgctxt "LoginDialog"
-msgid "Open in Web Browser"
-msgstr ""
-
-#: dialogs/add-java-dialog.slint:14 dialogs/add-java-dialog.slint:43
-msgctxt "AddJavaDialog"
-msgid "Add a Java Installation"
-msgstr ""
-
-#: dialogs/add-java-dialog.slint:56
-msgctxt "AddJavaDialog"
-msgid "Java Home"
-msgstr ""
-
-#: dialogs/add-java-dialog.slint:64
-msgctxt "AddJavaDialog"
-msgid "Detect"
-msgstr ""
-
-#: dialogs/add-java-dialog.slint:82
-msgctxt "AddJavaDialog"
-msgid "Java {0} detected"
-msgstr ""
-
-#: dialogs/add-java-dialog.slint:85
-msgctxt "AddJavaDialog"
-msgid "Path is empty"
-msgstr ""
-
-#: dialogs/add-java-dialog.slint:88
-msgctxt "AddJavaDialog"
-msgid "Java executable not found in this path"
-msgstr ""
-
-#: dialogs/add-java-dialog.slint:91
-msgctxt "AddJavaDialog"
-msgid "Release file is invalid"
-msgstr ""
-
-#: dialogs/add-java-dialog.slint:94
-msgctxt "AddJavaDialog"
-msgid "Failed to read Java information"
-msgstr ""
-
-#: dialogs/dialogs.slint:77
+#: dialogs/dialogs.slint:72
 msgctxt "AskDialog"
 msgid "Are you sure to delete this account?"
 msgstr ""
 
-#: dialogs/dialogs.slint:78
+#: dialogs/dialogs.slint:73
 msgctxt "AskDialog"
 msgid "Delete Account"
 msgstr ""
 
-#: dialogs/dialogs.slint:81
+#: dialogs/dialogs.slint:76
 msgctxt "AskDialog"
 msgid ""
 "All the files under this Minecraft installation's folder will be deleted. "
 "Continue?"
 msgstr ""
 
-#: dialogs/dialogs.slint:82
+#: dialogs/dialogs.slint:77
 msgctxt "AskDialog"
 msgid "Delete Game"
 msgstr ""
@@ -946,61 +935,59 @@ msgctxt "MsgBoxDialog"
 msgid "An unknown error occurred. Check the log for details."
 msgstr ""
 
-#. Localized suffix for incompatible Java versions, read from Rust
-#: app-window.slint:50
-msgctxt "AppWindow"
-msgid "not compatible"
-msgstr ""
-
-#: app-window.slint:55 app-window.slint:102
-msgctxt "AppWindow"
-msgid "Account"
-msgstr ""
-
-#: app-window.slint:57
-msgctxt "AppWindow"
-msgid "Minecraft Version"
-msgstr ""
-
-#: app-window.slint:58 app-window.slint:102
-msgctxt "AppWindow"
-msgid "Downloader"
-msgstr ""
-
-#: app-window.slint:59 app-window.slint:102
-msgctxt "AppWindow"
-msgid "Resources"
-msgstr ""
-
-#: app-window.slint:60
-msgctxt "AppWindow"
-msgid "Java Installations"
-msgstr ""
-
-#: app-window.slint:61 app-window.slint:102
-msgctxt "AppWindow"
-msgid "Settings"
-msgstr ""
-
-#: app-window.slint:102
-msgctxt "AppWindow"
-msgid "Home"
-msgstr ""
-
-#: app-window.slint:102
-msgctxt "AppWindow"
-msgid "Games"
-msgstr ""
-
-#: app-window.slint:102
-msgctxt "AppWindow"
-msgid "Java"
-msgstr ""
-
+#. Resources page
+#: app-window.slint:64
 msgctxt "AppWindow"
 msgid "All versions"
 msgstr ""
 
-msgctxt "ResourcesPage"
-msgid "No compatible versions"
+#. Localized suffix for incompatible Java versions, read from Rust
+#: app-window.slint:82
+msgctxt "AppWindow"
+msgid "not compatible"
+msgstr ""
+
+#: app-window.slint:87 app-window.slint:145
+msgctxt "AppWindow"
+msgid "Account"
+msgstr ""
+
+#: app-window.slint:89
+msgctxt "AppWindow"
+msgid "Minecraft Version"
+msgstr ""
+
+#: app-window.slint:90 app-window.slint:145
+msgctxt "AppWindow"
+msgid "Downloader"
+msgstr ""
+
+#: app-window.slint:91 app-window.slint:145
+msgctxt "AppWindow"
+msgid "Resources"
+msgstr ""
+
+#: app-window.slint:92
+msgctxt "AppWindow"
+msgid "Java Installations"
+msgstr ""
+
+#: app-window.slint:93 app-window.slint:145
+msgctxt "AppWindow"
+msgid "Settings"
+msgstr ""
+
+#: app-window.slint:145
+msgctxt "AppWindow"
+msgid "Home"
+msgstr ""
+
+#: app-window.slint:145
+msgctxt "AppWindow"
+msgid "Games"
+msgstr ""
+
+#: app-window.slint:145
+msgctxt "AppWindow"
+msgid "Java"
 msgstr ""

@@ -108,8 +108,7 @@ impl JavaManager {
     pub fn add_from_ui(&mut self, java_path: PathBuf) -> Result<(), LauncherError> {
         self.add(java_path)?;
         self.refresh_ui_list()?;
-        self.refresh_ui_config()?;
-        self.ui.send(UIUpdate::QuitAddJavaDialog)
+        self.refresh_ui_config()
     }
 
     /// 删除 Java 安装并刷新界面
@@ -119,9 +118,9 @@ impl JavaManager {
         self.refresh_ui_config()
     }
 
-    pub fn check(&self, java_path: PathBuf) -> Result<(), LauncherError> {
+    pub fn check(&self, java_path: PathBuf) -> (frontend::ui::JavaCheckResult, String) {
         use java::java::JavaInstallationError;
-        let (result, version) = match JavaInstallation::new(java_path) {
+        match JavaInstallation::new(java_path) {
             Ok(installation) => (
                 frontend::ui::JavaCheckResult::Detected,
                 installation.get_version().to_string(),
@@ -141,8 +140,7 @@ impl JavaManager {
                 };
                 (result, String::new())
             }
-        };
-        self.ui.send(UIUpdate::SetJavaCheckResult(result, version))
+        }
     }
 
     pub fn set_default_from_ui(&mut self, index: i32) -> Result<(), LauncherError> {

@@ -1,5 +1,5 @@
-import { HorizontalBox, Palette, StyleMetrics, VerticalBox, Button, GroupBox, LineEdit } from "std-widgets.slint";
-import { HorizontalSpacing, SubTitle, SettingsGroup, MyText, VerticalSpacing } from "../../components/components.slint";
+import { Button, LineEdit, Palette, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { AnimatedPage, HorizontalSpacing, MyText, PageHeader, RoundedBackground, SettingsGroup, SubTitle } from "../../components/components.slint";
 import { Account } from "account-item.slint";
 import { AccountInner, AccountType } from "account-inner.slint";
 import { AccountsList } from "accounts-list.slint";
@@ -10,127 +10,294 @@ export { AccountIconSpec } from "account-item.slint";
 export component AccountsPage inherits VerticalBox {
     in-out property <int> current-index;
     in-out property <[AccountInner]> accounts;
+    in-out property <bool> adding: false;
+    in-out property <bool> login-ready: false;
+    in property <bool> busy;
+    in-out property <string> user-name: "";
+    in-out property <string> uuid: "";
 
-    callback open-login-dialog();
+    callback begin-add();
+    callback request-login();
+    callback finish-login();
+    callback add-offline(string, string);
     callback del-acc(int);
     callback edit-acc(int, AccountInner);
     callback switch-acc(int);
 
     property <bool> edit: false;
     property <bool> switch: false;
+    property <bool> has-current: root.current-index >= 0 && root.current-index < root.accounts.length;
 
     Rectangle {
-        background: Palette.control-background;
-        border-radius: 8px;
-        vertical-stretch: 0;
+        clip: true;
+        horizontal-stretch: 1;
+        vertical-stretch: 1;
 
-        VerticalBox {
-            HorizontalLayout {
-                Account {
-                    account: accounts[current-index];
-                }
+        // 列表页：账号信息、编辑和切换入口
+        AnimatedPage {
+            background: Palette.background;
+            active: !root.adding;
+            hidden-y: 6px;
+            hidden-opacity: 0.85;
 
-                HorizontalSpacing {}
+            VerticalLayout {
+                spacing: StyleMetrics.layout-spacing;
 
-                // Buttons
-                VerticalLayout {
-                    spacing: StyleMetrics.layout-spacing;
+                ScrollView {
+                    vertical-stretch: 1;
 
-                    edit-btn := Button {
-                        text: @tr("Edit");
-                        clicked => {
-                            edit = !edit;
-                            switch = false;
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: StyleMetrics.layout-spacing;
+
+                        if root.accounts.length == 0: RoundedBackground {
+                            VerticalLayout {
+                                padding: StyleMetrics.layout-padding;
+                                spacing: StyleMetrics.layout-spacing;
+
+                                SubTitle {
+                                    text: @tr("No accounts yet");
+                                }
+
+                                Text {
+                                    text: @tr("Add an offline or Microsoft account to get started.");
+                                    wrap: word-wrap;
+                                    opacity: 0.7;
+                                }
+
+                                HorizontalLayout {
+                                    HorizontalSpacing {}
+
+                                    Button {
+                                        text: @tr("Add");
+                                        clicked => {
+                                            root.edit = false;
+                                            root.switch = false;
+                                            root.login-ready = false;
+                                            root.begin-add();
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    }
 
-                    switch-btn := Button {
-                        text: @tr("Switch");
-                        clicked => {
-                            edit = false;
-                            switch = !switch;
+                        if root.has-current: RoundedBackground {
+                            VerticalBox {
+                                HorizontalLayout {
+                                    Account {
+                                        account: root.accounts[root.current-index];
+                                    }
+
+                                    HorizontalSpacing {}
+
+                                    VerticalLayout {
+                                        spacing: StyleMetrics.layout-spacing;
+
+                                        edit-btn := Button {
+                                            text: @tr("Edit");
+                                            clicked => {
+                                                edit = !edit;
+                                                switch = false;
+                                            }
+                                        }
+
+                                        switch-btn := Button {
+                                            text: @tr("Switch");
+                                            clicked => {
+                                                edit = false;
+                                                switch = !switch;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (edit): VerticalLayout {
+                                    spacing: StyleMetrics.layout-spacing;
+
+                                    SettingsGroup {
+                                        title: @tr("Edit {}", accounts[current-index].user-name);
+                                        Row {
+                                            MyText {
+                                                text: @tr("Name");
+                                            }
+                                            LineEdit {
+                                                text: accounts[current-index].user-name;
+                                                // 在线账户（MSA）账号信息不能修改
+                                                read-only: accounts[current-index].account-type == AccountType.MSA;
+                                                edited(text) => {
+                                                    accounts[current-index].user-name = text;
+                                                    edit-acc(current-index, accounts[current-index])
+                                                }
+                                            }
+                                        }
+                                        Row {
+                                            MyText {
+                                                text: @tr("UUID");
+                                            }
+                                            LineEdit {
+                                                text: accounts[current-index].uuid;
+                                                read-only: accounts[current-index].account-type == AccountType.MSA;
+                                                edited(text) => {
+                                                    accounts[current-index].uuid = text;
+                                                    edit-acc(current-index, accounts[current-index])
+                                                }
+                                            }
+                                        }
+                                        Row {
+                                            MyText {
+                                                text: @tr("Token");
+                                            }
+                                            LineEdit {
+                                                text: accounts[current-index].token;
+                                                read-only: accounts[current-index].account-type == AccountType.MSA;
+                                                // 离线账户的 token 不可编辑
+                                                enabled: accounts[current-index].account-type != AccountType.Legacy;
+                                                edited(text) => {
+                                                    accounts[current-index].token = text;
+                                                    edit-acc(current-index, accounts[current-index])
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        HorizontalSpacing {}
+                                        Button {
+                                            text: @tr("Delete");
+                                            clicked => del-acc(current-index);
+                                        }
+                                    }
+                                }
+
+                                if (switch): VerticalLayout {
+                                    spacing: StyleMetrics.layout-spacing;
+
+                                    AccountsList {
+                                        accounts: root.accounts;
+                                        current-index <=> root.current-index;
+                                        selected(index) => switch-acc(index);
+                                    }
+
+                                    HorizontalLayout {
+                                        HorizontalSpacing {}
+                                        Button {
+                                            text: @tr("Add");
+                                            clicked => root.begin-add();
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
 
-            if (edit): VerticalLayout {
-                spacing: StyleMetrics.layout-spacing;
-                
-                SettingsGroup {
-                    title: @tr("Edit {}", accounts[current-index].user-name);
-                    Row {
-                        MyText {
-                            text: @tr("Name");
-                        }
-                        LineEdit {
-                            text: accounts[current-index].user-name;
-                            // 在线账户（MSA）账号信息不能修改
-                            read-only: accounts[current-index].account-type == AccountType.MSA;
-                            edited(text) => {
-                                accounts[current-index].user-name = text;
-                                edit-acc(current-index, accounts[current-index])
-                            }
-                        }
-                    }
-                    Row {
-                        MyText {
-                            text: @tr("UUID");
-                        }
-                        LineEdit {
-                            text: accounts[current-index].uuid;
-                            read-only: accounts[current-index].account-type == AccountType.MSA;
-                            edited(text) => {
-                                accounts[current-index].uuid = text;
-                                edit-acc(current-index, accounts[current-index])
-                            }
-                        }
-                    }
-                    Row {
-                        MyText {
-                            text: @tr("Token");
-                        }
-                        LineEdit {
-                            text: accounts[current-index].token;
-                            read-only: accounts[current-index].account-type == AccountType.MSA;
-                            // 离线账户的 token 不可编辑
-                            enabled: accounts[current-index].account-type != AccountType.Legacy;
-                            edited(text) => {
-                                accounts[current-index].token = text;
-                                edit-acc(current-index, accounts[current-index])
-                            }
-                        }
-                    }
-                }
+        // 添加页：离线账号与 Microsoft 登录
+        AnimatedPage {
+            background: Palette.background;
+            active: root.adding;
+            hidden-y: 10px;
 
-                HorizontalLayout {
-                    HorizontalSpacing {}
-                    Button {
-                        text: @tr("Delete");
-                        clicked => del-acc(current-index);
-                    }
-                }
-            }
-
-            if (switch): VerticalLayout {
+            VerticalLayout {
                 spacing: StyleMetrics.layout-spacing;
 
-                AccountsList {
-                    accounts: accounts;
-                    current-index <=> root.current-index;
-                    selected(index) => switch-acc(index);
+                PageHeader {
+                    title: @tr("Add an Account");
+                    back => { root.adding = false; }
                 }
 
-                HorizontalLayout {
-                    HorizontalSpacing {}
-                    Button {
-                        text: @tr("Add");
-                        clicked => open-login-dialog();
+                ScrollView {
+                    vertical-stretch: 1;
+
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: StyleMetrics.layout-spacing;
+
+                        RoundedBackground {
+                            VerticalLayout {
+                                padding: StyleMetrics.layout-padding;
+                                spacing: StyleMetrics.layout-spacing;
+
+                                SettingsGroup {
+                                    title: @tr("Offline Account");
+
+                                    Row {
+                                        MyText {
+                                            text: @tr("Name");
+                                        }
+                                        LineEdit {
+                                            text <=> root.user-name;
+                                            enabled: !root.busy;
+                                        }
+                                    }
+
+                                    Row {
+                                        MyText {
+                                            text: @tr("UUID");
+                                        }
+                                        LineEdit {
+                                            text <=> root.uuid;
+                                            enabled: !root.busy;
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    HorizontalSpacing {}
+
+                                    Button {
+                                        text: @tr("Add Offline Account");
+                                        primary: true;
+                                        enabled: !root.busy && root.user-name != "" && root.uuid != "";
+                                        clicked => root.add-offline(root.user-name, root.uuid);
+                                    }
+                                }
+                            }
+                        }
+
+                        RoundedBackground {
+                            VerticalLayout {
+                                padding: StyleMetrics.layout-padding;
+                                spacing: StyleMetrics.layout-spacing;
+
+                                SubTitle {
+                                    text: @tr("Microsoft Account");
+                                }
+
+                                Text {
+                                    text: @tr("Your code will be copied automatically. Sign in using your browser, then select Finish Login.");
+                                    wrap: word-wrap;
+                                    opacity: 0.7;
+                                }
+
+                                if root.busy: Text {
+                                    text: @tr("Please wait...");
+                                    opacity: 0.7;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: StyleMetrics.layout-spacing;
+
+                                    HorizontalSpacing {}
+
+                                    Button {
+                                        text: @tr("Open in Web Browser");
+                                        enabled: !root.busy && !root.login-ready;
+                                        clicked => root.request-login();
+                                    }
+
+                                    Button {
+                                        text: @tr("Finish Login");
+                                        enabled: root.login-ready && !root.busy;
+                                        clicked => root.finish-login();
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
-
-    VerticalSpacing {}
 }

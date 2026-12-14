@@ -1,5 +1,5 @@
 import { Button, ComboBox, LineEdit, Palette, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
-import { AnimatedPage } from "../components/components.slint";
+import { AnimatedPage, PageHeader } from "../components/components.slint";
 
 export enum ResourceSource {
     Modrinth,
@@ -277,42 +277,9 @@ export component ResourcesPage inherits VerticalBox {
             VerticalLayout {
                 spacing: StyleMetrics.layout-spacing;
 
-                HorizontalLayout {
-                    spacing: StyleMetrics.layout-spacing;
-
-                    back-button := Rectangle {
-                        width: 32px;
-                        height: 32px;
-                        border-radius: 4px;
-                        background: back-button-content.has-hover ? Palette.alternate-background : transparent;
-                        accessible-role: button;
-                        accessible-label: @tr("Back");
-                        accessible-action-default => { back-button-content.clicked(); }
-
-                        back-button-content := TouchArea {
-                            width: 100%;
-                            height: 100%;
-                            clicked => { root.close-details(); }
-                        }
-
-                        Path {
-                            width: 14px;
-                            height: 14px;
-                            x: (parent.width - self.width) / 2;
-                            y: (parent.height - self.height) / 2;
-                            stroke-width: 1px;
-                            stroke: Palette.foreground;
-                            commands: "M 7 0 L 0 7 L 7 14 M 0 7 L 14 7";
-                        }
-                    }
-
-                    Text {
-                        text: root.details.name != "" ? root.details.name : root.selected-name();
-                        font-weight: 700;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                    }
+                PageHeader {
+                    title: root.details.name != "" ? root.details.name : root.selected-name();
+                    back => { root.close-details(); }
                 }
 
                 ScrollView {

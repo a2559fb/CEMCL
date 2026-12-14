@@ -1,37 +1,268 @@
-import { VerticalBox, StandardTableView, HorizontalBox, Button } from "std-widgets.slint";
-import { HorizontalSpacing } from "../components/components.slint";
+import { Button, ComboBox, Palette, StandardTableView, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { AnimatedPage, HorizontalSpacing, PageHeader, SubTitle } from "../components/components.slint";
+import { MCConfig } from "games/game-config.slint";
+import { GameSettings } from "games/game-settings.slint";
+
+export { MCConfig }
+export enum GameStep { List, SelectVersion, Customize, Edit }
+
+component VersionTable inherits Rectangle {
+    in property <bool> loading;
+    in property <string> hint;
+    in property <[TableColumn]> columns;
+    in property <[[StandardListViewItem]]> rows;
+    in-out property <int> current-row <=> table.current-row;
+    callback selected();
+
+    vertical-stretch: 1;
+    horizontal-stretch: 1;
+
+    // Fluent tables default to 400px, wider than either column in the main window.
+    min-width: 0px;
+    min-height: 0px;
+    VerticalLayout {
+        table := StandardTableView {
+            min-width: 0px;
+            min-height: 0px;
+            columns: root.columns;
+            rows: root.rows;
+            current-row-changed(row) => { root.selected(); }
+        }
+    }
+
+    if root.loading || root.rows.length == 0: Rectangle {
+        background: Palette.background;
+        Text {
+            text: root.loading ? @tr("Loading...") : root.hint;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}
 
 export component GamesPage inherits VerticalBox {
     in-out property <int> current-index <=> table.current-row;
     in-out property <[[StandardListViewItem]]> model <=> table.rows;
+    in-out property <GameStep> step;
+    in-out property <[[StandardListViewItem]]> versions;
+    in-out property <[[StandardListViewItem]]> loaders;
+    in-out property <MCConfig> game-config;
+    in-out property <[string]> java-choices;
+    in property <bool> busy;
+    in-out property <bool> ready;
+    in-out property <string> edit-version;
+    callback current-index-changed(int);
+    callback load-versions(int);
+    callback load-loaders(string, int);
+    callback load-settings(string, bool);
+    callback add-game(string, int, int, MCConfig);
+    callback edit-game(string, MCConfig);
+    callback del-game(string);
+    callback invalidate();
 
-    callback open-add-game-dialog();
-    callback open-edit-game-dialog(index: int);
-    callback current-index-changed(current-index: int);
+    private property <bool> has-version: games.current-row >= 0 && games.current-row < versions.length;
+    private property <bool> has-loader: mods.current-row >= 0 && mods.current-row < loaders.length;
+    private property <string> version: has-version ? versions[games.current-row][0].text : "";
+    private property <string> selection: loader.current-index == 0 || !has-loader ? version
+        : version + " · " + loader.current-value + " " + loaders[mods.current-row][0].text;
 
-    table := StandardTableView {
-        min-width: 250px;
-        columns: [
-            { title: @tr("Version") },
-            { title: @tr("Type") },
-            { title: @tr("Description") }
-        ];
-        current-row-changed(current-row) => { root.current-index-changed(current-row) }
+    function refresh-versions() {
+        games.current-row = -1;
+        mods.current-row = -1;
+        root.versions = [];
+        root.loaders = [];
+        root.load-versions(filter.current-index);
     }
 
-    HorizontalBox {
-        padding: 0px;
+    function refresh-loaders() {
+        mods.current-row = -1;
+        root.loaders = [];
+        root.invalidate();
+        if root.has-version && loader.current-index > 0 {
+            root.load-loaders(root.version, loader.current-index);
+        }
+    }
 
-        HorizontalSpacing {}
+    function close-form() {
+        root.invalidate();
+        root.step = GameStep.List;
+        root.ready = false;
+    }
 
-        add-btn := Button {
-            text: @tr("Add");
-            clicked => { open-add-game-dialog() }
+    Rectangle {
+        clip: true;
+        vertical-stretch: 1;
+        horizontal-stretch: 1;
+
+        AnimatedPage {
+            active: root.step == GameStep.List;
+            hidden-y: 6px;
+            VerticalLayout {
+                spacing: StyleMetrics.layout-spacing;
+                table := StandardTableView {
+                    min-width: 250px;
+                    columns: [
+                        { title: @tr("Version") },
+                        { title: @tr("Type") },
+                        { title: @tr("Description") }
+                    ];
+                    current-row-changed(row) => {
+                        if row >= 0 && row < root.model.length {
+                            root.current-index-changed(row);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: StyleMetrics.layout-spacing;
+                    Button {
+                        text: @tr("Add");
+                        clicked => {
+                            root.ready = false;
+                            root.step = GameStep.SelectVersion;
+                            filter.current-index = 0;
+                            loader.current-index = 0;
+                            root.refresh-versions();
+                        }
+                    }
+                    Button {
+                        text: @tr("Edit");
+                        enabled: root.current-index >= 0 && root.current-index < root.model.length;
+                        clicked => {
+                            root.ready = false;
+                            root.edit-version = root.model[root.current-index][0].text;
+                            root.step = GameStep.Edit;
+                            root.load-settings(root.edit-version, true);
+                        }
+                    }
+                }
+            }
         }
 
-        edit-btn := Button {
-            text: @tr("Edit");
-            clicked => { open-edit-game-dialog(current-index) }
+        AnimatedPage {
+            active: root.step == GameStep.SelectVersion;
+            VerticalLayout {
+                spacing: StyleMetrics.layout-spacing;
+                PageHeader {
+                    title: @tr("Add a Game");
+                    back => { root.close-form(); }
+                }
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+                    VerticalLayout {
+                        spacing: StyleMetrics.layout-spacing;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        SubTitle { text: @tr("Minecraft Version"); }
+                        filter := ComboBox {
+                            min-width: 0px;
+                            model: [@tr("All"), @tr("Release"), @tr("Snapshot"), @tr("Old Alpha"), @tr("Old Beta")];
+                            selected => { root.refresh-versions(); }
+                        }
+                        games := VersionTable {
+                            columns: [{ title: @tr("Version") }, { title: @tr("Type") }];
+                            rows: root.versions;
+                            loading: root.busy && root.versions.length == 0;
+                            hint: @tr("No versions available");
+                            selected => { root.refresh-loaders(); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: StyleMetrics.layout-spacing;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        SubTitle { text: @tr("Mod Loader"); }
+                        loader := ComboBox {
+                            min-width: 0px;
+                            model: [@tr("None"), "Forge", "Fabric", "Quilt", "NeoForge"];
+                            enabled: root.has-version;
+                            selected => { root.refresh-loaders(); }
+                        }
+                        mods := VersionTable {
+                            columns: loader.current-index == 1
+                                ? [{ title: @tr("Version") }, { title: @tr("Modified") }]
+                                : [{ title: @tr("Version") }];
+                            rows: root.loaders;
+                            loading: root.busy && root.has-version;
+                            hint: !root.has-version ? @tr("Select a Minecraft version first")
+                                : loader.current-index == 0 ? @tr("Vanilla Minecraft") : @tr("No versions available");
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+                    alignment: end;
+                    if !root.busy && (root.versions.length == 0 || (root.has-version && loader.current-index > 0 && root.loaders.length == 0)): Button {
+                        text: @tr("Retry");
+                        clicked => {
+                            if root.versions.length == 0 { root.refresh-versions(); }
+                            else { root.refresh-loaders(); }
+                        }
+                    }
+                    Button {
+                        text: @tr("Next");
+                        primary: true;
+                        enabled: !root.busy && root.has-version && (loader.current-index == 0 || root.has-loader);
+                        clicked => {
+                            root.step = GameStep.Customize;
+                            root.load-settings(root.version, false);
+                        }
+                    }
+                }
+            }
+        }
+
+        AnimatedPage {
+            active: root.step == GameStep.Customize || root.step == GameStep.Edit;
+            VerticalLayout {
+                spacing: StyleMetrics.layout-spacing;
+                PageHeader {
+                    title: root.step == GameStep.Edit ? @tr("Edit {}", root.edit-version)
+                        : @tr("Add {}", root.selection);
+                    back => {
+                        if root.step == GameStep.Edit { root.close-form(); }
+                        else {
+                            root.invalidate();
+                            root.step = GameStep.SelectVersion;
+                        }
+                    }
+                }
+                if root.ready: GameSettings {
+                    game-config <=> root.game-config;
+                    java-combo-model <=> root.java-choices;
+                }
+                if !root.ready: Text {
+                    text: @tr("Loading...");
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    vertical-stretch: 1;
+                }
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+                    if root.step == GameStep.Edit: Button {
+                        text: @tr("Delete");
+                        enabled: root.ready && !root.busy;
+                        clicked => { root.del-game(root.edit-version); }
+                    }
+                    HorizontalSpacing {}
+                    Button {
+                        text: root.step == GameStep.Edit ? @tr("Save") : @tr("Add");
+                        primary: true;
+                        enabled: root.ready && !root.busy;
+                        clicked => {
+                            if root.step == GameStep.Edit {
+                                root.edit-game(root.edit-version, root.game-config);
+                            } else {
+                                root.add-game(root.version, loader.current-index, mods.current-row, root.game-config);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
