@@ -996,3 +996,11 @@ msgstr ""
 msgctxt "AppWindow"
 msgid "Java"
 msgstr ""
+
+msgctxt "AppWindow"
+msgid "All versions"
+msgstr ""
+
+msgctxt "ResourcesPage"
+msgid "No compatible versions"
+msgstr ""

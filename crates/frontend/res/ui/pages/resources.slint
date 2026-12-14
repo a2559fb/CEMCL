@@ -89,7 +89,10 @@ export component ResourcesPage inherits VerticalBox {
     in-out property <[string]> version-model: [];
     in-out property <[string]> version-ids: [];
     in-out property <[string]> instance-model: [];
-    in-out property <int> instance-index: 0;
+    in-out property <int> instance-index: -1;
+    in property <int> preferred-instance;
+    in property <[string]> filter-model;
+    in-out property <int> filter-index;
     in-out property <int> selected-project: -1;
     in-out property <int> selected-version: -1;
     // Id of the selected project; also tags version responses
@@ -100,7 +103,7 @@ export component ResourcesPage inherits VerticalBox {
     in-out property <bool> searching: false;
     in-out property <bool> loading-versions: false;
 
-    callback search(source: int, kind: int, query: string);
+    callback search(source: int, kind: int, query: string, instance: int);
     callback project-selected(source: int, kind: int, project: string, instance: int);
     callback instance-changed(source: int, kind: int, project: string, instance: int);
     callback download(source: int, kind: int, project: string, version: string, instance: int);
@@ -133,7 +136,7 @@ export component ResourcesPage inherits VerticalBox {
         root.version-model = [];
         root.version-ids = [];
         root.searching = true;
-        root.search(root.source, root.kind, root.query);
+        root.search(root.source, root.kind, root.query, root.filter-index - 1);
     }
 
     function selected-name() -> string {
@@ -174,6 +177,7 @@ export component ResourcesPage inherits VerticalBox {
                     spacing: StyleMetrics.layout-spacing;
 
                     source-box := ComboBox {
+                        min-width: 140px;
                         model: ["Modrinth", "Modrinth (MCIM)", "CurseForge"];
                         current-index: root.source;
                         enabled: !root.searching;
@@ -184,6 +188,7 @@ export component ResourcesPage inherits VerticalBox {
                     }
 
                     kind-box := ComboBox {
+                        min-width: 100px;
                         model: [@tr("Mods"), @tr("Modpacks"), @tr("Shaders")];
                         current-index: root.kind;
                         enabled: !root.searching;
@@ -193,7 +198,23 @@ export component ResourcesPage inherits VerticalBox {
                         }
                     }
 
+                    ComboBox {
+                        model: root.filter-model;
+                        current-index <=> root.filter-index;
+                        min-width: 120px;
+                        horizontal-stretch: 2;
+                        enabled: !root.searching && root.filter-model.length > 1;
+                        selected => {
+                            root.do-search();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+
                     search-box := LineEdit {
+                        min-width: 0px;
                         horizontal-stretch: 1;
                         placeholder-text: @tr("Search mods, modpacks and shaders");
                         text <=> root.query;
@@ -201,6 +222,7 @@ export component ResourcesPage inherits VerticalBox {
                     }
 
                     Button {
+                        horizontal-stretch: 0;
                         text: @tr("Search");
                         enabled: !root.searching;
                         clicked => { root.do-search(); }
@@ -230,6 +252,7 @@ export component ResourcesPage inherits VerticalBox {
                                 root.version-model = [];
                                 root.version-ids = [];
                                 root.loading-versions = true;
+                                root.instance-index = root.filter-index > 0 ? root.filter-index - 1 : root.preferred-instance;
                                 root.project-selected(
                                     root.source,
                                     root.kind,
@@ -257,9 +280,30 @@ export component ResourcesPage inherits VerticalBox {
                 HorizontalLayout {
                     spacing: StyleMetrics.layout-spacing;
 
-                    Button {
-                        text: @tr("Back");
-                        clicked => { root.close-details(); }
+                    back-button := Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        border-radius: 4px;
+                        background: back-button-content.has-hover ? Palette.alternate-background : transparent;
+                        accessible-role: button;
+                        accessible-label: @tr("Back");
+                        accessible-action-default => { back-button-content.clicked(); }
+
+                        back-button-content := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            clicked => { root.close-details(); }
+                        }
+
+                        Path {
+                            width: 14px;
+                            height: 14px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            stroke-width: 1px;
+                            stroke: Palette.foreground;
+                            commands: "M 7 0 L 0 7 L 7 14 M 0 7 L 14 7";
+                        }
                     }
 
                     Text {
@@ -305,11 +349,6 @@ export component ResourcesPage inherits VerticalBox {
                             wrap: word-wrap;
                         }
 
-                        if root.details.url != "" : Button {
-                            text: @tr("Open project page");
-                            clicked => { root.open-page(root.details.url); }
-                        }
-
                         if root.details.summary != "" : Text {
                             text: root.details.summary;
                             wrap: word-wrap;
@@ -329,12 +368,16 @@ export component ResourcesPage inherits VerticalBox {
                             text: @tr("Instance");
                         }
 
-                        if root.instance-model.length > 0 : instance-box := ComboBox {
+                        if root.instance-model.length > 0 : ComboBox {
                             model: root.instance-model;
-                            current-index: root.instance-index;
+                            current-index <=> root.instance-index;
+                            enabled: !root.loading-versions;
                             selected => {
-                                root.instance-index = instance-box.current-index;
                                 if (root.project-id != "" && root.instance-model.length > 0) {
+                                    root.selected-version = -1;
+                                    root.versions = [];
+                                    root.version-model = [];
+                                    root.version-ids = [];
                                     root.loading-versions = true;
                                     root.instance-changed(root.source, root.kind, root.project-id, root.instance-index);
                                 }
@@ -350,11 +393,14 @@ export component ResourcesPage inherits VerticalBox {
                             text: @tr("Loading...");
                         }
 
-                        if !root.loading-versions && root.project-id != "" : version-box := ComboBox {
+                        if !root.loading-versions && root.project-id != "" && root.versions.length == 0 : Text {
+                            text: @tr("No compatible versions");
+                        }
+
+                        if !root.loading-versions && root.versions.length > 0 : ComboBox {
                             model: root.version-model;
-                            current-index: root.selected-version;
+                            current-index <=> root.selected-version;
                             enabled: root.version-model.length > 0;
-                            selected => { root.selected-version = version-box.current-index; }
                         }
 
                         if root.selected-version >= 0 && root.selected-version < root.versions.length : VerticalLayout {
@@ -401,26 +447,38 @@ export component ResourcesPage inherits VerticalBox {
                     wrap: word-wrap;
                 }
 
-                Button {
-                    text: @tr("Download");
-                    enabled: root.selected-project >= 0
-                        && root.selected-version >= 0
-                        && root.version-model.length > 0
-                        && root.instance-model.length > 0
-                        && root.instance-index >= 0
-                        && !root.loading-versions;
-                    clicked => {
-                        if (root.selected-project >= 0
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: StyleMetrics.layout-spacing;
+
+                    if root.details.url != "" : Button {
+                        horizontal-stretch: 0;
+                        text: @tr("Open project page");
+                        clicked => { root.open-page(root.details.url); }
+                    }
+
+                    Button {
+                        horizontal-stretch: 0;
+                        text: @tr("Download");
+                        enabled: root.selected-project >= 0
                             && root.selected-version >= 0
-                            && root.selected-version < root.version-ids.length
-                            && root.instance-index >= 0) {
-                            root.download(
-                                root.source,
-                                root.kind,
-                                root.results[root.selected-project].id,
-                                root.version-ids[root.selected-version],
-                                root.instance-index
-                            );
+                            && root.version-model.length > 0
+                            && root.instance-model.length > 0
+                            && root.instance-index >= 0
+                            && !root.loading-versions;
+                        clicked => {
+                            if (root.selected-project >= 0
+                                && root.selected-version >= 0
+                                && root.selected-version < root.version-ids.length
+                                && root.instance-index >= 0) {
+                                root.download(
+                                    root.source,
+                                    root.kind,
+                                    root.results[root.selected-project].id,
+                                    root.version-ids[root.selected-version],
+                                    root.instance-index
+                                );
+                            }
                         }
                     }
                 }

@@ -86,12 +86,13 @@ impl ResourceManager {
         source: ResourceSource,
         kind: ResourceKind,
         query: &str,
+        filter: Option<&InstanceInfo>,
     ) -> Result<(), LauncherError> {
         let projects = match source {
             ResourceSource::Modrinth | ResourceSource::ModrinthMirror => {
-                self.search_modrinth(source, kind, query).await?
+                self.search_modrinth(source, kind, query, filter).await?
             }
-            ResourceSource::CurseForge => self.search_curseforge(kind, query).await?,
+            ResourceSource::CurseForge => self.search_curseforge(kind, query, filter).await?,
         };
         self.ui
             .send(UIUpdate::SetResourceList(source, kind, projects))
@@ -103,8 +104,7 @@ impl ResourceManager {
         source: ResourceSource,
         kind: ResourceKind,
         project: &str,
-        installation: Option<&MCInstallation>,
-        game_path: &Path,
+        candidates: &[(i32, InstanceInfo)],
     ) -> Result<(), LauncherError> {
         let key = (source, kind, project.to_string());
         // 详情获取失败不应阻塞版本列表与下载
@@ -122,27 +122,18 @@ impl ResourceManager {
             },
         };
 
-        let instance = installation.map(|installation| instance_info(installation, game_path));
-        let mc_version = instance.as_ref().and_then(|i| i.mc_version.as_deref());
-        let loader = instance.as_ref().and_then(|i| i.loader.as_deref());
-        let files = match source {
-            ResourceSource::Modrinth | ResourceSource::ModrinthMirror => {
-                self.versions_modrinth(source, kind, project, mc_version, loader)
-                    .await?
-            }
-            ResourceSource::CurseForge => {
-                self.versions_curseforge(kind, project, mc_version, loader)
-                    .await?
-            }
-        };
-        self.files.insert(key, files.clone());
-        let list: Vec<ResourceVersion> = files.iter().map(i_resource_version).collect();
         if let Some(details) = details {
             self.ui
                 .send(UIUpdate::SetResourceDetails(project.to_string(), details))?;
         }
-        self.ui
-            .send(UIUpdate::SetResourceVersions(project.to_string(), list))
+        let (instance, files) = self.versions(source, kind, project, candidates).await?;
+        let list = files.iter().map(i_resource_version).collect();
+        self.files.insert(key, files);
+        self.ui.send(UIUpdate::SetResourceVersions(
+            project.to_string(),
+            instance,
+            list,
+        ))
     }
 
     async fn fetch_details(
@@ -226,15 +217,25 @@ impl ResourceManager {
         source: ResourceSource,
         kind: ResourceKind,
         query: &str,
+        filter: Option<&InstanceInfo>,
     ) -> Result<Vec<ResourceProject>, LauncherError> {
-        let facets = format!(
-            "[[\"project_type:{}\"]]",
-            match kind {
-                ResourceKind::Mod => "mod",
-                ResourceKind::Modpack => "modpack",
-                ResourceKind::Shader => "shader",
+        let project_type = match kind {
+            ResourceKind::Mod => "mod",
+            ResourceKind::Modpack => "modpack",
+            ResourceKind::Shader => "shader",
+        };
+        let mut facets = vec![vec![format!("project_type:{project_type}")]];
+        if let Some(info) = filter {
+            if let Some(version) = &info.mc_version {
+                facets.push(vec![format!("versions:{version}")]);
             }
-        );
+            if kind == ResourceKind::Mod {
+                if let Some(loader) = &info.loader {
+                    facets.push(vec![format!("categories:{loader}")]);
+                }
+            }
+        }
+        let facets = serde_json::json!(facets).to_string();
         let json = self
             .get_json(
                 &format!("{}/search", i_modrinth_base(source)),
@@ -257,6 +258,7 @@ impl ResourceManager {
         &self,
         kind: ResourceKind,
         query: &str,
+        filter: Option<&InstanceInfo>,
     ) -> Result<Vec<ResourceProject>, LauncherError> {
         let mut params = vec![
             ("gameId", CURSEFORGE_GAME_ID.to_string()),
@@ -273,6 +275,9 @@ impl ResourceManager {
             ("sortField", "6".to_string()),
             ("sortOrder", "desc".to_string()),
         ];
+        if let Some(version) = filter.and_then(|info| info.mc_version.as_ref()) {
+            params.push(("gameVersion", version.clone()));
+        }
         if !query.is_empty() {
             params.push(("searchFilter", query.to_string()));
         }
@@ -286,65 +291,48 @@ impl ResourceManager {
         Ok(data.iter().filter_map(i_curseforge_project).collect())
     }
 
-    async fn versions_modrinth(
+    async fn versions(
         &self,
         source: ResourceSource,
         kind: ResourceKind,
         project: &str,
-        mc_version: Option<&str>,
-        loader: Option<&str>,
-    ) -> Result<Vec<ResourceFile>, LauncherError> {
-        let mut params = Vec::new();
-        if let Some(mc_version) = mc_version {
-            params.push(("game_versions", serde_json::json!([mc_version]).to_string()));
-        }
-        if kind == ResourceKind::Mod {
-            if let Some(loader) = loader {
-                params.push(("loaders", serde_json::json!([loader]).to_string()));
+        candidates: &[(i32, InstanceInfo)],
+    ) -> Result<(i32, Vec<ResourceFile>), LauncherError> {
+        // 一次请求覆盖候选实例，在截断文件列表之前匹配版本与加载器。
+        let json = match source {
+            ResourceSource::CurseForge => {
+                // MCIM 的文件接口带查询参数时会返回 502。
+                self.get_json(
+                    &format!("{MCIM_API}/curseforge/v1/mods/{project}/files"),
+                    &[],
+                )
+                .await?
             }
-        }
-
-        let json = self
-            .get_json(
-                &format!("{}/project/{project}/version", i_modrinth_base(source)),
-                &params,
-            )
-            .await?;
-        let versions = json
-            .as_array()
-            .ok_or_else(|| LauncherError::ClientError("Modrinth response is not a list".into()))?;
-
-        Ok(versions
-            .iter()
-            .filter_map(|version| i_modrinth_file(source, version))
-            .take(MAX_VERSIONS)
-            .collect())
-    }
-
-    async fn versions_curseforge(
-        &self,
-        kind: ResourceKind,
-        project: &str,
-        mc_version: Option<&str>,
-        loader: Option<&str>,
-    ) -> Result<Vec<ResourceFile>, LauncherError> {
-        // MCIM 的该接口带查询参数会 502，取回全部文件后在本地按实例过滤
-        let json = self
-            .get_json(
-                &format!("{MCIM_API}/curseforge/v1/mods/{project}/files"),
-                &[],
-            )
-            .await?;
-        let data = json["data"]
-            .as_array()
-            .ok_or_else(|| LauncherError::ClientError("CurseForge response has no data".into()))?;
-
-        Ok(data
-            .iter()
-            .filter(|file| i_curseforge_matches(file, kind, mc_version, loader))
-            .filter_map(i_curseforge_file)
-            .take(MAX_VERSIONS)
-            .collect())
+            _ => {
+                let mut params = Vec::new();
+                let versions: Vec<_> = candidates
+                    .iter()
+                    .filter_map(|(_, i)| i.mc_version.as_deref())
+                    .collect();
+                if !versions.is_empty() && versions.len() == candidates.len() {
+                    params.push(("game_versions", serde_json::json!(versions).to_string()));
+                }
+                self.get_json(
+                    &format!("{}/project/{project}/version", i_modrinth_base(source)),
+                    &params,
+                )
+                .await?
+            }
+        };
+        let data = if source == ResourceSource::CurseForge {
+            &json["data"]
+        } else {
+            &json
+        };
+        let versions = data.as_array().ok_or_else(|| {
+            LauncherError::ClientError("Resource response has no version list".into())
+        })?;
+        Ok(select_files(source, kind, versions, candidates))
     }
 
     async fn get_json(&self, url: &str, params: &[(&str, String)]) -> Result<Value, LauncherError> {
@@ -567,29 +555,73 @@ fn i_modrinth_file(source: ResourceSource, version: &Value) -> Option<ResourceFi
     })
 }
 
-fn i_curseforge_matches(
-    file: &Value,
+fn select_files(
+    source: ResourceSource,
     kind: ResourceKind,
-    mc_version: Option<&str>,
-    loader: Option<&str>,
-) -> bool {
-    let Some(versions) = file["gameVersions"].as_array() else {
-        return false;
+    versions: &[Value],
+    candidates: &[(i32, InstanceInfo)],
+) -> (i32, Vec<ResourceFile>) {
+    let files_for = |info: Option<&InstanceInfo>| {
+        versions
+            .iter()
+            .filter_map(|file| {
+                let curseforge = source == ResourceSource::CurseForge;
+                let games = if curseforge {
+                    &file["gameVersions"]
+                } else {
+                    &file["game_versions"]
+                };
+                let has = |values: &Value, wanted: &str| {
+                    values
+                        .as_array()
+                        .is_some_and(|items| items.iter().any(|v| v == wanted))
+                };
+                if let Some(version) = info.and_then(|i| i.mc_version.as_deref()) {
+                    if !has(games, version) {
+                        return None;
+                    }
+                }
+                if kind == ResourceKind::Mod {
+                    if let Some(loader) = info.and_then(|i| i.loader.as_deref()) {
+                        let matches = if curseforge {
+                            has(games, i_loader_display(loader))
+                        } else {
+                            has(&file["loaders"], loader)
+                        };
+                        if !matches {
+                            return None;
+                        }
+                    }
+                }
+                if curseforge {
+                    i_curseforge_file(file)
+                } else {
+                    i_modrinth_file(source, file)
+                }
+            })
+            .take(MAX_VERSIONS)
+            .collect::<Vec<_>>()
     };
-    let has = |wanted: &str| versions.iter().any(|v| v.as_str() == Some(wanted));
-    if let Some(mc_version) = mc_version {
-        if !has(mc_version) {
-            return false;
+    let Some((first, _)) = candidates.first() else {
+        return (-1, files_for(None));
+    };
+    // 原版实例没有加载器约束。优先匹配已知加载器，再允许按 MC 版本浏览。
+    let mut fallback = None;
+    for (index, info) in candidates {
+        let version_only = kind == ResourceKind::Mod && info.loader.is_none();
+        if version_only && fallback.is_some() {
+            continue;
+        }
+        let files = files_for(Some(info));
+        if !files.is_empty() {
+            if version_only {
+                fallback = Some((*index, files));
+            } else {
+                return (*index, files);
+            }
         }
     }
-    if kind != ResourceKind::Mod {
-        return true;
-    }
-    match loader.map(i_loader_display) {
-        // 没有 loader 信息的文件（如某些旧文件）也保留，交给用户判断
-        Some(wanted) => has(wanted),
-        None => true,
-    }
+    fallback.unwrap_or((*first, Vec::new()))
 }
 
 fn i_curseforge_file(file: &Value) -> Option<ResourceFile> {
@@ -660,8 +692,9 @@ fn i_resource_version(file: &ResourceFile) -> ResourceVersion {
 /// 所选实例的游戏目录与用于过滤的版本信息
 pub fn instance_info(installation: &MCInstallation, game_path: &Path) -> InstanceInfo {
     let version_dir = game_path.join("versions").join(&installation.version);
-    let mut mc_version = None;
-    let mut loader = None;
+    let mut mc_version =
+        looks_like_mc_version(&installation.version).then(|| installation.version.clone());
+    let mut loader = loader_from_id(&installation.version).map(str::to_string);
     let mut path = version_dir.join(format!("{}.json", installation.version));
 
     // profile JSON 通过 inheritsFrom 指向原版；沿链找到原版 id
@@ -683,6 +716,9 @@ pub fn instance_info(installation: &MCInstallation, game_path: &Path) -> Instanc
         let Some(parent) = json["inheritsFrom"].as_str() else {
             break;
         };
+        if looks_like_mc_version(parent) {
+            mc_version = Some(parent.to_string());
+        }
         let Some(versions_dir) = path.parent().and_then(Path::parent) else {
             break;
         };
@@ -771,4 +807,89 @@ pub fn encode_path_segment(segment: &str) -> String {
         }
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn instance(version: &str, loader: &str) -> InstanceInfo {
+        InstanceInfo {
+            mc_version: Some(version.into()),
+            loader: Some(loader.into()),
+            game_dir: PathBuf::new(),
+        }
+    }
+
+    #[test]
+    fn modrinth_selects_first_compatible_instance_before_limiting_files() {
+        let mut versions = vec![
+            json!({
+                "id":"old", "project_id":"p", "game_versions":["1.19"], "loaders":["fabric"],
+                "files":[{"filename":"old.jar","url":"old"}]
+            });
+            MAX_VERSIONS
+        ];
+        versions.push(json!({
+            "id":"new", "project_id":"p", "game_versions":["1.21"], "loaders":["fabric"],
+            "files":[{"filename":"new.jar","url":"new"}]
+        }));
+        let candidates = [
+            (2, instance("1.21", "forge")),
+            (1, instance("1.21", "fabric")),
+            (0, instance("1.19", "fabric")),
+        ];
+        for source in [ResourceSource::Modrinth, ResourceSource::ModrinthMirror] {
+            let (selected, files) = select_files(source, ResourceKind::Mod, &versions, &candidates);
+            assert_eq!(selected, 1);
+            assert_eq!(files.len(), 1);
+            assert_eq!(files[0].id, "new");
+            let (selected, files) =
+                select_files(source, ResourceKind::Mod, &versions, &candidates[..1]);
+            assert_eq!(selected, 2);
+            assert!(files.is_empty());
+        }
+    }
+
+    #[test]
+    fn mod_prefers_matching_loader_over_vanilla_for_the_same_game_version() {
+        let files = [json!({"id":1234,"fileName":"test.jar","gameVersions":["1.21","Fabric"]})];
+        let mut vanilla = instance("1.21", "fabric");
+        vanilla.loader = None;
+        let candidates = [(0, vanilla), (1, instance("1.21", "fabric"))];
+        let select = |instances: &[(i32, InstanceInfo)]| {
+            select_files(
+                ResourceSource::CurseForge,
+                ResourceKind::Mod,
+                &files,
+                instances,
+            )
+            .0
+        };
+        assert_eq!(select(&candidates), 1);
+        assert_eq!(select(&candidates[..1]), 0);
+    }
+
+    #[test]
+    fn curseforge_matches_loader_only_for_mods_and_allows_browsing_without_instances() {
+        let files = [json!({"id":1234,"fileName":"test.jar","gameVersions":["1.21","NeoForge"]})];
+        let candidates = [
+            (0, instance("1.20", "neoforge")),
+            (1, instance("1.21", "forge")),
+            (2, instance("1.21", "neoforge")),
+        ];
+        let source = ResourceSource::CurseForge;
+        assert_eq!(
+            select_files(source, ResourceKind::Mod, &files, &candidates).0,
+            2
+        );
+        assert_eq!(
+            select_files(source, ResourceKind::Shader, &files, &candidates).0,
+            1
+        );
+        let (selected, list) = select_files(source, ResourceKind::Mod, &files, &[]);
+        assert_eq!(selected, -1);
+        assert_eq!(list.len(), 1);
+    }
 }

@@ -8,7 +8,6 @@ export component SideBar inherits Rectangle {
     in-out property <int> current-index;
     // Height of the header row; the window keeps it in sync with the title bar
     in property <length> header-height: 40px;
-    property <int> last-index: current-index;
 
     callback index-changed(from: int, to: int);
 
@@ -40,8 +39,7 @@ export component SideBar inherits Rectangle {
         VerticalLayout {
             for item[index] in root.model : SideBarItem {
                 clicked => {
-                    index-changed(last-index, current-index);
-                    last-index = current-index;
+                    index-changed(root.current-index, index);
                     current-index = index;
                 }
                 text: item;

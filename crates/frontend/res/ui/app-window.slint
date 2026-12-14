@@ -33,6 +33,10 @@ export component AppWindow inherits Window {
     in-out property <[TaskSetInfo]> unfinished-list;
     in-out property <[TaskSetInfo]> finished-list;
     // Resources page
+    out property <string> all-versions: @tr("All versions");
+    in-out property <[string]> resource-filters: [root.all-versions];
+    in-out property <int> resource-filter: 0;
+    in-out property <int> resource-instance: -1;
     in-out property <[ResourceProject]> resource-results;
     in-out property <[ResourceVersion]> resource-versions;
     in-out property <ResourceDetails> resource-details;
@@ -74,10 +78,8 @@ export component AppWindow inherits Window {
     callback pause-taskset(string);
     callback resume-taskset(string);
     callback cancel-taskset(string);
-    callback search-resource(int, int, string);
-    callback resource-opened(int, int, string);
-    callback select-resource-project(int, int, string, int);
-    callback change-resource-instance(int, int, string, int);
+    callback search-resource(int, int, string, int);
+    callback select-resource-project(int, int, string, int, bool);
     callback download-resource(int, int, string, string, int);
     callback open-resource-page(string);
 
@@ -111,7 +113,7 @@ export component AppWindow inherits Window {
                     }
                     if (to == 4 && root.resource-results.length == 0 && !root.resource-searching) {
                         root.resource-searching = true;
-                        root.resource-opened(root.resource-source, root.resource-kind, root.resource-query);
+                        root.search-resource(root.resource-source, root.resource-kind, root.resource-query, root.resource-filter - 1);
                     }
                 }
             }
@@ -177,7 +179,10 @@ export component AppWindow inherits Window {
                         version-model <=> root.resource-version-model;
                         version-ids <=> root.resource-version-ids;
                         instance-model: root.combo-box-model;
-                        instance-index <=> root.game-index;
+                        instance-index <=> root.resource-instance;
+                        preferred-instance: root.game-index;
+                        filter-model: root.resource-filters;
+                        filter-index <=> root.resource-filter;
                         selected-project <=> root.resource-selected-project;
                         selected-version <=> root.resource-selected-version;
                         project-id <=> root.resource-project-id;
@@ -186,9 +191,9 @@ export component AppWindow inherits Window {
                         query <=> root.resource-query;
                         searching <=> root.resource-searching;
                         loading-versions <=> root.resource-loading-versions;
-                        search(source, kind, query) => { root.search-resource(source, kind, query) }
-                        project-selected(source, kind, project, instance) => { root.select-resource-project(source, kind, project, instance) }
-                        instance-changed(source, kind, project, instance) => { root.change-resource-instance(source, kind, project, instance) }
+                        search(source, kind, query, instance) => { root.search-resource(source, kind, query, instance) }
+                        project-selected(source, kind, project, instance) => { root.select-resource-project(source, kind, project, instance, root.resource-filter == 0) }
+                        instance-changed(source, kind, project, instance) => { root.select-resource-project(source, kind, project, instance, false) }
                         download(source, kind, project, version, instance) => { root.download-resource(source, kind, project, version, instance) }
                         open-page(url) => { root.open-resource-page(url) }
                     }

@@ -1015,3 +1015,11 @@ msgstr "Java"
 #~ msgctxt "DownloaderPage"
 #~ msgid "Downloader"
 #~ msgstr "下载"
+
+msgctxt "AppWindow"
+msgid "All versions"
+msgstr "全部版本"
+
+msgctxt "ResourcesPage"
+msgid "No compatible versions"
+msgstr "没有兼容的资源版本"

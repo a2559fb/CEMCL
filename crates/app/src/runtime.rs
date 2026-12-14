@@ -14,7 +14,7 @@ use crate::{
     game::GameManager,
     java::JavaManager,
     launch::LaunchManager,
-    resources::ResourceManager,
+    resources::{ResourceManager, instance_info},
     tasks::TaskManager,
     ui::UiSender,
 };
@@ -184,23 +184,40 @@ impl AppRuntime {
                 self.tasks.cancel(id);
                 Ok(())
             }
-            UICommand::SearchResources(source, kind, query) => {
-                self.resources.search(source, kind, &query).await
-            }
-            UICommand::GetResourceVersions(source, kind, project, instance) => {
-                let installation = if instance < 0 {
+            UICommand::SearchResources(source, kind, query, index) => {
+                let filter = if index < 0 {
                     None
                 } else {
-                    Some(self.resource_instance(instance)?)
+                    Some(instance_info(
+                        &self.resource_instance(index)?,
+                        &self.config.general().game_path,
+                    ))
                 };
                 self.resources
-                    .select(
-                        source,
-                        kind,
-                        &project,
-                        installation.as_ref(),
-                        &self.config.general().game_path,
-                    )
+                    .search(source, kind, &query, filter.as_ref())
+                    .await
+            }
+            UICommand::GetResourceVersions(source, kind, project, preferred, automatic) => {
+                if !automatic && (preferred < 0 || preferred as usize >= self.games.version_count())
+                {
+                    return Err(LauncherError::OutOfRange);
+                }
+                let mut candidates: Vec<_> = (0..self.games.version_count() as i32)
+                    .filter(|&i| automatic || i == preferred)
+                    .map(|i| {
+                        (
+                            i,
+                            instance_info(
+                                self.games.version(i as u32),
+                                &self.config.general().game_path,
+                            ),
+                        )
+                    })
+                    .collect();
+                candidates
+                    .sort_by_key(|(index, info)| (info.mc_version.is_none(), *index != preferred));
+                self.resources
+                    .select(source, kind, &project, &candidates)
                     .await
             }
             UICommand::OpenResourcePage(url) => {

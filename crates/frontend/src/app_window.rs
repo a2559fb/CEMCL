@@ -1,6 +1,6 @@
 //! AppWindow UI封装
 use log::error;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::sync::{Arc, Mutex};
 
 use crate::game::{MCInfo, ui_combo_box_list, ui_game_list};
@@ -51,13 +51,15 @@ pub enum UICommand {
         crate::resources::ResourceSource,
         crate::resources::ResourceKind,
         String,
+        i32,
     ),
-    /// Source, kind, project id, game index
+    /// Source, kind, project id, game index, allow automatic fallback
     GetResourceVersions(
         crate::resources::ResourceSource,
         crate::resources::ResourceKind,
         String,
         i32,
+        bool,
     ),
     /// Source, kind, project id, version id, game index
     DownloadResource(
@@ -111,8 +113,8 @@ pub enum UIUpdate {
     ),
     /// Project id and its details; the UI drops responses for another project
     SetResourceDetails(String, crate::resources::ResourceDetails),
-    /// Project id and its versions; the UI drops responses for another project
-    SetResourceVersions(String, Vec<crate::resources::ResourceVersion>),
+    /// Project id, selected instance and its versions; the UI drops responses for another project
+    SetResourceVersions(String, i32, Vec<crate::resources::ResourceVersion>),
     /// Clear the Resources page loading indicators
     SetResourceIdle,
     SetVersion(String),
@@ -380,7 +382,7 @@ impl AppWindow {
         });
 
         let tx = cmd_tx.clone();
-        ui.on_search_resource(move |source, kind, query| {
+        ui.on_search_resource(move |source, kind, query, instance| {
             let (Some(source), Some(kind)) = (
                 crate::resources::ResourceSource::from_index(source),
                 crate::resources::ResourceKind::from_index(kind),
@@ -388,38 +390,10 @@ impl AppWindow {
                 error!("Invalid resource source or kind");
                 return;
             };
-            if let Err(e) = tx.send(UICommand::SearchResources(source, kind, query.into())) {
-                error!("{e}");
-            }
-        });
-
-        let tx = cmd_tx.clone();
-        ui.on_resource_opened(move |source, kind, query| {
-            let (Some(source), Some(kind)) = (
-                crate::resources::ResourceSource::from_index(source),
-                crate::resources::ResourceKind::from_index(kind),
-            ) else {
-                error!("Invalid resource source or kind");
-                return;
-            };
-            if let Err(e) = tx.send(UICommand::SearchResources(source, kind, query.into())) {
-                error!("{e}");
-            }
-        });
-
-        let tx = cmd_tx.clone();
-        ui.on_select_resource_project(move |source, kind, project, instance| {
-            let (Some(source), Some(kind)) = (
-                crate::resources::ResourceSource::from_index(source),
-                crate::resources::ResourceKind::from_index(kind),
-            ) else {
-                error!("Invalid resource source or kind");
-                return;
-            };
-            if let Err(e) = tx.send(UICommand::GetResourceVersions(
+            if let Err(e) = tx.send(UICommand::SearchResources(
                 source,
                 kind,
-                project.into(),
+                query.into(),
                 instance,
             )) {
                 error!("{e}");
@@ -427,7 +401,7 @@ impl AppWindow {
         });
 
         let tx = cmd_tx.clone();
-        ui.on_change_resource_instance(move |source, kind, project, instance| {
+        ui.on_select_resource_project(move |source, kind, project, instance, automatic| {
             let (Some(source), Some(kind)) = (
                 crate::resources::ResourceSource::from_index(source),
                 crate::resources::ResourceKind::from_index(kind),
@@ -440,6 +414,7 @@ impl AppWindow {
                 kind,
                 project.into(),
                 instance,
+                automatic,
             )) {
                 error!("{e}");
             }
@@ -743,6 +718,23 @@ impl AppWindow {
             UIUpdate::SetGameList(list) => {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
                     ui.set_game_model(ui_game_list(&list));
+                    let filters: Vec<_> = std::iter::once(ui.get_all_versions())
+                        .chain(list.iter().map(|game| game.version.clone().into()))
+                        .collect();
+                    // Instance indices are only valid while the list order stays the same.
+                    if ui
+                        .get_combo_box_model()
+                        .iter()
+                        .ne(filters.iter().skip(1).cloned())
+                    {
+                        ui.set_resource_filter(0);
+                        ui.set_resource_instance(-1);
+                        ui.set_resource_selected_project(-1);
+                        ui.set_resource_project_id("".into());
+                        ui.set_resource_results(Default::default());
+                        ui.set_resource_loading_versions(false);
+                    }
+                    ui.set_resource_filters(filters.as_slice().into());
                     ui.set_combo_box_model(ui_combo_box_list(&list));
                 }) {
                     error!("{e}")
@@ -859,11 +851,12 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
-            UIUpdate::SetResourceVersions(project, list) => {
+            UIUpdate::SetResourceVersions(project, instance, list) => {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
                     if ui.get_resource_project_id() != project.as_str() {
                         return;
                     }
+                    ui.set_resource_instance(instance);
                     ui.set_resource_versions(crate::resources::ui_resource_version_list(&list));
                     ui.set_resource_version_model(crate::resources::ui_resource_version_model(
                         &list,
