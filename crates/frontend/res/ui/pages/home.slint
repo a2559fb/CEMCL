@@ -87,6 +87,7 @@ export component HomePage inherits VerticalBox {
 
         start-btn := Button {
             text: @tr("Start");
+            primary: true;
             enabled: state == State.Spare && combo-box.model.length != 0;
             clicked => {
                 root.start(combo-box.current-index);
