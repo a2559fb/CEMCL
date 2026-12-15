@@ -109,3 +109,18 @@ async fn download_verifies_sha1() {
     assert!(!std::fs::exists(&path).unwrap());
     assert_eq!(count.load(Ordering::Relaxed), 3); // 1 次成功 + 2 次失败（含重试）
 }
+
+/// 非 2xx 响应按失败处理并重试，不把错误页写入文件
+#[tokio::test]
+async fn download_rejects_http_error_status() {
+    let dir = temp_dir("download-status");
+    let (server, count) = serve(vec![]);
+
+    let path = dir.join("missing.json");
+    let e = download(format!("{server}/missing.json"), &path, 1, None)
+        .await
+        .unwrap_err();
+    assert!(matches!(e, DLError::ReqwestError(_)), "{e}");
+    assert!(!std::fs::exists(&path).unwrap());
+    assert_eq!(count.load(Ordering::Relaxed), 2); // 首次 + 1 次重试
+}

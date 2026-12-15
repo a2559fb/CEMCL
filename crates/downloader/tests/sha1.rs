@@ -159,3 +159,17 @@ async fn task_skips_verification_without_usable_sha1() {
         assert!(!std::fs::exists(sha1_cache(&path)).unwrap(), "{name}");
     }
 }
+
+/// 文件地址返回 404 等非 2xx 状态时任务失败，不把错误页写成文件（即使没有 sha1 可校验）
+#[tokio::test]
+async fn task_fails_on_http_error_status() {
+    let dir = temp_dir("http-status");
+    let server = serve(vec![]);
+
+    let path = dir.join("missing.jar");
+    let task = new_task(format!("{server}/missing.jar"), path.clone());
+    let e = task.start().await.unwrap_err();
+    assert!(e.to_string().contains("404"), "{e}");
+    assert!(!std::fs::exists(&path).unwrap());
+    assert!(matches!(task.status(), DownloadTaskStatus::Failed));
+}

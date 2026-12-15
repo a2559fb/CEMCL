@@ -316,6 +316,16 @@ impl DownloadTask {
                 return Err(e.into());
             }
         };
+        // 镜像缺文件时会返回 404 等错误页，不能把错误页当作文件内容写入
+        if !response.status().is_success() {
+            let status = response.status();
+            error!("Unexpected status {status} for {0}", self.url);
+            self.set_status(DownloadTaskStatus::Failed);
+            return Err(DownloadTaskError::Failed(Some(format!(
+                "HTTP {status} for {}",
+                self.url
+            ))));
+        }
 
         let file = match tokio::fs::OpenOptions::new()
             .create(true)
@@ -478,80 +488,17 @@ impl DownloadTask {
                     }
                 }
                 Err(e) => {
-                    if attempts < 3 {
-                        attempts += 1;
-                        tokio::time::sleep(Duration::from_secs(1)).await;
-                        self.progress.0.fetch_add(c, Ordering::Relaxed);
-                        c = 0;
-                        let downloaded = self.progress.0.load(Ordering::Relaxed);
-                        let range = if downloaded != 0 {
-                            format!("bytes={}-", downloaded)
-                        } else {
-                            "bytes=0-".to_string()
-                        };
-                        match client
-                            .get(&self.url)
-                            .header(reqwest::header::RANGE, range)
-                            .send()
-                            .await
-                        {
-                            Ok(res) => {
-                                // 服务端未按 206 断点续传时，清空已写内容并从头开始
-                                if downloaded != 0
-                                    && res.status() != reqwest::StatusCode::PARTIAL_CONTENT
-                                {
-                                    warn!(
-                                        "Server returned {} instead of 206 for {}, restarting from byte 0",
-                                        res.status(),
-                                        self.url
-                                    );
-                                    if let Err(e) = file.flush().await {
-                                        error!(
-                                            "Failed to flush {0} before restart. Reason: {e}",
-                                            self.save_path.display()
-                                        );
-                                        self.set_status(DownloadTaskStatus::Failed);
-                                        drop(file);
-                                        self.remove_invalid().await;
-                                        if let Some(on_failed) = &self.on_failed {
-                                            on_failed();
-                                        }
-                                        return Err(e.into());
-                                    }
-                                    if let Err(e) = file.get_mut().set_len(0).await {
-                                        error!(
-                                            "Failed to truncate {0} before restart. Reason: {e}",
-                                            self.save_path.display()
-                                        );
-                                        self.set_status(DownloadTaskStatus::Failed);
-                                        drop(file);
-                                        self.remove_invalid().await;
-                                        if let Some(on_failed) = &self.on_failed {
-                                            on_failed();
-                                        }
-                                        return Err(e.into());
-                                    }
-                                    self.progress.0.store(0, Ordering::Relaxed);
-                                }
-                                stream = res.bytes_stream();
-                            }
-                            Err(e) => {
-                                error!(
-                                    "Failed to download get response for {0}. Reason: {e}",
-                                    self.url
-                                );
-                            }
+                    warn!("Failed to read response of {0}. Reason: {e}", self.url);
+                    self.progress.0.fetch_add(c, Ordering::Relaxed);
+                    c = 0;
+                    match self.i_reconnect(&client, &mut file, &mut attempts).await {
+                        Ok(res) => stream = res.bytes_stream(),
+                        Err(e) => {
+                            drop(file);
+                            self.remove_invalid().await;
+                            self.set_status(DownloadTaskStatus::Failed);
+                            return Err(e);
                         }
-                    } else {
-                        drop(file);
-                        if let Err(e) = tokio::fs::remove_file(&self.save_path).await {
-                            error!(
-                                "Failed to remove incompleted file {0}. Reason: {e}",
-                                self.save_path.display()
-                            );
-                        }
-                        self.set_status(DownloadTaskStatus::Failed);
-                        return Err(e.into());
                     }
                 }
             }
@@ -652,6 +599,58 @@ impl DownloadTask {
         ))))
     }
 
+    /// 读取中断后重新请求剩余部分；网络错误与非 2xx 响应都计入重试次数，
+    /// 用尽重试次数时返回错误，避免沿用已断开的响应流把残缺文件当作完成
+    async fn i_reconnect(
+        &self,
+        client: &Client,
+        file: &mut BufWriter<tokio::fs::File>,
+        attempts: &mut u8,
+    ) -> Result<reqwest::Response, DownloadTaskError> {
+        let mut last_error = String::new();
+        while *attempts < 3 {
+            *attempts += 1;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+
+            let downloaded = self.progress.0.load(Ordering::Relaxed);
+            let res = match client
+                .get(&self.url)
+                .header(reqwest::header::RANGE, format!("bytes={downloaded}-"))
+                .send()
+                .await
+            {
+                Ok(res) => res,
+                Err(e) => {
+                    error!("Failed to get response for {0}. Reason: {e}", self.url);
+                    last_error = e.to_string();
+                    continue;
+                }
+            };
+            if !res.status().is_success() {
+                warn!("Unexpected status {} for {}", res.status(), self.url);
+                last_error = format!("HTTP {}", res.status());
+                continue;
+            }
+
+            // 服务端未按 206 断点续传时，清空已写内容并从头开始
+            if downloaded != 0 && res.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+                warn!(
+                    "Server returned {} instead of 206 for {}, restarting from byte 0",
+                    res.status(),
+                    self.url
+                );
+                file.flush().await?;
+                file.get_mut().set_len(0).await?;
+                self.progress.0.store(0, Ordering::Relaxed);
+            }
+            return Ok(res);
+        }
+        Err(DownloadTaskError::Failed(Some(format!(
+            "Failed to download {} after retries: {last_error}",
+            self.url
+        ))))
+    }
+
     /// 删除校验失败的文件，删除失败只记录日志
     async fn remove_invalid(&self) {
         if let Err(e) = tokio::fs::remove_file(&self.save_path).await {
@@ -722,6 +721,11 @@ async fn fetch_sha1(client: &Client, url: &str) -> Option<String> {
     let mut attempts = 0;
     loop {
         match client.get(url).send().await {
+            // 镜像不提供 sha1 文件时返回 404 等错误页，按取不到摘要处理
+            Ok(res) if !res.status().is_success() => {
+                warn!("Failed to get sha1 file {url}. Status: {}", res.status());
+                return None;
+            }
             Ok(res) => match res.text().await {
                 Ok(text) => return parse_sha1(&text),
                 Err(e) => {

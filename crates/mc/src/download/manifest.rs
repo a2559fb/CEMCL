@@ -224,7 +224,7 @@ pub async fn list_fabric(mcversion: &str) -> Result<Vec<Fabric>, DownloadError> 
     let mut fabric_list = Vec::new();
 
     let url = String::from("https://meta.fabricmc.net/v2/versions/loader/") + mcversion;
-    let text = reqwest::get(url).await?.text().await?;
+    let text = reqwest::get(url).await?.error_for_status()?.text().await?;
     let json = serde_json::from_str::<Value>(&text)?;
 
     for version in json.as_array().ok_or(DownloadError::DataInvalid)? {
@@ -253,7 +253,7 @@ pub async fn list_forge(mcversion: &String) -> Result<Vec<Forge>, DownloadError>
     let mut forge_list = Vec::new();
 
     let url = String::from("https://bmclapi2.bangbang93.com/forge/minecraft/") + mcversion;
-    let text = reqwest::get(url).await?.text().await?;
+    let text = reqwest::get(url).await?.error_for_status()?.text().await?;
     let json = serde_json::from_str::<Value>(&text)?;
 
     for version in json.as_array().ok_or(DownloadError::DataInvalid)? {
@@ -290,8 +290,10 @@ pub async fn list_game(path: &Path) -> Result<Vec<MCDL>, DownloadError> {
     let mut game_list = Vec::new();
 
     // 下载列表
+    // 先检查状态码，避免把错误页写成 version_manifest_v2.json
     let text = reqwest::get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
         .await?
+        .error_for_status()?
         .text()
         .await?;
 

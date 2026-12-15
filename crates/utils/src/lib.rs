@@ -150,7 +150,14 @@ pub async fn download(
 
 /// 下载并校验一次，校验失败时删除文件（不删除的话重试就会跳过写入）
 async fn download_once(url: &str, path: &Path, sha1: Option<&str>) -> Result<(), DLError> {
-    let bytes = CLIENT.get(url).send().await?.bytes().await?;
+    // 非 2xx 响应（如镜像返回的 404 错误页）按失败重试，不写入文件
+    let bytes = CLIENT
+        .get(url)
+        .send()
+        .await?
+        .error_for_status()?
+        .bytes()
+        .await?;
     tokio::fs::write(path, &bytes).await?;
     let Some(sha1) = sha1 else {
         return Ok(());
