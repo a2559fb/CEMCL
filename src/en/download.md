@@ -3,22 +3,20 @@
 
 ## Release
 
-### v0.3.1
-**This is an alpha version which hasn't been fully tested.**
+### v0.4.0
 
 #### ChangeLog
-1. Added a Java Manager: manage installed Java; automatically detect system Java on first launch; automatically check Java based on the Minecraft version.
-2. Improved the Download Manager: tasks are managed as incomplete and completed; progress can be displayed by size/count/both; added a Forge download progress popup.
-3. Improved the Account Manager: generate, cache, and display avatars based on skin heads; offline account names use the default skin name.
-4. Window improvements: the window now uses a custom-drawn title bar.
-5. Fixed: natives are no longer repeatedly extracted.
-6. Added hash verification: SHA-1 verification is performed after download and before launch.
-7. Improved version configuration management.
-8. Fixed some minor bugs.
+1. Added a resource download page with search, filtering, and downloads for mods, modpacks, and shaders.
+2. Added support for Quilt and NeoForge loaders.
+3. New animated UI and page routing, with a more prominent primary action.
+4. Improved error dialogs, download progress, and performance.
+5. Improved Java list and version selection, including per-game Java settings.
+6. Fixed duplicate download tasks, file verification, and several UI issues.
+7. Upgraded to the Skia renderer and updated dependencies.
 
-**Download Links:** [Linux](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-linux-x86_64) |
-[macOS](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-macos-arm64) |
-[Windows](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-windows-x86_64.exe)
+**Download Links:** [Linux](https://github.com/a2559fb/CEMCL/releases/download/v0.4.0/cemcl-0.4.0-linux-x86_64) |
+[macOS](https://github.com/a2559fb/CEMCL/releases/download/v0.4.0/cemcl-0.4.0-macos-arm64) |
+[Windows](https://github.com/a2559fb/CEMCL/releases/download/v0.4.0/cemcl-0.4.0-windows-x86_64.exe)
 
 ## GitHub CI
 Get it in [GitHub Actions](https://github.com/a2559fb/CEMCL/actions).

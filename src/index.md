@@ -3,7 +3,7 @@ layout: home
 
 hero:
   name: "CE Minecraft Launcher"
-  tagline: "一个跨平台Minecraft Java版启动器（仍在开发）"
+  tagline: "一个跨平台Minecraft Java版启动器"
   actions:
     - theme: brand
       text: 下载

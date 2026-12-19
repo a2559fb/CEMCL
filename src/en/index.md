@@ -3,7 +3,7 @@ layout: home
 
 hero:
   name: "CE Minecraft Launcher"
-  tagline: "A cross-platfrom Minecraft: Java Edition launcher (under development)"
+  tagline: "A cross-platfrom Minecraft: Java Edition launcher"
   actions:
     - theme: brand
       text: Download

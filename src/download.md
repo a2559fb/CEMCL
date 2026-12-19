@@ -3,22 +3,21 @@
 
 ## Release
 
-### v0.3.1
+### v0.4.0
 
 #### 更新日志
-1. 新增Java管理器：管理已安装Java；首次自动探测系统Java；按MC版本自动检查Java。
-2. 下载管理器改进：任务分未完成、已完成管理，支持按大小/数量/两者显示进度；新增Forge下载进度弹窗。
-3. 账号管理器改进：按皮肤头部生成、缓存并显示头像；离线账号名取默认皮肤名。
-4. 窗口改进：窗口改为自绘标题栏。
-5. 修复：不再重复解压natives。
-6. 新增哈希值校验：下载后、启动前进行sha1校验。
-7. 版本配置管理改进。
-8. 修复一些小bug。
+1. 新增资源下载页，支持搜索、筛选并下载 Mod、整合包和光影。
+2. 支持 Quilt 与 NeoForge 加载器。
+3. 全新动画界面与页面路由，主按钮更醒目。
+4. 优化错误提示、下载进度与性能。
+5. 改进 Java 列表与版本选择，支持为单个游戏设置 Java。
+6. 修复下载任务重复、文件校验和部分界面问题。
+7. 升级 Skia 渲染器与依赖。
 
 **下载链接：**
-[Linux](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-linux-x86_64) |
-[macOS](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-macos-arm64) |
-[Windows](https://github.com/a2559fb/CEMCL/releases/download/v0.3.1/cemcl-0.3.1-windows-x86_64.exe)
+[Linux](https://github.com/a2559fb/CEMCL/releases/download/v0.4.0/cemcl-0.4.0-linux-x86_64) |
+[macOS](https://github.com/a2559fb/CEMCL/releases/download/v0.4.0/cemcl-0.4.0-macos-arm64) |
+[Windows](https://github.com/a2559fb/CEMCL/releases/download/v0.4.0/cemcl-0.4.0-windows-x86_64.exe)
 
 ## GitHub CI
 请前往[GitHub Actions](https://github.com/a2559fb/CEMCL/actions)获取。
