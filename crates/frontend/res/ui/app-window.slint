@@ -69,7 +69,6 @@ export component AppWindow inherits Window {
     in-out property <[ResourceVersion]> resource-versions;
     in-out property <ResourceDetails> resource-details;
     in-out property <[string]> resource-version-model;
-    in-out property <[string]> resource-version-ids;
     in-out property <int> resource-selected-project: -1;
     in-out property <int> resource-selected-version: -1;
     in-out property <string> resource-project-id: "";
@@ -108,6 +107,7 @@ export component AppWindow inherits Window {
     callback edit-game(int, string, MCConfig);
     callback del-game(string);
     callback confirm-delete(int, string);
+    callback clear-game-cache();
     public function delete-confirmed(version: string) {
         if root.game-step == GameStep.Edit && root.edit-version == version && root.game-request == 0 {
             root.game-request = root.next-request();
@@ -154,6 +154,10 @@ export component AppWindow inherits Window {
                         root.game-request = 0;
                         root.game-step = GameStep.List;
                         root.game-ready = false;
+                        root.game-versions = [];
+                        root.game-loaders = [];
+                        root.game-java-choices = [];
+                        root.clear-game-cache();
                     }
                     if (to == 4 && root.resource-results.length == 0 && !root.resource-searching) {
                         root.resource-searching = true;
@@ -237,6 +241,7 @@ export component AppWindow inherits Window {
                         busy: root.game-request != 0;
                         edit-version <=> root.edit-version;
                         invalidate => { root.game-request = 0; }
+                        clear-cache => { root.clear-game-cache(); }
                         load-versions(filter) => {
                             root.game-request = root.next-request();
                             root.load-versions(root.game-request, filter);
@@ -275,7 +280,6 @@ export component AppWindow inherits Window {
                         versions <=> root.resource-versions;
                         details <=> root.resource-details;
                         version-model <=> root.resource-version-model;
-                        version-ids <=> root.resource-version-ids;
                         instance-model: root.combo-box-model;
                         instance-index <=> root.resource-instance;
                         preferred-instance: root.game-index;

@@ -83,7 +83,7 @@ fn java_back_and_reopen_discards_previous_checks() {
 
 fn settings() -> FormUpdate {
     FormUpdate::Settings(
-        MCConfig {
+        Box::new(MCConfig {
             description: "original".into(),
             game_args: vec![],
             height: 480,
@@ -94,7 +94,7 @@ fn settings() -> FormUpdate {
             wrapper: String::new(),
             xms: String::new(),
             xmx: String::new(),
-        },
+        }),
         vec![],
     )
 }
@@ -221,6 +221,8 @@ fn closing_game_page_invalidates_pending_responses() {
     click(&ui, "Add");
     let previous = ui.get_game_request();
     click(&ui, "Java");
+    assert_eq!(slint::Model::row_count(&ui.get_game_versions()), 0);
+    assert_eq!(slint::Model::row_count(&ui.get_game_loaders()), 0);
     click(&ui, "Games");
     assert_eq!(ui.get_game_step(), GameStep::List);
     click(&ui, "Add");

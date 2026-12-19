@@ -82,6 +82,10 @@ impl AppRuntime {
                     Err(e)
                 }
             },
+            UICommand::ClearGameCache => {
+                self.games.clear_cache();
+                Ok(())
+            }
             UICommand::DelAccount(index) => self.account_manager.del_from_ui(index),
             UICommand::DelJava(index) => {
                 self.java_manager.del_from_ui(index)?;
@@ -89,7 +93,7 @@ impl AppRuntime {
                 self.games.remap_java_indices(&index_map)
             }
             UICommand::EditAccount(index, account) => {
-                self.account_manager.edit_from_ui(index, account)
+                self.account_manager.edit_from_ui(index, *account)
             }
             UICommand::HideForgeDownloadDialog => self.games.hide_forge_download_dialog(),
             UICommand::CancelForgeDownload => self.games.cancel_forge_download(&self.tasks),
@@ -158,7 +162,7 @@ impl AppRuntime {
                 )
             }
             UICommand::SetConfig(config) => self.config.apply(
-                config,
+                *config,
                 self.tasks.downloader_mut(),
                 self.games.version_manager_mut(),
             ),
@@ -222,14 +226,14 @@ impl AppRuntime {
                         &version,
                         kind,
                         index,
-                        config,
+                        *config,
                         game_path,
                         &self.java_manager,
                         &self.tasks,
                     )
                     .await?;
             }
-            FormCommand::EditGame(version, config) => self.games.edit_game(&version, config)?,
+            FormCommand::EditGame(version, config) => self.games.edit_game(&version, *config)?,
             FormCommand::DelGame(version) => self.games.del_game(&version)?,
         }
         Ok(FormUpdate::Saved)
@@ -252,11 +256,12 @@ impl AppRuntime {
     fn refresh_ui_config(&self) -> Result<(), LauncherError> {
         let config_dl: ConfigDL = self.tasks.downloader().get_config().clone().into();
         let config_mc = self.games.get_config();
-        self.ui.send(UIUpdate::SetConfig(frontend::Config {
-            dl: config_dl.into(),
-            general: self.config.general().clone().into(),
-            mc: config_mc.clone().into(),
-        }))?;
+        self.ui
+            .send(UIUpdate::SetConfig(Box::new(frontend::Config {
+                dl: config_dl.into(),
+                general: self.config.general().clone().into(),
+                mc: config_mc.clone().into(),
+            })))?;
 
         let java_list = self
             .java_manager

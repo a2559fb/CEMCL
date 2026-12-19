@@ -19,7 +19,7 @@ pub struct TaskManager {
 
 impl TaskManager {
     pub fn new(config: DownloaderConfig, ui: UiSender) -> Self {
-        let downloader = DownloadManager::new(config);
+        let downloader = DownloadManager::with_client(config, utils::http_client().clone());
         let broadcast = downloader.subscribe();
         Self {
             downloader,

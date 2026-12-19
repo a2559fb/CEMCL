@@ -19,8 +19,8 @@ pub enum FormCommand {
     GetLoaders(String, ModType),
     /// 版本名、是否编辑已安装的版本
     GetSettings(String, bool),
-    AddGame(String, Option<ModType>, u32, MCConfig),
-    EditGame(String, MCConfig),
+    AddGame(String, Option<ModType>, u32, Box<MCConfig>),
+    EditGame(String, Box<MCConfig>),
     DelGame(String),
 }
 
@@ -32,7 +32,7 @@ pub enum FormUpdate {
     Fabric(Vec<Fabric>),
     Forge(Vec<Forge>),
     Loaders(Vec<String>),
-    Settings(MCConfig, Vec<JavaInfo>),
+    Settings(Box<MCConfig>, Vec<JavaInfo>),
     Saved,
     Failed,
 }
@@ -108,13 +108,18 @@ pub(crate) fn bind(ui: &ui::AppWindow, tx: UnboundedSender<UICommand>) {
         move |id, version, kind, index, config| {
             send(
                 id,
-                AddGame(version.into(), loader(kind), index as u32, config.into()),
+                AddGame(
+                    version.into(),
+                    loader(kind),
+                    index as u32,
+                    Box::new(config.into()),
+                ),
             );
         }
     });
     ui.on_edit_game({
         let send = send.clone();
-        move |id, version, config| send(id, EditGame(version.into(), config.into()))
+        move |id, version, config| send(id, EditGame(version.into(), Box::new(config.into())))
     });
     let weak = ui.as_weak();
     ui.on_del_game(move |version| {
@@ -171,13 +176,16 @@ pub fn apply(ui: &ui::AppWindow, id: i32, result: FormUpdate) {
                 ui.set_game_java_choices(items.as_slice().into());
                 // 从配置页退回重选时保留草稿，只刷新 Java 兼容性。
                 if !ui.get_game_ready() {
-                    ui.set_game_config(config.into());
+                    ui.set_game_config((*config).into());
                     ui.set_game_ready(true);
                 }
             }
             Saved => {
                 ui.set_game_step(ui::GameStep::List);
                 ui.set_game_ready(false);
+                ui.set_game_versions(Default::default());
+                ui.set_game_loaders(Default::default());
+                ui.set_game_java_choices(Default::default());
             }
             Failed if ui.get_game_step() == ui::GameStep::Edit && !ui.get_game_ready() => {
                 ui.set_game_step(ui::GameStep::List);

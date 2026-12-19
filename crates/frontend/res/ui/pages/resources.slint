@@ -85,9 +85,8 @@ export component ResourcesPage inherits VerticalBox {
     in-out property <[ResourceProject]> results: [];
     in-out property <[ResourceVersion]> versions: [];
     in-out property <ResourceDetails> details;
-    // Formatted version labels and ids, kept in the same order as `versions`
+    // Formatted version labels, kept in the same order as `versions`
     in-out property <[string]> version-model: [];
-    in-out property <[string]> version-ids: [];
     in-out property <[string]> instance-model: [];
     in-out property <int> instance-index: -1;
     in property <int> preferred-instance;
@@ -134,7 +133,6 @@ export component ResourcesPage inherits VerticalBox {
         root.results = [];
         root.versions = [];
         root.version-model = [];
-        root.version-ids = [];
         root.searching = true;
         root.search(root.source, root.kind, root.query, root.filter-index - 1);
     }
@@ -154,7 +152,6 @@ export component ResourcesPage inherits VerticalBox {
         root.clear-details();
         root.versions = [];
         root.version-model = [];
-        root.version-ids = [];
         root.loading-versions = false;
     }
 
@@ -250,7 +247,6 @@ export component ResourcesPage inherits VerticalBox {
                                 root.clear-details();
                                 root.versions = [];
                                 root.version-model = [];
-                                root.version-ids = [];
                                 root.loading-versions = true;
                                 root.instance-index = root.filter-index > 0 ? root.filter-index - 1 : root.preferred-instance;
                                 root.project-selected(
@@ -344,7 +340,6 @@ export component ResourcesPage inherits VerticalBox {
                                     root.selected-version = -1;
                                     root.versions = [];
                                     root.version-model = [];
-                                    root.version-ids = [];
                                     root.loading-versions = true;
                                     root.instance-changed(root.source, root.kind, root.project-id, root.instance-index);
                                 }
@@ -436,13 +431,13 @@ export component ResourcesPage inherits VerticalBox {
                         clicked => {
                             if (root.selected-project >= 0
                                 && root.selected-version >= 0
-                                && root.selected-version < root.version-ids.length
+                                && root.selected-version < root.versions.length
                                 && root.instance-index >= 0) {
                                 root.download(
                                     root.source,
                                     root.kind,
                                     root.results[root.selected-project].id,
-                                    root.version-ids[root.selected-version],
+                                    root.versions[root.selected-version].id,
                                     root.instance-index
                                 );
                             }

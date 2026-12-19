@@ -4,7 +4,9 @@ use app::runtime::AppRuntime;
 use frontend::AppWindow;
 use log::error;
 
-#[tokio::main]
+// 桌面启动器的异步负载以少量网络 I/O 为主，限制 worker 线程数可避免在高核数机器上
+// 创建过多空闲线程及分配器线程本地 arena。
+#[tokio::main(flavor = "multi_thread", worker_threads = 2)]
 async fn main() {
     // initialize
     env_logger::builder()

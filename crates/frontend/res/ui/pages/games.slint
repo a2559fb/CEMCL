@@ -60,6 +60,7 @@ export component GamesPage inherits VerticalBox {
     callback edit-game(string, MCConfig);
     callback del-game(string);
     callback invalidate();
+    callback clear-cache();
 
     private property <bool> has-version: games.current-row >= 0 && games.current-row < versions.length;
     private property <bool> has-loader: mods.current-row >= 0 && mods.current-row < loaders.length;
@@ -88,6 +89,10 @@ export component GamesPage inherits VerticalBox {
         root.invalidate();
         root.step = GameStep.List;
         root.ready = false;
+        root.versions = [];
+        root.loaders = [];
+        root.java-choices = [];
+        root.clear-cache();
     }
 
     Rectangle {

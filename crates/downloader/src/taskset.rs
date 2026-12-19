@@ -1,11 +1,16 @@
-use futures::future::join_all;
+use futures::stream::{FuturesUnordered, StreamExt};
 use log::{error, warn};
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, atomic::Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use tokio::sync::Semaphore;
 
-use super::task::{DownloadTask, DownloadTaskError, DownloadTaskStatus, TaskInfo};
+use super::task::{
+    ControlState, DownloadTask, DownloadTaskError, DownloadTaskStatus, TaskControl, TaskInfo,
+};
 
 #[derive(Clone, Debug)]
 pub enum TaskSetStatus {
@@ -17,8 +22,28 @@ pub enum TaskSetStatus {
     Failed,
 }
 
+impl TaskSetStatus {
+    pub(crate) fn is_terminal(&self) -> bool {
+        matches!(
+            self,
+            TaskSetStatus::Completed(_) | TaskSetStatus::Cancelled | TaskSetStatus::Failed
+        )
+    }
+}
+
+struct RunningGuard<'a>(&'a AtomicBool);
+
+impl Drop for RunningGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 pub struct TaskSet {
     tasks: Vec<DownloadTask>,
+    semaphore: Arc<Semaphore>,
+    control: Arc<TaskControl>,
+    running: AtomicBool,
 }
 
 impl TaskSet {
@@ -27,7 +52,8 @@ impl TaskSet {
         tasks_info: Vec<TaskInfo>,
         semaphore: Arc<Semaphore>,
     ) -> Self {
-        let mut seen = HashSet::<PathBuf>::new();
+        let control = Arc::new(TaskControl::new());
+        let mut seen = HashSet::<PathBuf>::with_capacity(tasks_info.len());
         let tasks = tasks_info
             .into_iter()
             .filter(|info| {
@@ -42,8 +68,13 @@ impl TaskSet {
                 unique
             })
             .map(|info| {
-                let mut task =
-                    DownloadTask::new(info.url, info.save_path, client.clone(), semaphore.clone());
+                let mut task = DownloadTask::new_with_control(
+                    info.url,
+                    info.save_path,
+                    client.clone(),
+                    semaphore.clone(),
+                    control.clone(),
+                );
                 task.expected_size = info.expected_size;
                 task.sha1 = info.sha1;
                 task.sha1_url = info.sha1_url;
@@ -62,7 +93,12 @@ impl TaskSet {
                 task
             })
             .collect();
-        Self { tasks }
+        Self {
+            tasks,
+            semaphore,
+            control,
+            running: AtomicBool::new(false),
+        }
     }
 
     /// 一次遍历汇总按大小的状态、按数量的状态以及字节进度
@@ -172,84 +208,170 @@ impl TaskSet {
     }
 
     pub async fn start(&self) -> Result<(), DownloadTaskError> {
-        let mut handles = Vec::new();
+        self.run_pending().await
+    }
 
-        for task in &self.tasks {
-            let status = task.status();
-            if status != DownloadTaskStatus::Pending {
-                // Only start pending tasks. Paused tasks should be resumed
-                // via the resume method.
+    /// 先获取信号量许可再构造单任务下载 Future，任意时刻内存中只存在不超过并发上限个
+    /// 活跃状态机，避免上千个资源文件通过 `join_all` 一次性膨胀堆内存。
+    async fn run_pending(&self) -> Result<(), DownloadTaskError> {
+        if self
+            .running
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return Ok(());
+        }
+        let _guard = RunningGuard(&self.running);
+
+        let mut in_flight = FuturesUnordered::new();
+        let mut next_idx = 0usize;
+        let mut first_err: Option<DownloadTaskError> = None;
+
+        loop {
+            match self.control.state() {
+                ControlState::Cancelled => {
+                    self.mark_remaining_cancelled(next_idx);
+                    while let Some(result) = in_flight.next().await {
+                        if let Err(e) = result {
+                            error!("Failed to complete download task: {e}");
+                            if first_err.is_none() {
+                                first_err = Some(e);
+                            }
+                        }
+                    }
+                    break;
+                }
+                ControlState::Paused => {
+                    self.mark_remaining_paused(next_idx);
+                    tokio::select! {
+                        biased;
+                        _ = self.control.wait_while_paused() => {}
+                        Some(result) = in_flight.next(), if !in_flight.is_empty() => {
+                            if let Err(e) = result {
+                                error!("Failed to complete download task: {e}");
+                                if first_err.is_none() {
+                                    first_err = Some(e);
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+                ControlState::Running => {}
+            }
+
+            while next_idx < self.tasks.len() && !Self::is_runnable(&self.tasks[next_idx]) {
+                next_idx += 1;
+            }
+
+            if next_idx >= self.tasks.len() {
+                if in_flight.is_empty() {
+                    break;
+                }
+                if let Some(result) = in_flight.next().await
+                    && let Err(e) = result
+                {
+                    error!("Failed to complete download task: {e}");
+                    if first_err.is_none() {
+                        first_err = Some(e);
+                    }
+                }
                 continue;
             }
-            let handle = task.start();
-            handles.push(handle);
-        }
 
-        let results = join_all(handles).await;
-        for result in results {
-            if let Err(e) = result {
-                error!("Failed to complete download task: {e}");
-                return Err(e);
+            tokio::select! {
+                biased;
+                _ = self.control.wait_for_pause_or_cancel() => {}
+                Some(result) = in_flight.next(), if !in_flight.is_empty() => {
+                    if let Err(e) = result {
+                        error!("Failed to complete download task: {e}");
+                        if first_err.is_none() {
+                            first_err = Some(e);
+                        }
+                    }
+                }
+                permit = self.semaphore.acquire() => {
+                    match permit {
+                        Ok(permit) => {
+                            if self.control.state() != ControlState::Running {
+                                drop(permit);
+                                continue;
+                            }
+                            let task = &self.tasks[next_idx];
+                            next_idx += 1;
+                            in_flight.push(task.start_with_permit(permit));
+                        }
+                        Err(e) => {
+                            let task = &self.tasks[next_idx];
+                            error!("Failed to acquire semaphore for {}. Reason: {e}", task.url);
+                            task.set_status(DownloadTaskStatus::Failed);
+                            task.invoke_on_failed();
+                            if first_err.is_none() {
+                                first_err = Some(e.into());
+                            }
+                            break;
+                        }
+                    }
+                }
             }
         }
 
-        Ok(())
+        match first_err {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
+    }
+
+    fn is_runnable(task: &DownloadTask) -> bool {
+        matches!(
+            (task.status(), task.is_started()),
+            (DownloadTaskStatus::Pending, false) | (DownloadTaskStatus::Paused, false)
+        )
+    }
+
+    fn mark_remaining_paused(&self, from: usize) {
+        for task in &self.tasks[from..] {
+            if !task.is_started() && task.status() == DownloadTaskStatus::Pending {
+                task.set_status(DownloadTaskStatus::Paused);
+                task.invoke_on_pause();
+            }
+        }
+    }
+
+    fn mark_remaining_cancelled(&self, from: usize) {
+        for task in &self.tasks[from..] {
+            if !task.is_started()
+                && matches!(
+                    task.status(),
+                    DownloadTaskStatus::Pending | DownloadTaskStatus::Paused
+                )
+            {
+                task.set_status(DownloadTaskStatus::Cancelled);
+                task.invoke_on_cancel();
+            }
+        }
     }
 
     pub async fn pause(&self) -> Result<(), DownloadTaskError> {
-        for task in &self.tasks {
-            task.try_pause()?;
-        }
+        self.control.pause();
+        self.mark_remaining_paused(0);
         Ok(())
     }
 
     pub async fn cancel(&self) -> Result<(), DownloadTaskError> {
-        for task in &self.tasks {
-            task.try_cancel()?;
-        }
+        self.control.cancel();
+        self.mark_remaining_cancelled(0);
         Ok(())
     }
 
     pub async fn resume(&self) -> Result<(), DownloadTaskError> {
-        let mut handles = Vec::new();
-
+        // 尚未启动的暂停任务复位为 Pending，避免恢复瞬间快照仍被它们判定为 Paused
         for task in &self.tasks {
-            let status = task.status();
-            match status {
-                DownloadTaskStatus::Pending => {
-                    // The task has never been started
-                    let handle = task.start();
-                    handles.push(handle);
-                }
-                DownloadTaskStatus::Paused => {
-                    if task.is_started() {
-                        // The task is waiting for the resume command
-                        task.try_resume()?;
-                    } else {
-                        // The task was paused before it started
-                        let handle = task.start();
-                        handles.push(handle);
-                    }
-                }
-                DownloadTaskStatus::Downloading => {
-                    // The task is already downloading
-                }
-                DownloadTaskStatus::Completed
-                | DownloadTaskStatus::Failed
-                | DownloadTaskStatus::Cancelled => {
-                    // The task has finished, nothing to do
-                }
+            if !task.is_started() && task.status() == DownloadTaskStatus::Paused {
+                task.set_status(DownloadTaskStatus::Pending);
             }
         }
-
-        let results = join_all(handles).await;
-        for result in results {
-            if let Err(e) = result {
-                error!("Failed to complete download task: {e}");
-                return Err(e);
-            }
-        }
-
-        Ok(())
+        self.control.resume();
+        self.run_pending().await
     }
 }

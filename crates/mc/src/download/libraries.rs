@@ -11,31 +11,14 @@ use std::path::{Path, PathBuf};
 use utils::{append_suffix, check_rules};
 
 use super::{
-    DownloadError, DownloadTask, TaskInfo, maven_relative_path, needs_redownload_batch,
-    read_cached_sha1, remove_file_if_exists, url_path,
+    DownloadError, DownloadTask, maven_relative_path, needs_redownload_batch, read_cached_sha1,
+    remove_file_if_exists, url_path,
 };
-
-/// 下载library
-fn download_lib(save_path: &Path, node: &Value, mirror: &str) -> Result<TaskInfo, DownloadError> {
-    if let Some(dir) = save_path.parent() {
-        create_dir_all(dir)?;
-    }
-    let mut url = node["url"]
-        .as_str()
-        .ok_or(DownloadError::DataInvalid)?
-        .to_string();
-    url = url.replace("https://libraries.minecraft.net", mirror);
-    Ok(TaskInfo {
-        url,
-        save_path: save_path.to_path_buf(),
-        size: node["size"].as_u64(),
-        sha1: node["sha1"].as_str().map(String::from),
-    })
-}
 
 enum CandidateKind {
     Mojang {
-        node: Value,
+        url: String,
+        size: Option<u64>,
     },
     /// 只有 maven 坐标与仓库地址的库（Fabric/Quilt/旧版 Forge）
     Maven {
@@ -88,11 +71,16 @@ pub async fn download_libraries(
             ); // 储存位置
             let sha1 = classifier["sha1"].as_str().map(String::from);
             if scheduled.insert(save_path.clone()) {
+                let url = classifier["url"]
+                    .as_str()
+                    .ok_or(DownloadError::DataInvalid)?
+                    .replace("https://libraries.minecraft.net", mirror);
                 candidates.push(Candidate {
                     path: save_path,
                     sha1,
                     kind: CandidateKind::Mojang {
-                        node: classifier.clone(),
+                        url,
+                        size: classifier["size"].as_u64(),
                     },
                 });
             }
@@ -106,11 +94,16 @@ pub async fn download_libraries(
             );
             let sha1 = artifact["sha1"].as_str().map(String::from);
             if scheduled.insert(save_path.clone()) {
+                let url = artifact["url"]
+                    .as_str()
+                    .ok_or(DownloadError::DataInvalid)?
+                    .replace("https://libraries.minecraft.net", mirror);
                 candidates.push(Candidate {
                     path: save_path,
                     sha1,
                     kind: CandidateKind::Mojang {
-                        node: artifact.clone(),
+                        url,
+                        size: artifact["size"].as_u64(),
                     },
                 });
             }
@@ -149,20 +142,23 @@ pub async fn download_libraries(
     let mut to_extract = Vec::new();
     for (candidate, needs) in candidates.into_iter().zip(checks) {
         match candidate.kind {
-            CandidateKind::Mojang { node } => {
+            CandidateKind::Mojang { url, size } => {
                 if needs {
                     remove_file_if_exists(&candidate.path)?;
-                    let task_info = download_lib(&candidate.path, &node, mirror)?;
+                    if let Some(dir) = candidate.path.parent() {
+                        create_dir_all(dir)?;
+                    }
                     let natives_dir_clone = natives_dir.clone();
                     let save_path = candidate.path;
+                    let extract_path = save_path.clone();
                     tasks.push(DownloadTask {
-                        url: task_info.url,
-                        save_path: task_info.save_path,
-                        size: task_info.size,
-                        sha1: task_info.sha1,
+                        url,
+                        save_path,
+                        size,
+                        sha1: candidate.sha1,
                         sha1_url: None,
                         on_finish: Some(Box::new(move || {
-                            extract_lib_logged(&natives_dir_clone, &save_path);
+                            extract_lib_logged(&natives_dir_clone, &extract_path);
                         })),
                     });
                 } else {

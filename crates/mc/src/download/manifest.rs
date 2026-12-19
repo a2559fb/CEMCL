@@ -1,14 +1,20 @@
 //! Get Manifests
 
+use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::Value;
-use std::fs::{create_dir_all, write};
+use std::fs::{File, create_dir_all, write};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use utils::download;
+use std::time::Duration;
+use utils::{download, http_client};
 
 use crate::{
     MCType,
     download::{DownloadError, TaskInfo, needs_redownload, remove_file_if_exists},
 };
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct MCDL {
@@ -30,6 +36,68 @@ pub struct Forge {
     pub version: String,
     pub branch: String,
     pub modified: String,
+}
+
+#[derive(Deserialize)]
+struct VersionObj {
+    version: String,
+}
+
+#[derive(Deserialize)]
+struct QuiltApiItem {
+    loader: VersionObj,
+}
+
+#[derive(Deserialize)]
+struct FabricApiItem {
+    loader: VersionObj,
+    intermediary: VersionObj,
+}
+
+#[derive(Deserialize)]
+struct ForgeApiItem {
+    version: String,
+    #[serde(default)]
+    branch: Option<String>,
+    modified: String,
+}
+
+#[derive(Deserialize)]
+struct NeoForgeApiResponse {
+    versions: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct VersionManifestItem {
+    id: String,
+    #[serde(rename = "type")]
+    game_type: String,
+    url: String,
+    #[serde(default)]
+    sha1: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct VersionManifestResponse {
+    versions: Vec<VersionManifestItem>,
+}
+
+#[derive(Deserialize)]
+struct ProfileValidation {
+    id: Option<String>,
+    #[serde(rename = "inheritsFrom")]
+    inherits_from: Option<String>,
+    #[serde(rename = "mainClass")]
+    main_class: Option<String>,
+    libraries: Option<Vec<IgnoredAny>>,
+}
+
+#[derive(Deserialize)]
+struct InstalledProfileMeta {
+    #[serde(rename = "inheritsFrom")]
+    inherits_from: Option<String>,
+    #[serde(rename = "mainClass")]
+    main_class: Option<String>,
 }
 
 fn mc_type(s: &str) -> Option<MCType> {
@@ -71,21 +139,32 @@ pub async fn list_quilt(mc: &str) -> Result<Vec<String>, DownloadError> {
     if !version_token(mc) {
         return Err(DownloadError::DataInvalid);
     }
-    let response = reqwest::get(format!("{QUILT_META}/{mc}")).await?;
+    let response = http_client()
+        .get(format!("{QUILT_META}/{mc}"))
+        .timeout(REQUEST_TIMEOUT)
+        .send()
+        .await?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
         // 该原版版本没有 Quilt 支持
         return Ok(Vec::new());
     }
-    let data: Value = response.error_for_status()?.json().await?;
-    quilt_versions(&data)
+    let items: Vec<QuiltApiItem> = response.error_for_status()?.json().await?;
+    let mut versions = Vec::with_capacity(items.len());
+    for item in items {
+        if !version_token(&item.loader.version) {
+            return Err(DownloadError::DataInvalid);
+        }
+        versions.push(item.loader.version);
+    }
+    Ok(versions)
 }
 
 pub fn validate_profile(data: &[u8], id: &str, mc: &str) -> Result<(), DownloadError> {
-    let profile: Value = serde_json::from_slice(data)?;
-    if profile["id"] != id
-        || profile["inheritsFrom"] != mc
-        || profile["mainClass"].as_str().is_none_or(str::is_empty)
-        || !profile["libraries"].is_array()
+    let profile: ProfileValidation = serde_json::from_slice(data)?;
+    if profile.id.as_deref() != Some(id)
+        || profile.inherits_from.as_deref() != Some(mc)
+        || profile.main_class.as_deref().is_none_or(str::is_empty)
+        || profile.libraries.is_none()
     {
         return Err(DownloadError::DataInvalid);
     }
@@ -102,7 +181,10 @@ pub async fn download_quilt(root: &Path, mc: &str, loader: &str) -> Result<Strin
     if path.try_exists()? {
         validate_profile(&std::fs::read(path)?, &id, mc)?;
     } else {
-        let data = reqwest::get(format!("{QUILT_META}/{mc}/{loader}/profile/json"))
+        let data = http_client()
+            .get(format!("{QUILT_META}/{mc}/{loader}/profile/json"))
+            .timeout(REQUEST_TIMEOUT)
+            .send()
             .await?
             .error_for_status()?
             .bytes()
@@ -160,14 +242,22 @@ pub async fn list_neoforge(mc: &str) -> Result<Vec<String>, DownloadError> {
     let Some(prefix) = neoforge_prefix(mc) else {
         return Ok(Vec::new());
     };
-    let _ = prefix;
     let artifact = neo_artifact(mc);
-    let data: Value = reqwest::get(format!("{NEOFORGE_VERSIONS}/{artifact}"))
+    let data: NeoForgeApiResponse = http_client()
+        .get(format!("{NEOFORGE_VERSIONS}/{artifact}"))
+        .timeout(REQUEST_TIMEOUT)
+        .send()
         .await?
         .error_for_status()?
         .json()
         .await?;
-    neoforge_versions(mc, &data)
+    let mut versions: Vec<String> = data
+        .versions
+        .into_iter()
+        .filter(|v| v.starts_with(&prefix) && version_token(v))
+        .collect();
+    versions.reverse();
+    Ok(versions)
 }
 
 /// NeoForge 安装器任务；返回安装器写完后的版本 id，以及下载任务。
@@ -206,13 +296,16 @@ pub fn installed_profile(game_path: &Path, candidates: &[String], mc: &str) -> O
             .join("versions")
             .join(id)
             .join(format!("{id}.json"));
-        let Ok(text) = std::fs::read_to_string(&path) else {
+        let Ok(file) = File::open(&path) else {
             continue;
         };
-        let Ok(json) = serde_json::from_str::<Value>(&text) else {
+        let Ok(meta) = serde_json::from_reader::<_, InstalledProfileMeta>(BufReader::new(file))
+        else {
             continue;
         };
-        if json["inheritsFrom"] == mc && json["mainClass"].as_str().is_some_and(|s| !s.is_empty()) {
+        if meta.inherits_from.as_deref() == Some(mc)
+            && meta.main_class.as_deref().is_some_and(|s| !s.is_empty())
+        {
             return Some(id.clone());
         }
     }
@@ -221,64 +314,45 @@ pub fn installed_profile(game_path: &Path, candidates: &[String], mc: &str) -> O
 
 /// 获取Fabric列表
 pub async fn list_fabric(mcversion: &str) -> Result<Vec<Fabric>, DownloadError> {
-    let mut fabric_list = Vec::new();
+    let url = format!("https://meta.fabricmc.net/v2/versions/loader/{mcversion}");
+    let items: Vec<FabricApiItem> = http_client()
+        .get(url)
+        .timeout(REQUEST_TIMEOUT)
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
 
-    let url = String::from("https://meta.fabricmc.net/v2/versions/loader/") + mcversion;
-    let text = reqwest::get(url).await?.error_for_status()?.text().await?;
-    let json = serde_json::from_str::<Value>(&text)?;
-
-    for version in json.as_array().ok_or(DownloadError::DataInvalid)? {
-        let loader_version = version["loader"]["version"]
-            .as_str()
-            .ok_or(DownloadError::DataInvalid)?
-            .to_string();
-        let intermediary_version = version["intermediary"]["version"]
-            .as_str()
-            .ok_or(DownloadError::DataInvalid)?
-            .to_string();
-
-        let fabric = Fabric {
-            loader_version: loader_version,
-            intermediary_version: intermediary_version,
-        };
-
-        fabric_list.push(fabric);
-    }
-
-    Ok(fabric_list)
+    Ok(items
+        .into_iter()
+        .map(|item| Fabric {
+            loader_version: item.loader.version,
+            intermediary_version: item.intermediary.version,
+        })
+        .collect())
 }
 
 /// 获取Forge列表 官方没有json，使用BMCLAPI2
 pub async fn list_forge(mcversion: &String) -> Result<Vec<Forge>, DownloadError> {
-    let mut forge_list = Vec::new();
+    let url = format!("https://bmclapi2.bangbang93.com/forge/minecraft/{mcversion}");
+    let items: Vec<ForgeApiItem> = http_client()
+        .get(url)
+        .timeout(REQUEST_TIMEOUT)
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
 
-    let url = String::from("https://bmclapi2.bangbang93.com/forge/minecraft/") + mcversion;
-    let text = reqwest::get(url).await?.error_for_status()?.text().await?;
-    let json = serde_json::from_str::<Value>(&text)?;
-
-    for version in json.as_array().ok_or(DownloadError::DataInvalid)? {
-        let branch = if let Some(branch) = version["branch"].as_str() {
-            branch.to_string()
-        } else {
-            String::new()
-        };
-
-        let modified = version["modified"]
-            .as_str()
-            .ok_or(DownloadError::DataInvalid)?
-            .to_string();
-
-        let forge = Forge {
-            version: version["version"]
-                .as_str()
-                .ok_or(DownloadError::DataInvalid)?
-                .to_string(),
-            branch: branch,
-            modified: modified,
-        };
-
-        forge_list.push(forge);
-    }
+    let mut forge_list: Vec<Forge> = items
+        .into_iter()
+        .map(|item| Forge {
+            version: item.version,
+            branch: item.branch.unwrap_or_default(),
+            modified: item.modified,
+        })
+        .collect();
 
     forge_list.sort_by(|a, b| b.modified.cmp(&a.modified));
 
@@ -287,11 +361,12 @@ pub async fn list_forge(mcversion: &String) -> Result<Vec<Forge>, DownloadError>
 
 /// 获取下载列表
 pub async fn list_game(path: &Path) -> Result<Vec<MCDL>, DownloadError> {
-    let mut game_list = Vec::new();
-
     // 下载列表
     // 先检查状态码，避免把错误页写成 version_manifest_v2.json
-    let text = reqwest::get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
+    let text = http_client()
+        .get("https://launchermeta.mojang.com/mc/game/version_manifest_v2.json")
+        .timeout(REQUEST_TIMEOUT)
+        .send()
         .await?
         .error_for_status()?
         .text()
@@ -302,25 +377,15 @@ pub async fn list_game(path: &Path) -> Result<Vec<MCDL>, DownloadError> {
     create_dir_all(&versions_dir)?;
     write(versions_dir.join("version_manifest_v2.json"), &text)?;
 
-    // 开始解析
-    let json = serde_json::from_str::<Value>(&text)?;
-
-    for version in json["versions"]
-        .as_array()
-        .ok_or(DownloadError::DataInvalid)?
-    {
+    // 开始解析（只提取所需字段，跳过无用字段）
+    let manifest: VersionManifestResponse = serde_json::from_str(&text)?;
+    let mut game_list = Vec::with_capacity(manifest.versions.len());
+    for version in manifest.versions {
         let game = MCDL {
-            game_type: mc_type(version["type"].as_str().ok_or(DownloadError::DataInvalid)?)
-                .ok_or(DownloadError::DataInvalid)?,
-            url: version["url"]
-                .as_str()
-                .ok_or(DownloadError::DataInvalid)?
-                .to_string(),
-            version: version["id"]
-                .as_str()
-                .ok_or(DownloadError::DataInvalid)?
-                .to_string(),
-            sha1: version["sha1"].as_str().map(str::to_string),
+            game_type: mc_type(&version.game_type).ok_or(DownloadError::DataInvalid)?,
+            url: version.url,
+            version: version.id,
+            sha1: version.sha1,
         };
         game_list.push(game);
     }

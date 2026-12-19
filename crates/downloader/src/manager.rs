@@ -1,5 +1,8 @@
-use dashmap::DashMap;
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+    time::Duration,
+};
 use tokio::{
     sync::{Semaphore, broadcast},
     task::JoinHandle,
@@ -116,23 +119,27 @@ pub struct Config {
 pub struct DownloadManager {
     client: reqwest::Client,
     semaphore: Arc<Semaphore>,
-    tasks: Arc<DashMap<String, Arc<TaskSet>>>,
+    tasks: Arc<RwLock<HashMap<String, Arc<TaskSet>>>>,
     config: Config,
     broadcast_sender: broadcast::Sender<TaskSetStatusInfo>,
 }
 
 impl DownloadManager {
     pub fn new(config: Config) -> Self {
-        let (broadcast_sender, _) = broadcast::channel(64);
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(30))
             .build()
             .unwrap_or_default();
+        Self::with_client(config, client)
+    }
+
+    pub fn with_client(config: Config, client: reqwest::Client) -> Self {
+        let (broadcast_sender, _) = broadcast::channel(64);
         let manager = Self {
             client,
             semaphore: Arc::new(Semaphore::new(config.concurrency.max(1) as usize)),
-            tasks: Arc::new(DashMap::new()),
+            tasks: Arc::new(RwLock::new(HashMap::new())),
             config,
             broadcast_sender,
         };
@@ -145,7 +152,13 @@ impl DownloadManager {
         self.broadcast_sender.subscribe()
     }
 
-    /// Broadcast the status of all task sets periodically
+    /// 当前仍保留在管理器中的活跃任务集数量（终态任务集在广播后自动释放）
+    pub fn active_taskset_count(&self) -> usize {
+        self.tasks.read().unwrap_or_else(|e| e.into_inner()).len()
+    }
+
+    /// Broadcast the status of all active task sets periodically, releasing terminal
+    /// task sets once their final status has been broadcast.
     fn start_broadcast(&self) {
         let tasks = self.tasks.clone();
         let sender = self.broadcast_sender.clone();
@@ -153,12 +166,26 @@ impl DownloadManager {
             let mut interval = tokio::time::interval(std::time::Duration::from_millis(500));
             loop {
                 interval.tick().await;
-                for entry in tasks.iter() {
-                    let id = entry.key().clone();
-                    let (status, status_by_number, progress) = entry.value().snapshot();
+                let snapshots = {
+                    let guard = tasks.read().unwrap_or_else(|e| e.into_inner());
+                    if guard.is_empty() {
+                        continue;
+                    }
+                    guard
+                        .iter()
+                        .map(|(id, ts)| {
+                            let (status, status_by_number, progress) = ts.snapshot();
+                            (id.clone(), ts.clone(), status, status_by_number, progress)
+                        })
+                        .collect::<Vec<_>>()
+                };
+
+                let mut terminal = Vec::new();
+                for (id, ts, status, status_by_number, progress) in snapshots {
+                    let is_terminal = status.is_terminal();
                     if sender
                         .send(TaskSetStatusInfo::new(
-                            id,
+                            id.clone(),
                             status,
                             status_by_number,
                             progress,
@@ -168,9 +195,29 @@ impl DownloadManager {
                         // No receiver, stop broadcasting
                         return;
                     }
+                    if is_terminal {
+                        terminal.push((id, ts));
+                    }
+                }
+
+                if !terminal.is_empty() {
+                    let mut guard = tasks.write().unwrap_or_else(|e| e.into_inner());
+                    for (id, ts) in terminal {
+                        if guard.get(&id).is_some_and(|cur| Arc::ptr_eq(cur, &ts)) {
+                            guard.remove(&id);
+                        }
+                    }
                 }
             }
         });
+    }
+
+    fn get_taskset(&self, id: &str) -> Option<Arc<TaskSet>> {
+        self.tasks
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .cloned()
     }
 
     pub fn add_taskset(&self, id: String, tasks: Vec<TaskInfo>) {
@@ -196,7 +243,10 @@ impl DownloadManager {
                 .collect(),
             self.semaphore.clone(),
         );
-        self.tasks.insert(id, Arc::new(task_set));
+        self.tasks
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, Arc::new(task_set));
     }
 
     pub fn start_taskset(
@@ -204,16 +254,14 @@ impl DownloadManager {
         id: String,
     ) -> Result<JoinHandle<Result<(), DownloadTaskError>>, DownloadManagerError> {
         let task_set = self
-            .tasks
-            .get(id.as_str())
-            .map(|r| r.value().clone())
+            .get_taskset(&id)
             .ok_or(DownloadManagerError::TaskSetNotFound)?;
 
         Ok(tokio::spawn(async move { task_set.start().await }))
     }
 
     pub fn cancel_taskset(&self, id: String) -> JoinHandle<Result<(), DownloadManagerError>> {
-        let task_set = self.tasks.get(id.as_str()).map(|r| r.value().clone());
+        let task_set = self.get_taskset(&id);
         tokio::spawn(async move {
             if let Some(task_set) = task_set {
                 task_set.cancel().await.map_err(DownloadManagerError::from)
@@ -249,7 +297,7 @@ impl DownloadManager {
     }
 
     pub fn pause_taskset(&self, id: String) -> JoinHandle<Result<(), DownloadManagerError>> {
-        let task_set = self.tasks.get(id.as_str()).map(|r| r.value().clone());
+        let task_set = self.get_taskset(&id);
         tokio::spawn(async move {
             if let Some(task_set) = task_set {
                 task_set.pause().await.map_err(DownloadManagerError::from)
@@ -260,7 +308,7 @@ impl DownloadManager {
     }
 
     pub fn resume_taskset(&self, id: String) -> JoinHandle<Result<(), DownloadManagerError>> {
-        let task_set = self.tasks.get(id.as_str()).map(|r| r.value().clone());
+        let task_set = self.get_taskset(&id);
         tokio::spawn(async move {
             if let Some(task_set) = task_set {
                 task_set.resume().await.map_err(DownloadManagerError::from)

@@ -2,10 +2,12 @@ use log::debug;
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::time::Duration;
+use utils::http_client;
 
 use super::account::{Account, AccountType};
 
 const CLIENT_ID: &str = "866440ab-2174-4ff6-8624-290608ac9bdb";
+const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub enum AuthError {
     AccessTokenNotFound,
@@ -41,25 +43,19 @@ pub enum AuthPollAction {
     Done(Account),
 }
 
-#[derive(Clone)]
 enum AuthState {
     Init,
-    OAuth(String),        // Refresh token
+    OAuth(String),        // Microsoft access token
     Xbox(String),         // Xbox token
     Xsts(String, String), // XSTS token and user hash
     MC(String),           // Minecraft access token
     Done(Account),        // Account
 }
 
-struct ReservedData {
-    access_token: Option<String>,
-    refresh_token: Option<String>,
-}
-
 pub struct AuthSession {
     client: Client,
     client_id: String,
-    data: ReservedData,
+    refresh_token: Option<String>,
     device_code: String,
     state: AuthState,
 }
@@ -69,10 +65,7 @@ impl AuthSession {
         Self {
             client,
             client_id,
-            data: ReservedData {
-                access_token: None,
-                refresh_token: None,
-            },
+            refresh_token: None,
             device_code,
             state: AuthState::Init,
         }
@@ -87,47 +80,50 @@ impl AuthSession {
         Self {
             client,
             client_id,
-            data: ReservedData {
-                access_token: None,
-                refresh_token: Some(refresh_token),
-            },
+            refresh_token: Some(refresh_token),
             device_code: String::new(),
             state: AuthState::OAuth(ms_access_token),
         }
     }
 
     pub async fn poll(&mut self) -> Result<AuthPollAction, AuthError> {
-        match self.state.clone() {
+        match &self.state {
             AuthState::Init => {
-                let ms_access_token = self.oauth().await?;
+                let (ms_access_token, refresh_token) =
+                    Self::oauth(&self.client, &self.client_id, &self.device_code).await?;
+                self.refresh_token = Some(refresh_token);
                 self.state = AuthState::OAuth(ms_access_token);
                 Ok(AuthPollAction::Continue(1))
             }
             AuthState::OAuth(ms_access_token) => {
-                let xbox_token = self.xbox(&ms_access_token).await?;
+                let xbox_token = Self::xbox(&self.client, ms_access_token).await?;
                 self.state = AuthState::Xbox(xbox_token);
                 Ok(AuthPollAction::Continue(2))
             }
             AuthState::Xbox(xbox_token) => {
-                let (xsts_token, uhs) = self.xsts(&xbox_token).await?;
+                let (xsts_token, uhs) = Self::xsts(&self.client, xbox_token).await?;
                 self.state = AuthState::Xsts(xsts_token, uhs);
                 Ok(AuthPollAction::Continue(3))
             }
             AuthState::Xsts(xsts_token, uhs) => {
-                let access_token = self.mc(&xsts_token, &uhs).await?;
+                let access_token = Self::mc(&self.client, xsts_token, uhs).await?;
                 self.state = AuthState::MC(access_token);
                 Ok(AuthPollAction::Continue(4))
             }
             AuthState::MC(access_token) => {
-                let (user_name, uuid) = self.profile(&access_token).await?;
+                let (user_name, uuid) = Self::profile(&self.client, access_token).await?;
+                let refresh_token = self
+                    .refresh_token
+                    .take()
+                    .ok_or(AuthError::RefreshTokenNotFound)?;
+                let access_token = match std::mem::replace(&mut self.state, AuthState::Init) {
+                    AuthState::MC(token) => token,
+                    _ => unreachable!(),
+                };
                 let account = Account {
                     access_token,
                     account_type: AccountType::MSA,
-                    refresh_token: self
-                        .data
-                        .refresh_token
-                        .clone()
-                        .ok_or(AuthError::RefreshTokenNotFound)?,
+                    refresh_token,
                     uuid,
                     user_name,
                 };
@@ -138,18 +134,22 @@ impl AuthSession {
         }
     }
 
-    async fn oauth(&mut self) -> Result<String, AuthError> {
+    async fn oauth(
+        client: &Client,
+        client_id: &str,
+        device_code: &str,
+    ) -> Result<(String, String), AuthError> {
         debug!("Start oauth");
 
         let params = [
             ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
-            ("client_id", &self.client_id),
-            ("device_code", &self.device_code),
+            ("client_id", client_id),
+            ("device_code", device_code),
         ];
 
-        let res = self
-            .client
+        let res = client
             .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/token")
+            .timeout(AUTH_TIMEOUT)
             .form(&params)
             .send()
             .await?;
@@ -164,13 +164,11 @@ impl AuthSession {
             .ok_or(AuthError::RefreshTokenNotFound)?
             .to_string();
 
-        self.data.refresh_token = Some(refresh_token.clone());
-
         debug!("Finish oauth");
-        Ok(ms_access_token)
+        Ok((ms_access_token, refresh_token))
     }
 
-    async fn xbox(&self, refresh_token: &str) -> Result<String, AuthError> {
+    async fn xbox(client: &Client, refresh_token: &str) -> Result<String, AuthError> {
         debug!("Start xbox");
 
         let send_json = json!(
@@ -185,9 +183,9 @@ impl AuthSession {
             }
         );
 
-        let res = self
-            .client
+        let res = client
             .post("https://user.auth.xboxlive.com/user/authenticate")
+            .timeout(AUTH_TIMEOUT)
             .json(&send_json)
             .send()
             .await?;
@@ -201,7 +199,7 @@ impl AuthSession {
         Ok(xbox_token.to_string())
     }
 
-    async fn xsts(&self, xbox_token: &str) -> Result<(String, String), AuthError> {
+    async fn xsts(client: &Client, xbox_token: &str) -> Result<(String, String), AuthError> {
         debug!("Start xsts");
 
         let send_json = json!(
@@ -215,9 +213,9 @@ impl AuthSession {
             }
         );
 
-        let res = self
-            .client
+        let res = client
             .post("https://xsts.auth.xboxlive.com/xsts/authorize")
+            .timeout(AUTH_TIMEOUT)
             .json(&send_json)
             .send()
             .await?;
@@ -234,14 +232,14 @@ impl AuthSession {
         Ok((xsts_token.to_string(), uhs.to_string()))
     }
 
-    async fn mc(&mut self, xsts_token: &str, uhs: &str) -> Result<String, AuthError> {
+    async fn mc(client: &Client, xsts_token: &str, uhs: &str) -> Result<String, AuthError> {
         debug!("Start mc");
 
         let send_json = json!({"identityToken": format!("XBL3.0 x={uhs};{xsts_token}")});
 
-        let res = self
-            .client
+        let res = client
             .post("https://api.minecraftservices.com/authentication/login_with_xbox")
+            .timeout(AUTH_TIMEOUT)
             .json(&send_json)
             .send()
             .await?;
@@ -252,18 +250,16 @@ impl AuthSession {
             .ok_or(AuthError::AccessTokenNotFound)?
             .to_string();
 
-        self.data.access_token = Some(access_token.clone());
-
         debug!("Finish mc");
         Ok(access_token)
     }
 
-    async fn profile(&self, access_token: &str) -> Result<(String, String), AuthError> {
+    async fn profile(client: &Client, access_token: &str) -> Result<(String, String), AuthError> {
         debug!("Start profile");
 
-        let res = self
-            .client
+        let res = client
             .get("https://api.minecraftservices.com/minecraft/profile")
+            .timeout(AUTH_TIMEOUT)
             .bearer_auth(access_token)
             .send()
             .await?;
@@ -281,9 +277,7 @@ impl AuthSession {
 
 /// Request an oauth login, return (verification_uri, user_code, AuthSession)
 pub async fn request_oauth() -> Result<(String, String, AuthSession), AuthError> {
-    let client = reqwest::ClientBuilder::new()
-        .connect_timeout(Duration::from_secs(5))
-        .build()?;
+    let client = http_client().clone();
 
     let params = [
         ("client_id", CLIENT_ID),
@@ -292,6 +286,7 @@ pub async fn request_oauth() -> Result<(String, String, AuthSession), AuthError>
 
     let res = client
         .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode")
+        .timeout(AUTH_TIMEOUT)
         .form(&params)
         .send()
         .await?;
@@ -321,9 +316,7 @@ pub async fn request_oauth() -> Result<(String, String, AuthSession), AuthError>
 }
 
 pub async fn request_refresh_account(refresh_token: &str) -> Result<AuthSession, AuthError> {
-    let client = reqwest::ClientBuilder::new()
-        .connect_timeout(Duration::from_secs(5))
-        .build()?;
+    let client = http_client().clone();
 
     // Get oauth
     let params = [
@@ -334,6 +327,7 @@ pub async fn request_refresh_account(refresh_token: &str) -> Result<AuthSession,
 
     let res = client
         .post("https://login.microsoftonline.com/consumers/oauth2/v2.0/token")
+        .timeout(AUTH_TIMEOUT)
         .form(&params)
         .send()
         .await?;

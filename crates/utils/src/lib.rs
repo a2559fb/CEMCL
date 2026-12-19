@@ -74,20 +74,26 @@ impl From<tokio::io::Error> for DLError {
     }
 }
 
-/// 复用的http客户端，带连接/整体超时，避免网络卡死时无限等待
+/// 全局共享的 HTTP 客户端：复用同一套 TLS 根证书库与连接池，避免多处重复初始化。
+/// 整体超时按请求单独设置，以免影响大文件下载。
 static CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
     reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(60))
+        .read_timeout(std::time::Duration::from_secs(30))
         .build()
         .unwrap_or_default()
 });
+
+/// 获取全局共享的 HTTP 客户端
+pub fn http_client() -> &'static reqwest::Client {
+    &CLIENT
+}
 
 /// 同步计算文件的sha1（小写十六进制）
 pub fn sha1_file_blocking(path: &Path) -> std::io::Result<String> {
     let mut file = fs::File::open(path)?;
     let mut hasher = Sha1::new();
-    let mut buf = vec![0u8; 128 * 1024];
+    let mut buf = vec![0u8; 64 * 1024];
     loop {
         let n = match file.read(&mut buf) {
             Ok(0) => break,
@@ -153,6 +159,7 @@ async fn download_once(url: &str, path: &Path, sha1: Option<&str>) -> Result<(),
     // 非 2xx 响应（如镜像返回的 404 错误页）按失败重试，不写入文件
     let bytes = CLIENT
         .get(url)
+        .timeout(std::time::Duration::from_secs(60))
         .send()
         .await?
         .error_for_status()?

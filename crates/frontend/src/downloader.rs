@@ -1,6 +1,6 @@
 //! Downloader Page相关
 
-use slint::{ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::ui;
@@ -78,10 +78,32 @@ impl From<TaskSetInfo> for ui::TaskSetInfo {
 }
 
 /// 获取ui用的任务集列表
-pub fn ui_task_set_list(list: &Vec<TaskSetInfo>) -> ModelRc<ui::TaskSetInfo> {
+pub fn ui_task_set_list(list: Vec<TaskSetInfo>) -> ModelRc<ui::TaskSetInfo> {
     ModelRc::from(Rc::from(VecModel::from(
-        list.iter()
-            .map(|info| info.clone().into())
+        list.into_iter()
+            .map(Into::into)
             .collect::<Vec<ui::TaskSetInfo>>(),
     )))
+}
+
+/// 若任务集 id 顺序未变则就地更新 `VecModel` 的行数据，避免 500ms 进度刷新重建整组 UI 控件；
+/// 否则返回需要替换的新模型。
+pub fn update_task_set_list(
+    current: &ModelRc<ui::TaskSetInfo>,
+    list: Vec<TaskSetInfo>,
+) -> Option<ModelRc<ui::TaskSetInfo>> {
+    if let Some(vec_model) = current.as_any().downcast_ref::<VecModel<ui::TaskSetInfo>>()
+        && vec_model.row_count() == list.len()
+        && list.iter().enumerate().all(|(i, item)| {
+            vec_model
+                .row_data(i)
+                .is_some_and(|row| row.id.as_str() == item.id.as_str())
+        })
+    {
+        for (i, item) in list.into_iter().enumerate() {
+            vec_model.set_row_data(i, item.into());
+        }
+        return None;
+    }
+    Some(ui_task_set_list(list))
 }

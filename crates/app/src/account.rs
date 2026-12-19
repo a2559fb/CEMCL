@@ -45,14 +45,19 @@ impl AccountManager {
         self.avatars.take_update_receiver()
     }
 
-    /// 后台头像更新完成
+    /// 后台头像更新完成（按 uuid 就地更新前端头像，避免重建整个账号列表）
     pub fn handle_avatar_update(
         &mut self,
         uuid: String,
         avatar: skin::Avatar,
     ) -> Result<(), LauncherError> {
-        self.avatars.insert(uuid, avatar);
-        self.refresh_ui_acc_list()
+        let ui_avatar = frontend::account::Avatar {
+            height: skin::Avatar::SIZE,
+            rgba: avatar.as_rgba().to_vec(),
+            width: skin::Avatar::SIZE,
+        };
+        self.avatars.insert(uuid.clone(), avatar);
+        self.ui.send(UIUpdate::SetAccountAvatar(uuid, ui_avatar))
     }
 
     pub fn add_offline(&mut self, user_name: String, uuid: String) -> Result<(), LauncherError> {

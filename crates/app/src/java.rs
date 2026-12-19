@@ -5,8 +5,10 @@
 use frontend::UIUpdate;
 use java::java::JavaInstallation;
 use log::warn;
+use serde::Deserialize;
 use serde_json::json;
-use std::fs::{self, exists};
+use std::fs::{self, File, exists};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -384,6 +386,18 @@ impl JavaManager {
     }
 }
 
+#[derive(Deserialize)]
+struct VersionJavaField {
+    #[serde(rename = "majorVersion")]
+    major_version: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct VersionJavaMeta {
+    #[serde(rename = "javaVersion")]
+    java_version: Option<VersionJavaField>,
+}
+
 /// Determine the minimum Java version required for a given Minecraft version.
 /// Reads the MC version JSON file to get the `javaVersion.majorVersion` field.
 /// Falls back to hardcoded rules if the JSON cannot be read.
@@ -394,14 +408,14 @@ fn min_java_version_for_mc(
     // Extract the base MC version from modded version strings like "fabric-loader-0.16.10-1.21.5"
     let base_version = extract_mc_version(mc_version);
 
-    // Try to read from the MC version JSON file
+    // Try to read from the MC version JSON file (只反序列化 javaVersion 字段，跳过 libraries 等大字段)
     let json_path = game_path
         .join("versions")
         .join(base_version)
         .join(format!("{base_version}.json"));
-    if let Ok(content) = std::fs::read_to_string(&json_path) {
-        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-            if let Some(major) = json["javaVersion"]["majorVersion"].as_u64() {
+    if let Ok(file) = File::open(&json_path) {
+        if let Ok(meta) = serde_json::from_reader::<_, VersionJavaMeta>(BufReader::new(file)) {
+            if let Some(major) = meta.java_version.and_then(|j| j.major_version) {
                 return Some(::java::java_version::JavaVersion::from(
                     major.to_string().as_str(),
                 ));

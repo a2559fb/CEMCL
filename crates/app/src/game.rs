@@ -50,6 +50,14 @@ impl CacheData {
             dl_mc_list: None,
         }
     }
+
+    fn clear(&mut self) {
+        self.dl_mc_list = None;
+        self.dl_fabric_list = None;
+        self.dl_forge_list = None;
+        self.dl_quilt_list = None;
+        self.dl_neoforge_list = None;
+    }
 }
 
 /// 选择的行号仅对页面实际展示过的列表有效。下载失败重试时也不能用新列表解释旧行号。
@@ -123,6 +131,10 @@ impl GameManager {
             ui,
             versions: VersionManager::new(config)?,
         })
+    }
+
+    pub fn clear_cache(&mut self) {
+        self.cache.clear();
     }
 
     pub fn resolve_java_indices(&mut self, java: &JavaManager) {
@@ -240,7 +252,7 @@ impl GameManager {
             }
         };
         Ok(FormUpdate::Settings(
-            config,
+            Box::new(config),
             java.info_list(game_path, Some(name)),
         ))
     }
@@ -546,7 +558,7 @@ impl GameManager {
             self.refresh_ui_version_list()?;
         }
 
-        self.cache.dl_mc_list = None;
+        self.cache.clear();
         Ok(())
     }
 

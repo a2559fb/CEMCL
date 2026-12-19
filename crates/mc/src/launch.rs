@@ -5,7 +5,8 @@ use log::error;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::env::consts as env;
-use std::fs::{self, exists, read_to_string};
+use std::fs::{self, File, exists};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 use utils::{check_rules, download};
@@ -196,7 +197,7 @@ pub async fn get_launch_command(
 
     // 读取json
     let cfg_path = dir.join(format!("{}.json", game.version));
-    let json = serde_json::from_str::<Value>(read_to_string(&cfg_path)?.as_str())?;
+    let mut json: Value = serde_json::from_reader(BufReader::new(File::open(&cfg_path)?))?;
 
     // mod继承的参数
     let asset_index: String;
@@ -209,7 +210,7 @@ pub async fn get_launch_command(
     // mod需要额外写入的参数
     let mut game_args: Vec<String> = game.game_args.clone();
     let mut jvm_args: Vec<String> = game.jvm_args.clone();
-    let mut libraries_json = json["libraries"].clone();
+    let mut libraries_json = json["libraries"].take();
 
     // 判断inheritsFrom（mod需要）
     if json["inheritsFrom"].is_string() {
@@ -220,8 +221,8 @@ pub async fn get_launch_command(
         let parent_path = game_path.join("versions").join(parent_version);
         let parent_json_path = parent_path.join(format!("{parent_version}.json"));
         if exists(&parent_json_path)? {
-            let mut parent =
-                serde_json::from_str::<Value>(&read_to_string(&parent_json_path)?.as_str())?;
+            let mut parent: Value =
+                serde_json::from_reader(BufReader::new(File::open(&parent_json_path)?))?;
             asset_index_url = parent["assetIndex"]["url"]
                 .as_str()
                 .ok_or(std::io::Error::other("Failed to get asset url."))?
@@ -333,6 +334,8 @@ pub async fn get_launch_command(
             .ok_or(LaunchError::DataInvalid)?
             .to_string(),
     );
+    // 版本 JSON 的其余字段已提取完毕，在进入异步磁盘校验前释放整棵 DOM
+    drop(json);
     result.append(&mut game_args);
 
     // 版本隔离

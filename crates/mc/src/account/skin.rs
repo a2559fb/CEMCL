@@ -6,12 +6,19 @@
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use log::debug;
-use reqwest::Client;
 use serde_json::Value;
-use std::{io::Cursor, sync::LazyLock, time::Duration};
+use std::{
+    io::Cursor,
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
+use utils::http_client;
 
 /// 头像（头部正面）的像素尺寸
 const AVATAR_SIZE: u32 = 8;
+/// 8×8 RGBA8 位图固定字节数
+const AVATAR_BYTES: usize = (AVATAR_SIZE * AVATAR_SIZE * 4) as usize;
+const SKIN_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 皮肤贴图宽度，游戏只接受 64 宽
 const SKIN_WIDTH: u32 = 64;
@@ -49,22 +56,11 @@ const DEFAULT_SKIN_COUNT: i32 = 18;
 const FALLBACK_SKIN_INDEX: usize = 6;
 
 /// 默认皮肤头像，与 `DEFAULT_SKIN_NAMES` 一一对应，只在首次使用时解码合成
-static DEFAULT_AVATARS: LazyLock<Vec<Avatar>> = LazyLock::new(|| {
-    DEFAULT_SKIN_TEXTURES
-        .iter()
-        .map(|texture| {
-            avatar_from_skin(texture)
-                .unwrap_or_else(|e| panic!("bundled default skin is invalid: {e}"))
-        })
-        .collect()
-});
-
-/// 复用的http客户端，带整体超时，避免网络卡死时无限等待
-static CLIENT: LazyLock<Client> = LazyLock::new(|| {
-    Client::builder()
-        .timeout(Duration::from_secs(30))
-        .build()
-        .expect("failed to build http client")
+static DEFAULT_AVATARS: LazyLock<[Avatar; 9]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        avatar_from_skin(DEFAULT_SKIN_TEXTURES[i])
+            .unwrap_or_else(|e| panic!("bundled default skin is invalid: {e}"))
+    })
 });
 
 #[derive(Debug)]
@@ -126,18 +122,22 @@ impl std::fmt::Display for SkinError {
     }
 }
 
-/// 账号头像：皮肤头部正面（8×8 的 RGBA8 位图）
+/// 账号头像：皮肤头部正面（8×8 的 RGBA8 位图，定长共享避免重复克隆）
 #[derive(Clone)]
 pub struct Avatar {
-    rgba: Vec<u8>,
+    rgba: Arc<[u8; AVATAR_BYTES]>,
 }
 
 impl Avatar {
     /// 位图边长
     pub const SIZE: u32 = AVATAR_SIZE;
 
+    pub fn as_rgba(&self) -> &[u8] {
+        self.rgba.as_slice()
+    }
+
     pub fn into_rgba(self) -> Vec<u8> {
-        self.rgba
+        self.rgba.to_vec()
     }
 
     /// 解码缓存的头像
@@ -146,17 +146,18 @@ impl Avatar {
         if bitmap.width != AVATAR_SIZE || bitmap.height != AVATAR_SIZE {
             return Err(SkinError::InvalidSize(bitmap.width, bitmap.height));
         }
-        Ok(Self { rgba: bitmap.rgba })
+        let array: [u8; AVATAR_BYTES] = bitmap
+            .rgba
+            .try_into()
+            .map_err(|_| SkinError::InvalidSize(bitmap.width, bitmap.height))?;
+        Ok(Self {
+            rgba: Arc::new(array),
+        })
     }
 
     /// 编码头像，用于缓存
     pub fn to_png(&self) -> Result<Vec<u8>, SkinError> {
-        Bitmap {
-            height: AVATAR_SIZE,
-            rgba: self.rgba.clone(),
-            width: AVATAR_SIZE,
-        }
-        .encode()
+        encode_rgba_png(self.rgba.as_slice(), AVATAR_SIZE, AVATAR_SIZE)
     }
 }
 
@@ -197,7 +198,7 @@ pub fn avatar_from_skin(png: &[u8]) -> Result<Avatar, SkinError> {
     force_head_opaque(&mut skin);
 
     Ok(Avatar {
-        rgba: head_front(&skin),
+        rgba: Arc::new(head_front(&skin)),
     })
 }
 
@@ -209,7 +210,8 @@ pub async fn request_skin(uuid: &str) -> Result<Option<Vec<u8>>, SkinError> {
     );
 
     debug!("Request skin of {uuid}");
-    let res = CLIENT.get(url).send().await?;
+    let client = http_client();
+    let res = client.get(url).timeout(SKIN_TIMEOUT).send().await?;
     // 204：这个 uuid 没有对应的玩家
     if res.status() == reqwest::StatusCode::NO_CONTENT {
         return Ok(None);
@@ -235,7 +237,12 @@ pub async fn request_skin(uuid: &str) -> Result<Option<Vec<u8>>, SkinError> {
     // 皮肤服务给出的地址是 http
     let url = url.replacen("http://", "https://", 1);
 
-    let texture = CLIENT.get(url).send().await?.error_for_status()?;
+    let texture = client
+        .get(url)
+        .timeout(SKIN_TIMEOUT)
+        .send()
+        .await?
+        .error_for_status()?;
     let skin = texture.bytes().await?.to_vec();
 
     debug!("Finish skin of {uuid}");
@@ -280,13 +287,15 @@ fn force_head_opaque(skin: &mut Bitmap) {
 }
 
 /// 头部正面：内层与第二层正向合成
-fn head_front(skin: &Bitmap) -> Vec<u8> {
-    let mut rgba = Vec::with_capacity((AVATAR_SIZE * AVATAR_SIZE * 4) as usize);
+fn head_front(skin: &Bitmap) -> [u8; AVATAR_BYTES] {
+    let mut rgba = [0u8; AVATAR_BYTES];
+    let mut offset = 0;
     for y in 0..AVATAR_SIZE {
         for x in 0..AVATAR_SIZE {
             let base = skin.pixel(HEAD_FRONT.0 + x, HEAD_FRONT.1 + y);
             let overlay = skin.pixel(HEAD_FRONT.0 + HEAD_OVERLAY_OFFSET + x, HEAD_FRONT.1 + y);
-            rgba.extend_from_slice(&blend(base, overlay));
+            rgba[offset..offset + 4].copy_from_slice(&blend(base, overlay));
+            offset += 4;
         }
     }
     rgba
@@ -360,16 +369,6 @@ impl Bitmap {
         })
     }
 
-    /// 编码成 PNG
-    fn encode(&self) -> Result<Vec<u8>, SkinError> {
-        let mut png = Vec::new();
-        let mut encoder = png::Encoder::new(&mut png, self.width, self.height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.write_header()?.write_image_data(&self.rgba)?;
-        Ok(png)
-    }
-
     fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         let offset = ((y * self.width + x) * 4) as usize;
         self.rgba[offset..offset + 4].try_into().unwrap()
@@ -379,4 +378,14 @@ impl Bitmap {
         let offset = ((y * self.width + x) * 4) as usize;
         self.rgba[offset..offset + 4].copy_from_slice(&pixel);
     }
+}
+
+/// 将 RGBA8 字节编码成 PNG
+fn encode_rgba_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, SkinError> {
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header()?.write_image_data(rgba)?;
+    Ok(png)
 }

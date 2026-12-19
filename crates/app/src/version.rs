@@ -2,10 +2,12 @@
 
 use frontend::game::MCInfo;
 use log::{error, warn};
+use serde::Deserialize;
 use serde_json::json;
 use std::{
     collections::HashSet,
-    fs::{exists, read_to_string, remove_dir_all, write},
+    fs::{File, exists, read_to_string, remove_dir_all, write},
+    io::BufReader,
     path::{Path, PathBuf},
 };
 
@@ -468,33 +470,55 @@ fn i_get_index(
     }
 }
 
+#[derive(Deserialize)]
+struct ProfileJavaField {
+    #[serde(rename = "majorVersion")]
+    major_version: Option<u64>,
+}
+
+#[derive(Deserialize)]
+struct ProfileJavaMeta {
+    #[serde(rename = "javaVersion")]
+    java_version: Option<ProfileJavaField>,
+    #[serde(rename = "inheritsFrom")]
+    inherits_from: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ProfileTypeMeta {
+    #[serde(rename = "type")]
+    version_type: Option<String>,
+}
+
 /// 读取版本要求的最低 Java 版本；mod loader 的 profile 通常不写 javaVersion，
 /// 需要沿 `inheritsFrom` 找到原版 json 里的要求。
 fn i_min_java(path: &Path, depth: u8) -> Option<::java::java_version::JavaVersion> {
     if depth == 0 {
         return None;
     }
-    let json: serde_json::Value = serde_json::from_str(&read_to_string(path).ok()?).ok()?;
-    if let Some(major) = json["javaVersion"]["majorVersion"].as_u64() {
+    let file = File::open(path).ok()?;
+    let meta: ProfileJavaMeta = serde_json::from_reader(BufReader::new(file)).ok()?;
+    if let Some(major) = meta.java_version.and_then(|j| j.major_version) {
         return Some(::java::java_version::JavaVersion::from(
             major.to_string().as_str(),
         ));
     }
-    let parent = json["inheritsFrom"].as_str()?;
+    let parent = meta.inherits_from?;
     let parent_path = path
         .parent()?
         .parent()?
-        .join(parent)
+        .join(&parent)
         .join(format!("{parent}.json"));
     i_min_java(&parent_path, depth - 1)
 }
 
 /// 读取 .minecraft 版本 json 中的游戏类型
 fn i_type_from_json(path: &Path) -> Result<mc::MCType, LauncherError> {
-    let json = serde_json::from_str::<serde_json::Value>(&read_to_string(path)?)?;
+    let file = File::open(path)?;
+    let meta: ProfileTypeMeta = serde_json::from_reader(BufReader::new(file))?;
     to_mc_type(
-        json["type"]
-            .as_str()
+        meta.version_type
+            .as_deref()
             .ok_or(LauncherError::GameConfigError)?,
     )
 }

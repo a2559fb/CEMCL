@@ -16,9 +16,10 @@ use crate::{
 // UI -> App
 pub enum UICommand {
     Form(i32, FormCommand),
+    ClearGameCache,
     DelAccount(u32),
     DelJava(u32),
-    EditAccount(u32, Account),
+    EditAccount(u32, Box<Account>),
     HideForgeDownloadDialog,
     CancelForgeDownload,
     PauseTaskSet(String),
@@ -47,7 +48,7 @@ pub enum UICommand {
         i32,
     ),
     OpenResourcePage(String),
-    SetConfig(Config),
+    SetConfig(Box<Config>),
     SetDefaultJava(i32),
     Start(u32, u32),
     SwitchAccount(u32),
@@ -58,9 +59,11 @@ pub enum UICommand {
 pub enum UIUpdate {
     SetAccountIndex(u32),
     SetAccountList(Vec<Account>),
+    /// 单个账号头像更新完成（按 uuid 就地刷新，避免重建全部账号与位图）
+    SetAccountAvatar(String, account::Avatar),
     Form(i32, FormUpdate),
     SetAuthors(String),
-    SetConfig(Config),
+    SetConfig(Box<Config>),
     SetHomePageProgress(f32, u32, u32),
     SetHomePageStatus(home::State),
     SetGameIndex(u32),
@@ -76,7 +79,7 @@ pub enum UIUpdate {
         Vec<crate::resources::ResourceProject>,
     ),
     /// Project id and its details; the UI drops responses for another project
-    SetResourceDetails(String, crate::resources::ResourceDetails),
+    SetResourceDetails(String, Box<crate::resources::ResourceDetails>),
     /// Project id, selected instance and its versions; the UI drops responses for another project
     SetResourceVersions(String, i32, Vec<crate::resources::ResourceVersion>),
     /// Clear the Resources page loading indicators
@@ -169,7 +172,17 @@ impl AppWindow {
 
         let tx = cmd_tx.clone();
         ui.on_edit_acc(move |index, account| {
-            if let Err(e) = tx.send(UICommand::EditAccount(index as u32, account.into())) {
+            if let Err(e) = tx.send(UICommand::EditAccount(
+                index as u32,
+                Box::new(account.into()),
+            )) {
+                error!("{e}")
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_clear_game_cache(move || {
+            if let Err(e) = tx.send(UICommand::ClearGameCache) {
                 error!("{e}")
             }
         });
@@ -185,7 +198,7 @@ impl AppWindow {
 
         let tx = cmd_tx.clone();
         ui.on_set_config(move |config| {
-            if let Err(e) = tx.send(UICommand::SetConfig(config.into())) {
+            if let Err(e) = tx.send(UICommand::SetConfig(Box::new(config.into()))) {
                 error!("{e}");
             }
         });
@@ -306,6 +319,7 @@ impl AppWindow {
         });
 
         tokio::spawn(async move {
+            let mut last_finished: Vec<crate::downloader::TaskSetInfo> = Vec::new();
             while let Some(update) = update_rx.recv().await {
                 AppWindow::handle(
                     update,
@@ -313,6 +327,7 @@ impl AppWindow {
                     forge_download_dialog.clone(),
                     msg_box_dialog.clone(),
                     cmd_tx.clone(),
+                    &mut last_finished,
                 )
                 .await;
             }
@@ -331,6 +346,7 @@ impl AppWindow {
         forge_download_dialog: Arc<Mutex<Option<slint::Weak<ForgeDownloadDialog>>>>,
         msg_box_dialog: Arc<Mutex<Option<slint::Weak<MsgBoxDialog>>>>,
         cmd_sender: tokio::sync::mpsc::UnboundedSender<UICommand>,
+        last_finished: &mut Vec<crate::downloader::TaskSetInfo>,
     ) {
         match update {
             UIUpdate::SetAccountIndex(index) => {
@@ -351,6 +367,17 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
+            UIUpdate::SetAccountAvatar(uuid, avatar) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    let icon_size = account::ui_avatar_size(
+                        ui.get_account_icon_size(),
+                        ui.window().scale_factor(),
+                    );
+                    account::update_account_avatar(&ui.get_acc_list(), &uuid, &avatar, icon_size);
+                }) {
+                    error!("{e}")
+                }
+            }
             UIUpdate::Form(request, result) => {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
                     forms::apply(&ui, request, result);
@@ -367,7 +394,7 @@ impl AppWindow {
             }
             UIUpdate::SetConfig(config) => {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
-                    ui.set_config(config.into());
+                    ui.set_config((*config).into());
                 }) {
                     error!("{e}")
                 }
@@ -448,27 +475,35 @@ impl AppWindow {
                 }
             }
             UIUpdate::SetTaskSetList(list) => {
-                let unfinished: Vec<crate::downloader::TaskSetInfo> = list
-                    .iter()
-                    .filter(|info| {
-                        info.status != crate::downloader::TaskSetStatus::Completed
-                            && info.status != crate::downloader::TaskSetStatus::Failed
-                            && info.status != crate::downloader::TaskSetStatus::Cancelled
-                    })
-                    .cloned()
-                    .collect();
-                let finished: Vec<crate::downloader::TaskSetInfo> = list
-                    .iter()
-                    .filter(|info| {
-                        info.status == crate::downloader::TaskSetStatus::Completed
-                            || info.status == crate::downloader::TaskSetStatus::Failed
-                            || info.status == crate::downloader::TaskSetStatus::Cancelled
-                    })
-                    .cloned()
-                    .collect();
+                let (finished, unfinished): (Vec<_>, Vec<_>) = list.into_iter().partition(|info| {
+                    matches!(
+                        info.status,
+                        crate::downloader::TaskSetStatus::Completed
+                            | crate::downloader::TaskSetStatus::Failed
+                            | crate::downloader::TaskSetStatus::Cancelled
+                    )
+                });
+                let finished_update = if finished != *last_finished {
+                    *last_finished = finished.clone();
+                    Some(finished)
+                } else {
+                    None
+                };
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
-                    ui.set_unfinished_list(crate::downloader::ui_task_set_list(&unfinished));
-                    ui.set_finished_list(crate::downloader::ui_task_set_list(&finished));
+                    if let Some(new_model) = crate::downloader::update_task_set_list(
+                        &ui.get_unfinished_list(),
+                        unfinished,
+                    ) {
+                        ui.set_unfinished_list(new_model);
+                    }
+                    if let Some(finished) = finished_update
+                        && let Some(new_model) = crate::downloader::update_task_set_list(
+                            &ui.get_finished_list(),
+                            finished,
+                        )
+                    {
+                        ui.set_finished_list(new_model);
+                    }
                 }) {
                     error!("{e}")
                 }
@@ -481,7 +516,7 @@ impl AppWindow {
                     {
                         return;
                     }
-                    ui.set_resource_results(crate::resources::ui_resource_project_list(&list));
+                    ui.set_resource_results(crate::resources::ui_resource_project_list(list));
                     ui.set_resource_details(Default::default());
                     ui.set_resource_searching(false);
                     ui.set_resource_selected_project(-1);
@@ -489,7 +524,6 @@ impl AppWindow {
                     ui.set_resource_project_id("".into());
                     ui.set_resource_versions(Default::default());
                     ui.set_resource_version_model(Default::default());
-                    ui.set_resource_version_ids(Default::default());
                     ui.set_resource_loading_versions(false);
                 }) {
                     error!("{e}")
@@ -500,7 +534,7 @@ impl AppWindow {
                     if ui.get_resource_project_id() != project.as_str() {
                         return;
                     }
-                    ui.set_resource_details(crate::resources::ui_resource_details(&details));
+                    ui.set_resource_details(crate::resources::ui_resource_details(*details));
                 }) {
                     error!("{e}")
                 }
@@ -515,7 +549,6 @@ impl AppWindow {
                     ui.set_resource_version_model(crate::resources::ui_resource_version_model(
                         &list,
                     ));
-                    ui.set_resource_version_ids(crate::resources::ui_resource_version_ids(&list));
                     ui.set_resource_loading_versions(false);
                     ui.set_resource_selected_version(if list.is_empty() { -1 } else { 0 });
                 }) {

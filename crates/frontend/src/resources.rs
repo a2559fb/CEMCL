@@ -136,18 +136,17 @@ impl From<ResourceVersion> for ui::ResourceVersion {
 }
 
 /// 获取ui用的搜索结果列表
-pub fn ui_resource_project_list(list: &[ResourceProject]) -> ModelRc<ui::ResourceProject> {
+pub fn ui_resource_project_list(list: Vec<ResourceProject>) -> ModelRc<ui::ResourceProject> {
     ModelRc::from(Rc::new(VecModel::from(
-        list.iter()
-            .cloned()
+        list.into_iter()
             .map(Into::into)
             .collect::<Vec<ui::ResourceProject>>(),
     )))
 }
 
 /// 获取ui用的项目详情
-pub fn ui_resource_details(details: &ResourceDetails) -> ui::ResourceDetails {
-    details.clone().into()
+pub fn ui_resource_details(details: ResourceDetails) -> ui::ResourceDetails {
+    details.into()
 }
 
 /// 获取ui用的版本列表
@@ -165,15 +164,6 @@ pub fn ui_resource_version_model(list: &[ResourceVersion]) -> ModelRc<SharedStri
     ModelRc::from(Rc::new(VecModel::from(
         list.iter()
             .map(|v| SharedString::from(format!("{} · {}", v.name, v.game_versions)))
-            .collect::<Vec<SharedString>>(),
-    )))
-}
-
-/// 版本下拉框对应的版本 id
-pub fn ui_resource_version_ids(list: &[ResourceVersion]) -> ModelRc<SharedString> {
-    ModelRc::from(Rc::new(VecModel::from(
-        list.iter()
-            .map(|v| SharedString::from(v.id.clone()))
             .collect::<Vec<SharedString>>(),
     )))
 }

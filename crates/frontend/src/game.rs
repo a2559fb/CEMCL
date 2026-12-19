@@ -1,7 +1,10 @@
 //! MC相关
 
 use log::error;
-use slint::{ComponentHandle, ModelRc, StandardListViewItem, VecModel};
+use slint::{
+    ComponentHandle, Model, ModelRc, ModelTracker, SharedString, StandardListViewItem, VecModel,
+};
+use std::any::Any;
 use std::rc;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -138,80 +141,123 @@ impl From<MCConfig> for ui::MCConfig {
     }
 }
 
-/// 获取ui用的download_fabric_list
-pub fn ui_fabric_list(fabric_list: &Vec<Fabric>) -> ModelRc<ModelRc<StandardListViewItem>> {
-    let mut ui_fabric_list: Vec<ModelRc<StandardListViewItem>> = Vec::new();
-    for fabric in fabric_list {
-        let version = StandardListViewItem::from(fabric.loader_version.as_str());
-        let model: rc::Rc<VecModel<StandardListViewItem>> =
-            rc::Rc::new(VecModel::from(vec![version]));
-        let row: ModelRc<StandardListViewItem> = ModelRc::from(model);
-        ui_fabric_list.push(row);
+/// 只读固定列数行模型：避免每个表格行各自分配一个 `VecModel` + `ModelNotify`
+struct FlatRowModel<const N: usize>([SharedString; N]);
+
+impl<const N: usize> Model for FlatRowModel<N> {
+    type Data = StandardListViewItem;
+
+    fn row_count(&self) -> usize {
+        N
     }
-    ModelRc::from(rc::Rc::new(VecModel::from(ui_fabric_list)))
+
+    fn row_data(&self, row: usize) -> Option<Self::Data> {
+        self.0.get(row).cloned().map(StandardListViewItem::from)
+    }
+
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &()
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// 扁平存储的二维只读表格模型：整张表只做一次 `Vec` 分配，行模型仅在视口访问时按需创建
+struct FlatTableModel<const N: usize>(Vec<[SharedString; N]>);
+
+impl<const N: usize> Model for FlatTableModel<N> {
+    type Data = ModelRc<StandardListViewItem>;
+
+    fn row_count(&self) -> usize {
+        self.0.len()
+    }
+
+    fn row_data(&self, row: usize) -> Option<Self::Data> {
+        self.0
+            .get(row)
+            .cloned()
+            .map(|cells| ModelRc::from(rc::Rc::new(FlatRowModel(cells))))
+    }
+
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &()
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// 获取ui用的download_fabric_list
+pub fn ui_fabric_list(fabric_list: &[Fabric]) -> ModelRc<ModelRc<StandardListViewItem>> {
+    let rows = fabric_list
+        .iter()
+        .map(|fabric| [SharedString::from(fabric.loader_version.as_str())])
+        .collect();
+    ModelRc::from(rc::Rc::new(FlatTableModel(rows)))
 }
 
 /// 获取ui用的download_forge_list
-pub fn ui_forge_list(forge_list: &Vec<Forge>) -> ModelRc<ModelRc<StandardListViewItem>> {
-    let mut ui_forge_list: Vec<ModelRc<StandardListViewItem>> = Vec::new();
-    for forge in forge_list {
-        let version = StandardListViewItem::from(forge.version.as_str());
-        let modified =
-            StandardListViewItem::from(forge.modified.split('T').collect::<Vec<&str>>()[0]);
-        let model: rc::Rc<VecModel<StandardListViewItem>> =
-            rc::Rc::new(VecModel::from(vec![version.into(), modified.into()]));
-        let row: ModelRc<StandardListViewItem> = ModelRc::from(model);
-        ui_forge_list.push(row);
-    }
-    ModelRc::from(rc::Rc::new(VecModel::from(ui_forge_list)))
+pub fn ui_forge_list(forge_list: &[Forge]) -> ModelRc<ModelRc<StandardListViewItem>> {
+    let rows = forge_list
+        .iter()
+        .map(|forge| {
+            let date = forge.modified.split('T').next().unwrap_or("");
+            [
+                SharedString::from(forge.version.as_str()),
+                SharedString::from(date),
+            ]
+        })
+        .collect();
+    ModelRc::from(rc::Rc::new(FlatTableModel(rows)))
 }
 
 /// 获取ui用的mod列表（单列版本号，Quilt/NeoForge 共用）
-pub fn ui_mod_version_list(list: &Vec<String>) -> ModelRc<ModelRc<StandardListViewItem>> {
-    let mut rows: Vec<ModelRc<StandardListViewItem>> = Vec::new();
-    for version in list {
-        let model: rc::Rc<VecModel<StandardListViewItem>> = rc::Rc::new(VecModel::from(vec![
-            StandardListViewItem::from(version.as_str()).into(),
-        ]));
-        let row: ModelRc<StandardListViewItem> = ModelRc::from(model);
-        rows.push(row);
-    }
-    ModelRc::from(rc::Rc::new(VecModel::from(rows)))
+pub fn ui_mod_version_list(list: &[String]) -> ModelRc<ModelRc<StandardListViewItem>> {
+    let rows = list
+        .iter()
+        .map(|version| [SharedString::from(version.as_str())])
+        .collect();
+    ModelRc::from(rc::Rc::new(FlatTableModel(rows)))
 }
 
 /// 获取ui用的game_list
-pub fn ui_game_list(game_list: &Vec<MCInfo>) -> ModelRc<ModelRc<StandardListViewItem>> {
-    let mut ui_game_list: Vec<ModelRc<StandardListViewItem>> = Vec::new();
-    for game in game_list {
-        let version = StandardListViewItem::from(game.version.as_str());
-        let game_type = StandardListViewItem::from(game.game_type.as_str());
-        let description = StandardListViewItem::from(game.description.as_str());
-        let model: rc::Rc<VecModel<StandardListViewItem>> =
-            rc::Rc::from(VecModel::from(vec![version, game_type, description]));
-        let row: ModelRc<StandardListViewItem> = ModelRc::from(model);
-        ui_game_list.push(row);
-    }
-    ModelRc::from(rc::Rc::new(VecModel::from(ui_game_list)))
+pub fn ui_game_list(game_list: &[MCInfo]) -> ModelRc<ModelRc<StandardListViewItem>> {
+    let rows = game_list
+        .iter()
+        .map(|game| {
+            [
+                SharedString::from(game.version.as_str()),
+                SharedString::from(game.game_type.as_str()),
+                SharedString::from(game.description.as_str()),
+            ]
+        })
+        .collect();
+    ModelRc::from(rc::Rc::new(FlatTableModel(rows)))
 }
 
-pub fn ui_combo_box_list(game_list: &Vec<MCInfo>) -> ModelRc<slint::SharedString> {
-    let list: Vec<slint::SharedString> =
-        game_list.iter().map(|v| v.version.clone().into()).collect();
+pub fn ui_combo_box_list(game_list: &[MCInfo]) -> ModelRc<SharedString> {
+    let list: Vec<SharedString> = game_list
+        .iter()
+        .map(|v| SharedString::from(v.version.as_str()))
+        .collect();
     ModelRc::from(rc::Rc::new(VecModel::from(list)))
 }
 
 /// 获取ui用的download_game_list
-pub fn ui_game_dl_list(game_list: &Vec<MCDL>) -> ModelRc<ModelRc<StandardListViewItem>> {
-    let mut ui_game_list: Vec<ModelRc<StandardListViewItem>> = Vec::new();
-    for game in game_list {
-        let game_type = StandardListViewItem::from(game.game_type.as_str());
-        let version = StandardListViewItem::from(game.version.as_str());
-        let model: rc::Rc<VecModel<StandardListViewItem>> =
-            rc::Rc::new(VecModel::from(vec![version.into(), game_type.into()]));
-        let row: ModelRc<StandardListViewItem> = ModelRc::from(model);
-        ui_game_list.push(row);
-    }
-    ModelRc::from(rc::Rc::new(VecModel::from(ui_game_list)))
+pub fn ui_game_dl_list(game_list: &[MCDL]) -> ModelRc<ModelRc<StandardListViewItem>> {
+    let rows = game_list
+        .iter()
+        .map(|game| {
+            [
+                SharedString::from(game.version.as_str()),
+                SharedString::from(game.game_type.as_str()),
+            ]
+        })
+        .collect();
+    ModelRc::from(rc::Rc::new(FlatTableModel(rows)))
 }
 
 /// Forge 安装进度弹窗

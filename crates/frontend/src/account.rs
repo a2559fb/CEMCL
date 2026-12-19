@@ -1,6 +1,6 @@
 //! Account Page相关
 
-use slint::{ModelRc, VecModel};
+use slint::{Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::ui;
@@ -95,12 +95,35 @@ pub fn ui_avatar_size(icon_size: f32, scale_factor: f32) -> u32 {
     (icon_size * scale_factor).round().clamp(1.0, 512.0) as u32
 }
 
-pub fn ui_acc_list(list: &Vec<Account>, icon_size: u32) -> ModelRc<ui::AccountInner> {
+pub fn ui_acc_list(list: &[Account], icon_size: u32) -> ModelRc<ui::AccountInner> {
     ModelRc::from(Rc::from(VecModel::from(
         list.iter()
             .map(|acc| ui_account(acc, icon_size))
             .collect::<Vec<ui::AccountInner>>(),
     )))
+}
+
+/// 就地更新指定 uuid 的账号头像，避免单个皮肤下载完成后重绘并重建整个账号列表
+pub fn update_account_avatar(
+    model: &ModelRc<ui::AccountInner>,
+    uuid: &str,
+    avatar: &Avatar,
+    icon_size: u32,
+) {
+    let Some(vec_model) = model.as_any().downcast_ref::<VecModel<ui::AccountInner>>() else {
+        return;
+    };
+    let mut image: Option<slint::Image> = None;
+    for i in 0..vec_model.row_count() {
+        if let Some(mut row) = vec_model.row_data(i)
+            && row.uuid.as_str() == uuid
+        {
+            row.avatar = image
+                .get_or_insert_with(|| avatar.to_image(icon_size))
+                .clone();
+            vec_model.set_row_data(i, row);
+        }
+    }
 }
 
 fn ui_account(account: &Account, icon_size: u32) -> ui::AccountInner {
