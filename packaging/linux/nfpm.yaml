@@ -25,7 +25,11 @@ contents:
     file_info:
       mode: 0644
   - src: crates/frontend/res/pic/icon.png
-    dst: /usr/share/icons/hicolor/128x128/apps/cemcl.png
+    dst: /usr/share/icons/hicolor/512x512/apps/cemcl.png
+    file_info:
+      mode: 0644
+  - src: crates/frontend/res/pic/icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/cemcl.svg
     file_info:
       mode: 0644
   - src: LICENSE

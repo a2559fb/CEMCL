@@ -59,7 +59,7 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@MIN_MACOS@/$MACOSX_DEPLOYMENT_TARGET/g" \
     packaging/macos/Info.plist > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# 由 128px 源图生成 icns；更大尺寸为放大结果。
+# 由 512px 源图生成 icns；1024px 尺寸为放大结果。
 ICONSET="$STAGE/cemcl.iconset"
 mkdir -p "$ICONSET"
 SRC_ICON=crates/frontend/res/pic/icon.png
