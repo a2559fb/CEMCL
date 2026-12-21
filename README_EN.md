@@ -19,6 +19,16 @@ A Minecraft: Java Edition launcher using Rust and Slint.
    # Build Release
    cargo build --release
    ```
+4. Build installers (optional, output in `dist/`)
+   ```sh
+   # Linux: deb, rpm and Arch packages, requires nfpm
+   sh packaging/linux/package.sh
+   # macOS: DMG
+   sh packaging/macos/package.sh
+   # Windows: installer, requires Inno Setup 6
+   pwsh packaging/windows/package.ps1
+   ```
+   Pushing a `v*` tag makes GitHub Actions build all installers and create a draft release.
 
 ## Documents
 [Documents](https://a2559fb.github.io/CEMCL/en/docs)

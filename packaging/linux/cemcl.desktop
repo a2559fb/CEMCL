@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=CEMCL
+GenericName=Minecraft Launcher
+GenericName[zh_CN]=Minecraft 启动器
+Comment=Minecraft: Java Edition launcher
+Comment[zh_CN]=Minecraft Java 版启动器
+Exec=cemcl
+Icon=cemcl
+Terminal=false
+Categories=Game;
+Keywords=Minecraft;Launcher;Java;

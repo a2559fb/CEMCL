@@ -19,6 +19,16 @@ a2559fb's Minecraft: Java Edition Launcher
    # 构建Release版
    cargo build --release
    ```
+4. 生成安装包（可选，产物位于 `dist/`）
+   ```sh
+   # Linux：deb、rpm 和 Arch 包，需要 nfpm
+   sh packaging/linux/package.sh
+   # macOS：DMG
+   sh packaging/macos/package.sh
+   # Windows：安装程序，需要 Inno Setup 6
+   pwsh packaging/windows/package.ps1
+   ```
+   推送 `v*` 标签后，GitHub Actions 会自动构建全部安装包并创建草稿 Release。
 
 ## 文档
 [文档](https://a2559fb.github.io/CEMCL/docs)

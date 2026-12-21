@@ -1,0 +1,102 @@
+# nFPM 配置：由 packaging/linux/package.sh 调用，一份描述同时生成 deb、rpm 和 Arch 包。
+# version、arch 由 nFPM 从环境变量展开（contents 的 src 不展开），路径相对仓库根目录。
+name: cemcl
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: games
+priority: optional
+maintainer: a2559fb <fmn_tzx@outlook.com>
+vendor: a2559fb
+homepage: https://github.com/a2559fb/CEMCL
+license: Apache-2.0
+description: |-
+  CE Minecraft Launcher
+  A Minecraft: Java Edition launcher written in Rust and Slint.
+
+contents:
+  - src: target/package/linux/cemcl
+    dst: /usr/bin/cemcl
+    file_info:
+      mode: 0755
+  - src: packaging/linux/cemcl.desktop
+    dst: /usr/share/applications/cemcl.desktop
+    file_info:
+      mode: 0644
+  - src: crates/frontend/res/pic/icon.png
+    dst: /usr/share/icons/hicolor/128x128/apps/cemcl.png
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/doc/cemcl/copyright
+    packager: deb
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/licenses/cemcl/LICENSE
+    packager: rpm
+    type: license
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/licenses/cemcl/LICENSE
+    packager: archlinux
+    file_info:
+      mode: 0644
+
+# 直接链接的库（readelf NEEDED）列为必需依赖；winit 和 Skia 运行时 dlopen 的
+# Wayland、X11、EGL 库在 deb/rpm 中作为推荐依赖，Arch 没有推荐依赖字段，直接列为依赖。
+overrides:
+  deb:
+    depends:
+      - libc6
+      - libgcc-s1
+      - libstdc++6
+      - libfontconfig1
+      - libfreetype6
+      - libxcb1
+      - libxkbcommon0
+    recommends:
+      - libwayland-client0
+      - libwayland-egl1
+      - libegl1
+      - libx11-xcb1
+      - libxcursor1
+      - libxi6
+      - libxrandr2
+      - libxkbcommon-x11-0
+  rpm:
+    depends:
+      - fontconfig
+      - freetype
+      - libstdc++
+      - libxcb
+      - libxkbcommon
+    recommends:
+      - libwayland-client
+      - libwayland-egl
+      - libglvnd-egl
+      - libX11-xcb
+      - libXcursor
+      - libXi
+      - libXrandr
+      - libxkbcommon-x11
+  archlinux:
+    depends:
+      - glibc
+      - gcc-libs
+      - fontconfig
+      - freetype2
+      - libxcb
+      - libxkbcommon
+      - libxkbcommon-x11
+      - libx11
+      - libxcursor
+      - libxi
+      - libxrandr
+      - wayland
+      - libglvnd
+
+archlinux:
+  packager: a2559fb <fmn_tzx@outlook.com>

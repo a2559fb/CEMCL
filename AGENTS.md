@@ -179,6 +179,24 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 - 优先传入路径和环境值。必须改变进程工作目录或环境时，隔离到独立测试进程，或在同一测试二进制中
   串行保护所有相关访问并保证失败时也恢复。不要假定 shell、路径分隔符、权限或软链接可用。
 
+## 打包与发布
+
+安装包配置与脚本放在 [packaging/](packaging/)，产物输出到被忽略的 `dist/`。脚本从仓库根
+`Cargo.toml` 读取工作区版本，可用 `VERSION` 覆盖，`SKIP_BUILD=1` 复用已有 release 二进制。
+
+| 平台 | 入口 | 产物 |
+| --- | --- | --- |
+| Linux | [package.sh](packaging/linux/package.sh) 调用 nFPM 读取 [nfpm.yaml](packaging/linux/nfpm.yaml) | deb、rpm、Arch `.pkg.tar.zst` |
+| macOS | [package.sh](packaging/macos/package.sh)，模板 [Info.plist](packaging/macos/Info.plist) | 通用二进制 `CEMCL.app` 与 DMG |
+| Windows | [package.ps1](packaging/windows/package.ps1) 调用 Inno Setup 编译 [cemcl.iss](packaging/windows/cemcl.iss) | `setup.exe` |
+
+- [发布流程](.github/workflows/release.yml) 在推送 `v*` 标签时构建三平台安装包，核对标签与工作区版本一致，
+  附 `SHA256SUMS.txt` 创建草稿 Release。手动触发只上传构建产物。
+- 新增运行时动态库时同步 `nfpm.yaml` 中三种格式的依赖名。Linux 在 Ubuntu 22.04 构建以兼容较旧的 glibc。
+- 更换图标时同步重新生成 `packaging/windows/cemcl.ico`，它同时用作安装程序图标，并由
+  [app 构建脚本](crates/app/build.rs) 经 `winresource` 嵌入 `cemcl.exe`（含版本信息）。macOS 图标在打包时由 `icon.png` 生成。
+  Windows 安装包的 `AppId` 用于识别升级与卸载，不要修改。macOS 包仅临时签名、未公证。
+
 ## 验证清单
 
 从仓库根目录按改动选择检查。修复缺陷时先补可复现的回归用例，跨 crate 变更再跑工作区测试。
@@ -192,10 +210,12 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 | 下载与校验 | `cargo test -p downloader -p utils`、`cargo test -p mc --test download` |
 | 账号皮肤 | `cargo test -p mc --test skin`，检查缓存命中、离线回退和高缩放显示 |
 | Slint 与翻译 | `cargo check -p frontend`，涉及消息或类型时再运行 `cargo check -p app`，二级页交互用 `cargo test -p frontend --test forms`，文案按上节检查 |
+| 打包 | `sh -n` 检查脚本，Linux 上 `SKIP_BUILD=1 sh packaging/linux/package.sh` 并查看包内文件与依赖，其余平台在对应系统或手动触发发布流程验证 |
 
 界面改动用隔离的测试用户环境运行 `cargo run -p app --bin cemcl`，避免影响真实配置。
 按涉及的功能检查中英文、窄窗口和高缩放、空列表与加载失败、快速切换、弹窗关闭后返回结果、
 标题栏拖动后的点击、四角描边和边缘缩放。
 
 [CI](.github/workflows/build.yml) 在 Windows、macOS 和 Ubuntu 构建 debug 与 release，未执行测试。
+[发布流程](.github/workflows/release.yml) 只打包，同样不执行测试。
 交付时说明实际运行的检查、结果及未验证的平台或交互，不把编译通过当作手动验收。

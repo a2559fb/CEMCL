@@ -24,3 +24,7 @@ serde_json = { workspace = true }
 tokio = { workspace = true }
 webbrowser = "1.2.8"
 clipboard = "0.5.0"
+
+[build-dependencies]
+# 为 Windows 可执行文件嵌入图标和版本信息，字段在 build.rs 中显式设置。
+winresource = { version = "0.1.34", default-features = false }
