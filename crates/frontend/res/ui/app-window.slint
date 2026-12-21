@@ -42,6 +42,8 @@ export component AppWindow inherits Window {
     in-out property <bool> adding-account;
     in-out property <int> account-request;
     in-out property <bool> login-ready;
+    in-out property <string> login-code;
+    in-out property <string> login-url;
     in-out property <string> offline-name;
     in-out property <string> offline-uuid;
 
@@ -97,6 +99,7 @@ export component AppWindow inherits Window {
     callback get-offline(int);
     callback request-login(int);
     callback finish-login(int);
+    callback cancel-login();
     callback add-offline(int, string, string);
     callback check-java(int, string);
     callback add-java(int, string);
@@ -119,6 +122,7 @@ export component AppWindow inherits Window {
     callback set-config(Config);
     callback java-selected(int);
     callback start(int, int);
+    callback stop-game();
     callback switch-acc(int);
     callback switch-ver(int);
     callback pause-taskset(string);
@@ -189,11 +193,15 @@ export component AppWindow inherits Window {
                         edit-acc(index, account) => { edit-acc(index, account) }
                         adding <=> root.adding-account;
                         login-ready <=> root.login-ready;
+                        login-code <=> root.login-code;
+                        login-url <=> root.login-url;
                         busy: root.account-request != 0;
                         user-name <=> root.offline-name;
                         uuid <=> root.offline-uuid;
                         begin-add => {
                             root.login-ready = false;
+                            root.login-code = "";
+                            root.login-url = "";
                             root.offline-name = "";
                             root.offline-uuid = "";
                             root.adding-account = true;
@@ -202,6 +210,8 @@ export component AppWindow inherits Window {
                         }
                         request-login => {
                             root.login-ready = false;
+                            root.login-code = "";
+                            root.login-url = "";
                             root.account-request = root.next-request();
                             root.request-login(root.account-request);
                         }
@@ -210,6 +220,7 @@ export component AppWindow inherits Window {
                             root.account-request = root.next-request();
                             root.finish-login(root.account-request);
                         }
+                        cancel-login => { root.cancel-login(); }
                         add-offline(name, uuid) => {
                             root.account-request = root.next-request();
                             root.add-offline(root.account-request, name, uuid);
@@ -227,6 +238,7 @@ export component AppWindow inherits Window {
                         progress-mode: root.config.general.progress-mode;
                         current-index-changed(index) => { switch-ver(index) }
                         start(index) => { start(root.acc-index, index) }
+                        stop => { root.stop-game() }
                     }
 
                     if (side-bar.current-index == 2): games-page := GamesPage {

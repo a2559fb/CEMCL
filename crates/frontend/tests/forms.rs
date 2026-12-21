@@ -153,8 +153,17 @@ fn accounts_only_allow_login_after_the_browser_request_succeeds() {
         Some(false)
     );
     click(&ui, "Open in Web Browser");
-    apply(&ui, ui.get_account_request(), FormUpdate::LoginReady);
+    apply(
+        &ui,
+        ui.get_account_request(),
+        FormUpdate::LoginReady(
+            "ABCD-1234".into(),
+            "https://microsoft.com/devicelogin".into(),
+        ),
+    );
     assert!(ui.get_login_ready());
+    assert_eq!(ui.get_login_code(), "ABCD-1234");
+    assert_eq!(ui.get_login_url(), "https://microsoft.com/devicelogin");
     click(&ui, "Finish Login");
     apply(&ui, ui.get_account_request(), FormUpdate::Failed);
     assert!(!ui.get_login_ready());

@@ -1,26 +1,81 @@
-//! 启动游戏：登录刷新、文件下载、进度汇总与进程启动
+//! 启动游戏：登录刷新、非阻塞下载编排、进程监控与异常日志诊断
 
-use frontend::{UIUpdate, home};
+use downloader::TaskSetStatusInfo;
+use frontend::{MsgID, UIUpdate, home};
+use log::{error, info, warn};
 use mc::launch::get_launch_command;
+use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Command;
+use tokio::sync::{
+    mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
+    oneshot,
+};
 
 use crate::{
     LauncherError, account::AccountManager, config::ConfigManager, game::GameManager,
     java::JavaManager, tasks::TaskManager, ui::UiSender,
 };
 
+/// 保留最近的游戏输出行数，供崩溃诊断弹窗展示
+const MAX_TAIL_LINES: usize = 40;
+/// 崩溃详情中日志文本的最大字符数，防止弹窗内容过长
+const MAX_TAIL_CHARS: usize = 4000;
+
+/// 游戏进程退出事件
+pub struct GameExitEvent {
+    pub version: String,
+    pub code: Option<i32>,
+    pub tail_logs: String,
+    pub killed_by_user: bool,
+}
+
+/// 等待启动前下载完成的待启动上下文
+struct PendingLaunch {
+    id: String,
+    version: String,
+    java_path: PathBuf,
+    wrapper: String,
+    cmd_list: Vec<String>,
+    last_progress: f32,
+    close_after_launch: bool,
+}
+
+/// 运行中的游戏进程句柄
+struct RunningGame {
+    kill_tx: Option<oneshot::Sender<()>>,
+}
+
 pub struct LaunchManager {
     ui: UiSender,
+    pending: Option<PendingLaunch>,
+    running: Option<RunningGame>,
+    exit_tx: UnboundedSender<GameExitEvent>,
+    exit_rx: Option<UnboundedReceiver<GameExitEvent>>,
 }
 
 impl LaunchManager {
     pub fn new(ui: UiSender) -> Self {
-        Self { ui }
+        let (exit_tx, exit_rx) = unbounded_channel();
+        Self {
+            ui,
+            pending: None,
+            running: None,
+            exit_tx,
+            exit_rx: Some(exit_rx),
+        }
+    }
+
+    pub fn take_exit_receiver(&mut self) -> Option<UnboundedReceiver<GameExitEvent>> {
+        self.exit_rx.take()
     }
 
     pub async fn start(
-        &self,
+        &mut self,
         acc_index: u32,
         ver_index: u32,
         accounts: &mut AccountManager,
@@ -29,6 +84,9 @@ impl LaunchManager {
         config: &ConfigManager,
         tasks: &mut TaskManager,
     ) -> Result<(), LauncherError> {
+        if self.pending.is_some() || self.running.is_some() {
+            return Ok(());
+        }
         if acc_index >= accounts.get_account_list().len() as u32
             || ver_index >= games.version_count() as u32
         {
@@ -47,6 +105,14 @@ impl LaunchManager {
         let version = games.version(ver_index).clone();
         let game_path = &config.general().game_path;
         let (cmd_list, dl_list) = get_launch_command(&account, &version, game_path).await?;
+
+        // 如果未选择 Java，直接使用系统 PATH 中的 java
+        let java_path = match version.java_index {
+            Some(idx) => java.get_java_path_by_index(idx)?,
+            None => PathBuf::from("java"),
+        };
+
+        let close_after_launch = config.general().close_after_launch;
 
         if !dl_list.is_empty() {
             self.ui
@@ -75,104 +141,229 @@ impl LaunchManager {
             tasks.downloader().add_taskset(id.clone(), tasks_list);
             tasks.downloader().start_taskset(id.clone())?;
 
-            // Wait for the download to complete via broadcast. The progress
-            // display depends on the configured progress mode. Size-based
-            // progress is clamped to never go backwards while the downloader
-            // learns more precise sizes.
-            let mut last_progress = 0.0;
-            loop {
-                let info = tasks.recv().await?;
-                tasks.handle_broadcast(info.clone())?;
-                games.handle_download_status(&info)?;
-                if info.id != id {
-                    continue;
-                }
-                match info.status_by_number {
-                    downloader::taskset::TaskSetStatus::Completed(total) => {
-                        self.send_home_progress(
-                            info.progress,
-                            (total, total),
-                            config.general().progress_mode,
-                            &mut last_progress,
-                        )?;
-                        tokio::task::yield_now().await;
-                        break;
-                    }
-                    downloader::taskset::TaskSetStatus::Failed => {
-                        log::error!("Failed to download {0}.", id);
-                        return Err(LauncherError::DownloadFailed(id.clone()));
-                    }
-                    downloader::taskset::TaskSetStatus::Cancelled => {
-                        return Err(LauncherError::Interrupted);
-                    }
-                    downloader::taskset::TaskSetStatus::Downloading(downloaded, total) => {
-                        self.send_home_progress(
-                            info.progress,
-                            (downloaded, total),
-                            config.general().progress_mode,
-                            &mut last_progress,
-                        )?;
-                        tokio::task::yield_now().await;
-                    }
-                    downloader::taskset::TaskSetStatus::Paused(downloaded, total) => {
-                        self.send_home_progress(
-                            info.progress,
-                            (downloaded, total),
-                            config.general().progress_mode,
-                            &mut last_progress,
-                        )?;
-                        tokio::task::yield_now().await;
-                    }
-                    downloader::taskset::TaskSetStatus::Pending(total) => {
-                        self.send_home_progress(
-                            info.progress,
-                            (0, total),
-                            config.general().progress_mode,
-                            &mut last_progress,
-                        )?;
-                        tokio::task::yield_now().await;
-                    }
-                }
-            }
+            // 下载在后台进行，立即返回主事件循环以保持暂停/取消和页面操作响应
+            self.pending = Some(PendingLaunch {
+                id,
+                version: version.version,
+                java_path,
+                wrapper: version.wrapper,
+                cmd_list,
+                last_progress: 0.0,
+                close_after_launch,
+            });
+            return Ok(());
         }
 
+        self.spawn_game(
+            version.version,
+            java_path,
+            version.wrapper,
+            cmd_list,
+            close_after_launch,
+        )
+    }
+
+    /// 处理启动前资源下载任务集的广播更新；下载完成后自动拉起游戏进程
+    pub fn handle_download_status(
+        &mut self,
+        info: &TaskSetStatusInfo,
+        config: &ConfigManager,
+    ) -> Result<(), LauncherError> {
+        let Some(pending) = &mut self.pending else {
+            return Ok(());
+        };
+        if pending.id != info.id {
+            return Ok(());
+        }
+
+        let mode = config.general().progress_mode;
+        match info.status_by_number {
+            downloader::taskset::TaskSetStatus::Completed(total) => {
+                let mut last_progress = pending.last_progress;
+                self.send_home_progress(info.progress, (total, total), mode, &mut last_progress)?;
+                let pending = self.pending.take().ok_or(LauncherError::Unknown)?;
+                self.spawn_game(
+                    pending.version,
+                    pending.java_path,
+                    pending.wrapper,
+                    pending.cmd_list,
+                    pending.close_after_launch,
+                )
+            }
+            downloader::taskset::TaskSetStatus::Failed => {
+                let pending = self.pending.take().ok_or(LauncherError::Unknown)?;
+                error!("Failed to download {}.", pending.id);
+                self.ui
+                    .send(UIUpdate::SetHomePageStatus(home::State::Spare))?;
+                self.ui.send(UIUpdate::SetHomePageProgress(0.0, 0, 0))?;
+                Err(LauncherError::DownloadFailed(pending.id))
+            }
+            downloader::taskset::TaskSetStatus::Cancelled => {
+                self.pending = None;
+                self.ui
+                    .send(UIUpdate::SetHomePageStatus(home::State::Spare))?;
+                self.ui.send(UIUpdate::SetHomePageProgress(0.0, 0, 0))?;
+                Err(LauncherError::Interrupted)
+            }
+            downloader::taskset::TaskSetStatus::Downloading(downloaded, total)
+            | downloader::taskset::TaskSetStatus::Paused(downloaded, total) => {
+                let mut last_progress = pending.last_progress;
+                self.send_home_progress(
+                    info.progress,
+                    (downloaded, total),
+                    mode,
+                    &mut last_progress,
+                )?;
+                if let Some(pending) = &mut self.pending {
+                    pending.last_progress = last_progress;
+                }
+                Ok(())
+            }
+            downloader::taskset::TaskSetStatus::Pending(total) => {
+                let mut last_progress = pending.last_progress;
+                self.send_home_progress(info.progress, (0, total), mode, &mut last_progress)?;
+                if let Some(pending) = &mut self.pending {
+                    pending.last_progress = last_progress;
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// 停止正在运行的游戏进程
+    pub fn stop_game(&mut self) {
+        if let Some(mut running) = self.running.take() {
+            if let Some(tx) = running.kill_tx.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
+
+    /// 处理游戏进程退出事件：恢复主页状态，并在异常退出时展示退出码与末尾日志
+    pub fn handle_game_exit(&mut self, event: GameExitEvent) -> Result<(), LauncherError> {
+        self.running = None;
+        self.ui
+            .send(UIUpdate::SetHomePageStatus(home::State::Spare))?;
+        self.ui.send(UIUpdate::SetHomePageProgress(0.0, 0, 0))?;
+
+        if !event.killed_by_user && event.code != Some(0) {
+            let detail = i_format_exit_detail(&event);
+            error!("Minecraft {} exited abnormally:\n{detail}", event.version);
+            self.ui
+                .send(UIUpdate::ShowMsgBox(MsgID::GameExited, detail))?;
+        }
+        Ok(())
+    }
+
+    fn spawn_game(
+        &mut self,
+        version: String,
+        java_path: PathBuf,
+        wrapper: String,
+        cmd_list: Vec<String>,
+        close_after_launch: bool,
+    ) -> Result<(), LauncherError> {
         self.ui
             .send(UIUpdate::SetHomePageStatus(home::State::Launching))?;
-        tokio::task::yield_now().await;
         self.ui.send(UIUpdate::SetHomePageProgress(0.5, 1, 2))?;
-        tokio::task::yield_now().await;
 
-        let (s, r) = std::sync::mpsc::channel();
-        // 如果未选择 Java，直接使用系统 PATH 中的 java
-        let java_path = match version.java_index {
-            Some(idx) => java.get_java_path_by_index(idx)?,
-            None => PathBuf::from("java"),
-        };
-        let mut cmd = if version.wrapper.is_empty() {
+        let mut cmd = if wrapper.is_empty() {
             Command::new(&java_path)
         } else {
-            let mut cmd = Command::new(&version.wrapper);
+            let mut cmd = Command::new(&wrapper);
             cmd.arg(&java_path);
             cmd
         };
         cmd.args(cmd_list);
 
-        std::thread::spawn(move || s.send(cmd.spawn()));
-
-        match r.recv().unwrap() {
-            Ok(_) => {
-                self.ui.send(UIUpdate::SetHomePageProgress(1.0, 2, 2))?;
-                tokio::task::yield_now().await;
-                if config.general().close_after_launch {
-                    self.ui.send(UIUpdate::Quit)?;
-                }
-            }
-            Err(e) => return Err(e.into()),
+        if close_after_launch {
+            // 启动器即将退出，不接管管道以避免子进程写入时触发 SIGPIPE
+            cmd.stdout(Stdio::null()).stderr(Stdio::null());
+            cmd.spawn()?;
+            self.ui.send(UIUpdate::SetHomePageProgress(1.0, 2, 2))?;
+            self.ui.send(UIUpdate::Quit)?;
+            return Ok(());
         }
 
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn()?;
+        let stdout = child.stdout.take();
+        let stderr = child.stderr.take();
+
+        let (kill_tx, mut kill_rx) = oneshot::channel();
+        self.running = Some(RunningGame {
+            kill_tx: Some(kill_tx),
+        });
+        self.ui.send(UIUpdate::SetHomePageProgress(1.0, 2, 2))?;
         self.ui
-            .send(UIUpdate::SetHomePageStatus(home::State::Spare))?;
-        self.ui.send(UIUpdate::SetHomePageProgress(0.0, 0, 0))?;
+            .send(UIUpdate::SetHomePageStatus(home::State::Running))?;
+
+        let exit_tx = self.exit_tx.clone();
+        tokio::spawn(async move {
+            let tail = Arc::new(Mutex::new(VecDeque::<String>::with_capacity(
+                MAX_TAIL_LINES,
+            )));
+
+            let stdout_task = stdout.map(|out| {
+                let tail = Arc::clone(&tail);
+                let ver = version.clone();
+                tokio::spawn(async move {
+                    let mut lines = BufReader::new(out).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        info!("[MC/{ver}] {line}");
+                        i_push_log_line(&tail, line);
+                    }
+                })
+            });
+
+            let stderr_task = stderr.map(|err| {
+                let tail = Arc::clone(&tail);
+                let ver = version.clone();
+                tokio::spawn(async move {
+                    let mut lines = BufReader::new(err).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        warn!("[MC/{ver} stderr] {line}");
+                        i_push_log_line(&tail, format!("[stderr] {line}"));
+                    }
+                })
+            });
+
+            let (code, killed_by_user) = tokio::select! {
+                status = child.wait() => {
+                    let code = match status {
+                        Ok(status) => status.code(),
+                        Err(e) => {
+                            error!("Failed waiting for Minecraft process: {e}");
+                            None
+                        }
+                    };
+                    (code, false)
+                }
+                _ = &mut kill_rx => {
+                    info!("Stopping Minecraft {version} on user request.");
+                    let _ = child.kill().await;
+                    let _ = child.wait().await;
+                    (None, true)
+                }
+            };
+
+            // 等待标准输出/错误日志排空，避免丢失崩溃前的最后几行输出
+            if let Some(task) = stdout_task {
+                let _ = tokio::time::timeout(Duration::from_millis(500), task).await;
+            }
+            if let Some(task) = stderr_task {
+                let _ = tokio::time::timeout(Duration::from_millis(500), task).await;
+            }
+
+            let tail_logs = i_collect_tail_logs(&tail);
+            let _ = exit_tx.send(GameExitEvent {
+                version,
+                code,
+                tail_logs,
+                killed_by_user,
+            });
+        });
+
         Ok(())
     }
 
@@ -225,5 +416,41 @@ impl LaunchManager {
                 ))
             }
         }
+    }
+}
+
+fn i_push_log_line(tail: &Arc<Mutex<VecDeque<String>>>, line: String) {
+    if let Ok(mut guard) = tail.lock() {
+        if guard.len() >= MAX_TAIL_LINES {
+            guard.pop_front();
+        }
+        guard.push_back(line);
+    }
+}
+
+fn i_collect_tail_logs(tail: &Arc<Mutex<VecDeque<String>>>) -> String {
+    let Ok(guard) = tail.lock() else {
+        return String::new();
+    };
+    let joined = guard.iter().cloned().collect::<Vec<_>>().join("\n");
+    if joined.chars().count() <= MAX_TAIL_CHARS {
+        return joined;
+    }
+    let skip = joined.chars().count().saturating_sub(MAX_TAIL_CHARS);
+    joined.chars().skip(skip).collect()
+}
+
+fn i_format_exit_detail(event: &GameExitEvent) -> String {
+    let code_str = match event.code {
+        Some(code) => code.to_string(),
+        None => "terminated by signal".to_string(),
+    };
+    if event.tail_logs.is_empty() {
+        format!("Version: {}\nExit code: {code_str}", event.version)
+    } else {
+        format!(
+            "Version: {}\nExit code: {code_str}\n\n{}",
+            event.version, event.tail_logs
+        )
     }
 }

@@ -5,6 +5,7 @@ pub enum State {
     Downloading,
     Launching,
     LoggingIn,
+    Running,
 }
 
 impl From<State> for ui::State {
@@ -13,6 +14,7 @@ impl From<State> for ui::State {
             State::Downloading => ui::State::Downloading,
             State::Launching => ui::State::Launching,
             State::LoggingIn => ui::State::LoggingIn,
+            State::Running => ui::State::Running,
             State::Spare => ui::State::Spare,
         }
     }

@@ -1,25 +1,21 @@
-//! JavaManager：启动校验、软链接去重、检测结果合并与索引映射
+//! JavaManager：启动校验、软链接去重、检测结果合并、目录扫描与版本匹配
 //!
 //! 测试只使用临时目录中的假 Java（release 文件）和显式传入的检测结果，
 //! 不读取本机环境变量，也不执行本机 Java。
 
 use app::java::JavaManager;
+use java::{java::JavaInstallation, java_version::JavaVersion};
 #[cfg(unix)]
-use java::java::JavaInstallation;
+use std::fs::read_to_string;
 use std::{
-    fs::{self, create_dir_all, remove_dir_all},
-    sync::Mutex,
-};
-#[cfg(unix)]
-use std::{
-    fs::{read_to_string, write},
+    fs::{self, create_dir_all, remove_dir_all, write},
     path::{Path, PathBuf},
+    sync::Mutex,
 };
 
 /// 测试会切换进程工作目录，同一测试二进制中的用例串行执行
 static CWD_LOCK: Mutex<()> = Mutex::new(());
 
-#[cfg(unix)]
 fn write_jdk(root: &Path, name: &str, version: &str) -> PathBuf {
     let dir = root.join(name);
     create_dir_all(&dir).unwrap();
@@ -198,6 +194,113 @@ fn no_java_json_starts_empty_without_detection() {
     assert!(manager.get_java_list().is_empty());
     assert_eq!(manager.get_default(), None);
     assert!(manager.take_index_map().is_empty());
+
+    std::env::set_current_dir(old_cwd).unwrap();
+    let _ = remove_dir_all(&root);
+}
+
+#[test]
+fn scan_and_smart_matching_prefer_exact_major_and_protect_java8() {
+    let _cwd = CWD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let root =
+        std::env::temp_dir().join(format!("cemcl-java-manager-smart-{}", std::process::id()));
+    let _ = remove_dir_all(&root);
+    create_dir_all(&root).unwrap();
+    let old_cwd = std::env::current_dir().unwrap();
+    std::env::set_current_dir(&root).unwrap();
+
+    let scan_root = root.join("jvms");
+    let jdk8 = write_jdk(&scan_root, "temurin-8", "1.8.0_402");
+    let jdk17 = write_jdk(&scan_root, "zulu-17.jdk/Contents/Home", "17.0.11");
+    let jdk21 = write_jdk(
+        &scan_root,
+        "runtime/java-runtime-delta/linux/java-runtime-delta",
+        "21.0.4",
+    );
+    let jdk24 = write_jdk(&scan_root, "jdk-24", "24.0.1");
+
+    let scanned = JavaManager::scan_java_dirs(&[scan_root]);
+    let scanned_paths: Vec<PathBuf> = scanned.iter().map(|j| j.get_path().to_path_buf()).collect();
+    assert!(scanned_paths.contains(&jdk8));
+    assert!(scanned_paths.contains(&jdk17));
+    assert!(scanned_paths.contains(&jdk21));
+    assert!(scanned_paths.contains(&jdk24));
+
+    let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+    let manager = JavaManager::new_with_detected(tx, scanned).unwrap();
+
+    // 精确主版本优先：1.12.2 (Java 8) 必须选 Java 8，而不是 Java 24
+    let idx8 = manager
+        .find_best_java_index(Some(&JavaVersion::from("1.8")))
+        .unwrap();
+    assert_eq!(
+        manager.get_java_list()[idx8 as usize].get_path(),
+        jdk8.as_path()
+    );
+
+    let idx17 = manager
+        .find_best_java_index(Some(&JavaVersion::from("17")))
+        .unwrap();
+    assert_eq!(
+        manager.get_java_list()[idx17 as usize].get_path(),
+        jdk17.as_path()
+    );
+
+    let idx21 = manager
+        .find_best_java_index(Some(&JavaVersion::from("21")))
+        .unwrap();
+    assert_eq!(
+        manager.get_java_list()[idx21 as usize].get_path(),
+        jdk21.as_path()
+    );
+
+    // Quilt 和 NeoForge 在无本地 JSON 时也能正确推断 Java 21 要求
+    let quilt_info = manager.info_list(Path::new("."), Some("quilt-loader-0.27.1-1.21.1"));
+    assert!(
+        quilt_info
+            .iter()
+            .any(|j| j.path == jdk21.to_string_lossy() && j.compatible)
+    );
+    assert!(
+        quilt_info
+            .iter()
+            .any(|j| j.path == jdk17.to_string_lossy() && !j.compatible)
+    );
+
+    let neo_info = manager.info_list(Path::new("."), Some("neoforge-21.1.90"));
+    assert!(
+        neo_info
+            .iter()
+            .any(|j| j.path == jdk21.to_string_lossy() && j.compatible)
+    );
+    assert!(
+        neo_info
+            .iter()
+            .any(|j| j.path == jdk17.to_string_lossy() && !j.compatible)
+    );
+
+    // 只有 Java 21 和 24 时：Java 8 应返回 None，Java 17 应选最低兼容主版本 Java 21（而非 24）
+    let _ = fs::remove_file("java.json");
+    let (tx2, _rx2) = tokio::sync::mpsc::unbounded_channel();
+    let modern_only = JavaManager::new_with_detected(
+        tx2,
+        vec![
+            JavaInstallation::new(jdk21.clone()).unwrap(),
+            JavaInstallation::new(jdk24.clone()).unwrap(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        modern_only.find_best_java_index(Some(&JavaVersion::from("1.8"))),
+        None
+    );
+    let idx_fallback = modern_only
+        .find_best_java_index(Some(&JavaVersion::from("17")))
+        .unwrap();
+    assert_eq!(
+        modern_only.get_java_list()[idx_fallback as usize].get_path(),
+        jdk21.as_path()
+    );
 
     std::env::set_current_dir(old_cwd).unwrap();
     let _ = remove_dir_all(&root);

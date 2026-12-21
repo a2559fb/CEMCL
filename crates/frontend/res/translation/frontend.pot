@@ -132,11 +132,31 @@ msgctxt "AccountsPage"
 msgid "Microsoft Account"
 msgstr ""
 
-#: pages/accounts/accounts.slint:269
+#: pages/accounts/accounts.slint:278
 msgctxt "AccountsPage"
 msgid ""
-"Your code will be copied automatically. Sign in using your browser, then "
-"select Finish Login."
+"Your code will be copied automatically. Sign in using your browser, and "
+"login will finish automatically."
+msgstr ""
+
+#: pages/accounts/accounts.slint:287
+msgctxt "AccountsPage"
+msgid "Verification Code"
+msgstr ""
+
+#: pages/accounts/accounts.slint:291
+msgctxt "AccountsPage"
+msgid "Code"
+msgstr ""
+
+#: pages/accounts/accounts.slint:301
+msgctxt "AccountsPage"
+msgid "URL"
+msgstr ""
+
+#: pages/accounts/accounts.slint:311
+msgctxt "AccountsPage"
+msgid "Waiting for sign-in to complete in your browser..."
 msgstr ""
 
 #: pages/accounts/accounts.slint:275
@@ -164,12 +184,27 @@ msgctxt "HomePage"
 msgid "Launching"
 msgstr ""
 
-#: pages/home.slint:52
+#: pages/home.slint:54
 msgctxt "HomePage"
 msgid "Logging in"
 msgstr ""
 
-#: pages/home.slint:89
+#: pages/home.slint:58
+msgctxt "HomePage"
+msgid "Running"
+msgstr ""
+
+#: pages/home.slint:97
+msgctxt "HomePage"
+msgid "Game is running"
+msgstr ""
+
+#: pages/home.slint:101
+msgctxt "HomePage"
+msgid "Stop"
+msgstr ""
+
+#: pages/home.slint:101
 msgctxt "HomePage"
 msgid "Start"
 msgstr ""
@@ -842,11 +877,25 @@ msgctxt "MsgBoxDialog"
 msgid "A required file was not found. It may have been moved or deleted."
 msgstr ""
 
-#: dialogs/msg-box-dialog.slint:119
+#: dialogs/msg-box-dialog.slint:127
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Minecraft version configuration is invalid. Re-add the version or check "
 "its JSON file."
+msgstr ""
+
+#: dialogs/msg-box-dialog.slint:130
+msgctxt "MsgBoxDialog"
+msgid ""
+"Minecraft exited unexpectedly. Check the exit code and recent log output "
+"below."
+msgstr ""
+
+#: dialogs/msg-box-dialog.slint:133
+msgctxt "MsgBoxDialog"
+msgid ""
+"Failed to initialize the launcher. Check your configuration files or data "
+"directory permissions."
 msgstr ""
 
 #: dialogs/msg-box-dialog.slint:122

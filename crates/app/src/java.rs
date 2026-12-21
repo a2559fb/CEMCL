@@ -156,6 +156,9 @@ impl JavaManager {
             .iter()
             .map(|j| {
                 let compatible = match &min_java {
+                    Some(min) if min.feature() <= 8 => {
+                        j.get_version().feature() == min.feature() && j.get_version() >= min
+                    }
                     Some(min) => j.get_version() >= min,
                     None => true,
                 };
@@ -236,23 +239,56 @@ impl JavaManager {
             .map_err(|e| e.into())
     }
 
-    /// 查找与指定最低版本兼容的最佳 Java 索引（优先选择最新的兼容版本）。
-    /// 返回 None 表示没有兼容版本或列表为空。
+    /// 查找与指定目标主版本兼容的最佳 Java 索引。
+    /// 1. 优先选择与要求主版本一致的最新补丁版本（如 MC 1.12.2 需要 Java 8 时选最新 Java 8）。
+    /// 2. 要求 Java 8 及以下但本机未安装对应主版本时，不盲目回退到 Java 17/21（老版 MC 会崩溃）。
+    /// 3. 要求 Java 9+ 且无精确主版本时，选择满足要求的最低兼容主版本（同主版本内取最新补丁）。
     pub fn find_best_java_index(
         &self,
         min_version: Option<&java::java_version::JavaVersion>,
     ) -> Option<u32> {
         let min = min_version?;
-        for (i, j) in self.java_list.iter().enumerate() {
-            if j.get_version() >= min {
-                return Some(i as u32);
-            }
+        let target_feature = min.feature();
+
+        // java_list 已按版本降序排列，首次命中即为该主版本的最新补丁
+        if let Some((i, _)) =
+            self.java_list.iter().enumerate().find(|(_, j)| {
+                j.get_version().feature() == target_feature && j.get_version() >= min
+            })
+        {
+            return Some(i as u32);
         }
-        None // 没有兼容版本
+
+        if target_feature <= 8 {
+            return None;
+        }
+
+        // 找满足 >= min 的最低主版本，并在该主版本中取最新补丁（最先出现的索引）
+        let best_feature = self
+            .java_list
+            .iter()
+            .filter(|j| j.get_version() >= min)
+            .map(|j| j.get_version().feature())
+            .min()?;
+
+        self.java_list
+            .iter()
+            .enumerate()
+            .find(|(_, j)| j.get_version().feature() == best_feature && j.get_version() >= min)
+            .map(|(i, _)| i as u32)
+    }
+
+    /// 扫描指定根目录下的 Java 安装（支持单层子目录、macOS `Contents/Home` 及官启 runtime 嵌套结构）
+    pub fn scan_java_dirs(roots: &[PathBuf]) -> Vec<JavaInstallation> {
+        let mut candidates = Vec::new();
+        for root in roots {
+            i_collect_java_candidates(root, 4, &mut candidates);
+        }
+        i_resolve_detected(candidates)
     }
 
     /// 自动寻找系统 Java，返回检测结果。
-    /// 只使用环境变量：`JAVA_HOME`，以及 `PATH` 中的 `java` 报告的 `java.home`。
+    /// 检查 `JAVA_HOME`、`PATH` 中的 `java` 以及当前平台常见的系统/官启 Java 安装目录。
     fn i_auto_detect() -> Vec<JavaInstallation> {
         let mut candidates: Vec<PathBuf> = Vec::new();
 
@@ -284,20 +320,11 @@ impl JavaManager {
             }
         }
 
-        let mut detected: Vec<JavaInstallation> = Vec::new();
-        for path in candidates {
-            let path = JavaManager::i_canonical_path(&path);
-            if detected.iter().any(|j| j.get_path() == path)
-                || !std::fs::exists(&path).unwrap_or(false)
-            {
-                continue;
-            }
-            match JavaInstallation::new(path.clone()) {
-                Ok(installation) => detected.push(installation),
-                Err(e) => warn!("Invalid Java at {}: {e:?}.", path.display()),
-            }
+        for root in i_standard_java_roots() {
+            i_collect_java_candidates(&root, 4, &mut candidates);
         }
-        detected
+
+        i_resolve_detected(candidates)
     }
 
     /// 按版本降序排列（新的在前）
@@ -396,35 +423,166 @@ struct VersionJavaField {
 struct VersionJavaMeta {
     #[serde(rename = "javaVersion")]
     java_version: Option<VersionJavaField>,
+    #[serde(rename = "inheritsFrom")]
+    inherits_from: Option<String>,
+}
+
+fn i_resolve_detected(candidates: Vec<PathBuf>) -> Vec<JavaInstallation> {
+    let mut detected: Vec<JavaInstallation> = Vec::new();
+    for path in candidates {
+        let path = JavaManager::i_canonical_path(&path);
+        if detected.iter().any(|j| j.get_path() == path) || !std::fs::exists(&path).unwrap_or(false)
+        {
+            continue;
+        }
+        match JavaInstallation::new(path.clone()) {
+            Ok(installation) => detected.push(installation),
+            Err(e) => warn!("Invalid Java at {}: {e:?}.", path.display()),
+        }
+    }
+    detected
+}
+
+fn i_collect_java_candidates(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
+    if !dir.is_dir() {
+        return;
+    }
+    if dir.join("release").is_file() {
+        out.push(dir.to_path_buf());
+        return;
+    }
+    // macOS JDK bundle: <name>.jdk/Contents/Home
+    let mac_home = dir.join("Contents").join("Home");
+    if mac_home.join("release").is_file() {
+        out.push(mac_home);
+        return;
+    }
+    if depth == 0 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            i_collect_java_candidates(&path, depth - 1, out);
+        }
+    }
+}
+
+fn i_standard_java_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+
+    #[cfg(target_os = "windows")]
+    {
+        for env_key in ["ProgramFiles", "ProgramFiles(x86)"] {
+            if let Ok(base) = std::env::var(env_key) {
+                let base = PathBuf::from(base);
+                for vendor in [
+                    "Java",
+                    "Eclipse Adoptium",
+                    "AdoptOpenJDK",
+                    "Zulu",
+                    "Microsoft",
+                    "BellSoft",
+                    "Amazon Corretto",
+                    "Semeru",
+                ] {
+                    roots.push(base.join(vendor));
+                }
+            }
+        }
+        if let Ok(local_app_data) = std::env::var("LOCALAPPDATA") {
+            roots.push(
+                PathBuf::from(local_app_data)
+                    .join("Packages")
+                    .join("Microsoft.4297127D64EC6_8wekyb3d8bbwe")
+                    .join("LocalCache")
+                    .join("Local")
+                    .join("runtime"),
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        roots.push(PathBuf::from("/usr/lib/jvm"));
+        roots.push(PathBuf::from("/usr/lib64/jvm"));
+        roots.push(PathBuf::from("/usr/java"));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        roots.push(PathBuf::from("/Library/Java/JavaVirtualMachines"));
+    }
+
+    if let Some(home) = std::env::home_dir() {
+        roots.push(home.join(".jdks"));
+        roots.push(home.join(".sdkman").join("candidates").join("java"));
+        #[cfg(target_os = "macos")]
+        roots.push(
+            home.join("Library")
+                .join("Java")
+                .join("JavaVirtualMachines"),
+        );
+        #[cfg(target_os = "linux")]
+        roots.push(home.join(".minecraft").join("runtime"));
+    }
+
+    roots
+}
+
+fn i_min_java_from_profile(path: &Path, depth: u8) -> Option<::java::java_version::JavaVersion> {
+    if depth == 0 {
+        return None;
+    }
+    let file = File::open(path).ok()?;
+    let meta: VersionJavaMeta = serde_json::from_reader(BufReader::new(file)).ok()?;
+    if let Some(major) = meta.java_version.and_then(|j| j.major_version) {
+        return Some(::java::java_version::JavaVersion::from(
+            major.to_string().as_str(),
+        ));
+    }
+    let parent = meta.inherits_from?;
+    let parent_path = path
+        .parent()?
+        .parent()?
+        .join(&parent)
+        .join(format!("{parent}.json"));
+    i_min_java_from_profile(&parent_path, depth - 1)
 }
 
 /// Determine the minimum Java version required for a given Minecraft version.
-/// Reads the MC version JSON file to get the `javaVersion.majorVersion` field.
-/// Falls back to hardcoded rules if the JSON cannot be read.
+/// Reads the MC version JSON file (following `inheritsFrom` for mod loaders) to get `javaVersion.majorVersion`.
+/// Falls back to version-based rules if the JSON cannot be read.
 fn min_java_version_for_mc(
     mc_version: &str,
     game_path: &Path,
 ) -> Option<::java::java_version::JavaVersion> {
-    // Extract the base MC version from modded version strings like "fabric-loader-0.16.10-1.21.5"
-    let base_version = extract_mc_version(mc_version);
-
-    // Try to read from the MC version JSON file (只反序列化 javaVersion 字段，跳过 libraries 等大字段)
-    let json_path = game_path
+    // 优先直接读版本自身的 profile JSON 并沿 inheritsFrom 查找父版本要求
+    let profile_path = game_path
         .join("versions")
-        .join(base_version)
-        .join(format!("{base_version}.json"));
-    if let Ok(file) = File::open(&json_path) {
-        if let Ok(meta) = serde_json::from_reader::<_, VersionJavaMeta>(BufReader::new(file)) {
-            if let Some(major) = meta.java_version.and_then(|j| j.major_version) {
-                return Some(::java::java_version::JavaVersion::from(
-                    major.to_string().as_str(),
-                ));
-            }
+        .join(mc_version)
+        .join(format!("{mc_version}.json"));
+    if let Some(min) = i_min_java_from_profile(&profile_path, 4) {
+        return Some(min);
+    }
+
+    // profile 尚未写入时（如添加游戏阶段），回退到提取原版号并读原版 JSON 或按版本号规则推断
+    let base_version = extract_mc_version(mc_version);
+    if base_version != mc_version {
+        let base_path = game_path
+            .join("versions")
+            .join(&base_version)
+            .join(format!("{base_version}.json"));
+        if let Some(min) = i_min_java_from_profile(&base_path, 4) {
+            return Some(min);
         }
     }
 
     // Fallback: hardcoded rules based on MC version
-    let parts: Vec<&str> = base_version.split(".").collect();
+    let parts: Vec<&str> = base_version.split('.').collect();
     if parts.len() < 2 {
         return None;
     }
@@ -445,20 +603,35 @@ fn min_java_version_for_mc(
 
 /// Extract the base Minecraft version from a modded version string.
 /// e.g. "fabric-loader-0.16.10-1.21.5" -> "1.21.5"
+///      "quilt-loader-0.27.1-1.21.1" -> "1.21.1"
 ///      "1.21.5-forge-52.0.0" -> "1.21.5"
-///      "1.21.5" -> "1.21.5"
-fn extract_mc_version(version: &str) -> &str {
-    // For fabric: "fabric-loader-X.Y.Z-MC_VERSION"
-    if let Some(rest) = version.strip_prefix("fabric-loader-") {
-        // Find the last '-' and take everything after it
-        if let Some(pos) = rest.rfind('-') {
-            return &rest[pos + 1..];
+///      "neoforge-21.1.90" -> "1.21.1"
+///      "neoforge-26.1.0.5" -> "26.1"
+fn extract_mc_version(version: &str) -> String {
+    for prefix in ["fabric-loader-", "quilt-loader-"] {
+        if let Some(rest) = version.strip_prefix(prefix) {
+            if let Some(pos) = rest.rfind('-') {
+                return rest[pos + 1..].to_string();
+            }
+            return rest.to_string();
         }
-        return rest;
     }
-    // For forge: "MC_VERSION-forge-X.Y.Z"
     if let Some(pos) = version.find("-forge-") {
-        return &version[..pos];
+        return version[..pos].to_string();
     }
-    version
+    if let Some(rest) = version.strip_prefix("neoforge-") {
+        let mut parts = rest.split('.');
+        if let (Some(a), Some(b)) = (parts.next(), parts.next()) {
+            if let (Ok(major), Ok(minor)) = (a.parse::<u32>(), b.parse::<u32>()) {
+                return if major >= 26 {
+                    format!("{major}.{minor}")
+                } else if minor == 0 {
+                    format!("1.{major}")
+                } else {
+                    format!("1.{major}.{minor}")
+                };
+            }
+        }
+    }
+    version.to_string()
 }

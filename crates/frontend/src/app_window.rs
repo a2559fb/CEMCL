@@ -16,6 +16,7 @@ use crate::{
 // UI -> App
 pub enum UICommand {
     Form(i32, FormCommand),
+    CancelLogin,
     ClearGameCache,
     DelAccount(u32),
     DelJava(u32),
@@ -51,6 +52,7 @@ pub enum UICommand {
     SetConfig(Box<Config>),
     SetDefaultJava(i32),
     Start(u32, u32),
+    StopGame,
     SwitchAccount(u32),
     SwitchGame(u32),
 }
@@ -61,6 +63,8 @@ pub enum UIUpdate {
     SetAccountList(Vec<Account>),
     /// 单个账号头像更新完成（按 uuid 就地刷新，避免重建全部账号与位图）
     SetAccountAvatar(String, account::Avatar),
+    /// 后台自动轮询微软登录完成后关闭添加账号表单
+    AccountLoginFinished,
     Form(i32, FormUpdate),
     SetAuthors(String),
     SetConfig(Box<Config>),
@@ -211,8 +215,22 @@ impl AppWindow {
         });
 
         let tx = cmd_tx.clone();
+        ui.on_cancel_login(move || {
+            if let Err(e) = tx.send(UICommand::CancelLogin) {
+                error!("{e}")
+            }
+        });
+
+        let tx = cmd_tx.clone();
         ui.on_start(move |acc_index, ver_index| {
             if let Err(e) = tx.send(UICommand::Start(acc_index as u32, ver_index as u32)) {
+                error!("{e}")
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_stop_game(move || {
+            if let Err(e) = tx.send(UICommand::StopGame) {
                 error!("{e}")
             }
         });
@@ -376,6 +394,18 @@ impl AppWindow {
                     account::update_account_avatar(&ui.get_acc_list(), &uuid, &avatar, icon_size);
                 }) {
                     error!("{e}")
+                }
+            }
+            UIUpdate::AccountLoginFinished => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    if ui.get_adding_account() {
+                        ui.set_adding_account(false);
+                    }
+                    ui.set_login_ready(false);
+                    ui.set_login_code("".into());
+                    ui.set_login_url("".into());
+                }) {
+                    error!("{e}");
                 }
             }
             UIUpdate::Form(request, result) => {

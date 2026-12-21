@@ -1,21 +1,26 @@
 use log::debug;
 use reqwest::Client;
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use utils::http_client;
 
 use super::account::{Account, AccountType};
 
 const CLIENT_ID: &str = "866440ab-2174-4ff6-8624-290608ac9bdb";
 const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
+const DEFAULT_POLL_INTERVAL_SECS: u64 = 5;
+const DEFAULT_MC_TOKEN_TTL_SECS: u64 = 86_400;
 
 pub enum AuthError {
     AccessTokenNotFound,
+    AuthorizationPending,
     DeserializationError(serde_json::Error),
     DeviceCodeNotFound,
+    ExpiredToken,
     MSAccessTokenNotFound,
     RefreshTokenNotFound,
     ReqwestError(reqwest::Error),
+    SlowDown,
     UserCodeNotFound,
     UserNameNotFound,
     UUIDNotFound,
@@ -48,7 +53,7 @@ enum AuthState {
     OAuth(String),        // Microsoft access token
     Xbox(String),         // Xbox token
     Xsts(String, String), // XSTS token and user hash
-    MC(String),           // Minecraft access token
+    MC(String, u64),      // Minecraft access token and expires_at (unix secs)
     Done(Account),        // Account
 }
 
@@ -57,18 +62,37 @@ pub struct AuthSession {
     client_id: String,
     refresh_token: Option<String>,
     device_code: String,
+    interval_secs: u64,
     state: AuthState,
 }
 
 impl AuthSession {
     pub fn new(client: Client, client_id: String, device_code: String) -> Self {
+        Self::with_interval(client, client_id, device_code, DEFAULT_POLL_INTERVAL_SECS)
+    }
+
+    pub fn with_interval(
+        client: Client,
+        client_id: String,
+        device_code: String,
+        interval_secs: u64,
+    ) -> Self {
         Self {
             client,
             client_id,
             refresh_token: None,
             device_code,
+            interval_secs: interval_secs.max(1),
             state: AuthState::Init,
         }
+    }
+
+    pub fn interval_secs(&self) -> u64 {
+        self.interval_secs
+    }
+
+    pub fn bump_interval(&mut self) {
+        self.interval_secs = self.interval_secs.saturating_add(5);
     }
 
     pub fn from_ms_access_token(
@@ -82,6 +106,7 @@ impl AuthSession {
             client_id,
             refresh_token: Some(refresh_token),
             device_code: String::new(),
+            interval_secs: DEFAULT_POLL_INTERVAL_SECS,
             state: AuthState::OAuth(ms_access_token),
         }
     }
@@ -106,23 +131,25 @@ impl AuthSession {
                 Ok(AuthPollAction::Continue(3))
             }
             AuthState::Xsts(xsts_token, uhs) => {
-                let access_token = Self::mc(&self.client, xsts_token, uhs).await?;
-                self.state = AuthState::MC(access_token);
+                let (access_token, expires_at) = Self::mc(&self.client, xsts_token, uhs).await?;
+                self.state = AuthState::MC(access_token, expires_at);
                 Ok(AuthPollAction::Continue(4))
             }
-            AuthState::MC(access_token) => {
+            AuthState::MC(access_token, _) => {
                 let (user_name, uuid) = Self::profile(&self.client, access_token).await?;
                 let refresh_token = self
                     .refresh_token
                     .take()
                     .ok_or(AuthError::RefreshTokenNotFound)?;
-                let access_token = match std::mem::replace(&mut self.state, AuthState::Init) {
-                    AuthState::MC(token) => token,
-                    _ => unreachable!(),
-                };
+                let (access_token, expires_at) =
+                    match std::mem::replace(&mut self.state, AuthState::Init) {
+                        AuthState::MC(token, expires_at) => (token, expires_at),
+                        _ => unreachable!(),
+                    };
                 let account = Account {
                     access_token,
                     account_type: AccountType::MSA,
+                    expires_at,
                     refresh_token,
                     uuid,
                     user_name,
@@ -155,6 +182,14 @@ impl AuthSession {
             .await?;
 
         let json = serde_json::from_str::<Value>(&res.text().await?)?;
+        if let Some(error) = json["error"].as_str() {
+            match error {
+                "authorization_pending" => return Err(AuthError::AuthorizationPending),
+                "slow_down" => return Err(AuthError::SlowDown),
+                "expired_token" => return Err(AuthError::ExpiredToken),
+                _ => {}
+            }
+        }
         let ms_access_token = json["access_token"]
             .as_str()
             .ok_or(AuthError::MSAccessTokenNotFound)?
@@ -232,7 +267,7 @@ impl AuthSession {
         Ok((xsts_token.to_string(), uhs.to_string()))
     }
 
-    async fn mc(client: &Client, xsts_token: &str, uhs: &str) -> Result<String, AuthError> {
+    async fn mc(client: &Client, xsts_token: &str, uhs: &str) -> Result<(String, u64), AuthError> {
         debug!("Start mc");
 
         let send_json = json!({"identityToken": format!("XBL3.0 x={uhs};{xsts_token}")});
@@ -249,9 +284,17 @@ impl AuthSession {
             .as_str()
             .ok_or(AuthError::AccessTokenNotFound)?
             .to_string();
+        let expires_in = recv_json["expires_in"]
+            .as_u64()
+            .unwrap_or(DEFAULT_MC_TOKEN_TTL_SECS);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let expires_at = now.saturating_add(expires_in);
 
         debug!("Finish mc");
-        Ok(access_token)
+        Ok((access_token, expires_at))
     }
 
     async fn profile(client: &Client, access_token: &str) -> Result<(String, String), AuthError> {
@@ -308,10 +351,14 @@ pub async fn request_oauth() -> Result<(String, String, AuthSession), AuthError>
         .ok_or(AuthError::UserCodeNotFound)?
         .to_string();
 
+    let interval = json["interval"]
+        .as_u64()
+        .unwrap_or(DEFAULT_POLL_INTERVAL_SECS);
+
     Ok((
         verification_uri,
         user_code,
-        AuthSession::new(client, CLIENT_ID.to_string(), device_code),
+        AuthSession::with_interval(client, CLIENT_ID.to_string(), device_code, interval),
     ))
 }
 

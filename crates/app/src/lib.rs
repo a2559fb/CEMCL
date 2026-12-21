@@ -2,7 +2,7 @@
 
 mod account;
 mod avatar;
-mod config;
+pub mod config;
 mod errors;
 mod game;
 pub mod java;

@@ -72,6 +72,7 @@ fn account() -> Account {
     Account {
         access_token: "token".to_owned(),
         account_type: AccountType::Legacy,
+        expires_at: 0,
         refresh_token: String::new(),
         uuid: "00000000-0000-0000-0000-000000000000".to_owned(),
         user_name: "Steve".to_owned(),

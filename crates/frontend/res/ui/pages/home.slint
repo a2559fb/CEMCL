@@ -5,7 +5,8 @@ export enum State {
     Spare,
     Downloading,
     Launching,
-    LoggingIn
+    LoggingIn,
+    Running
 }
 
 export component HomePage inherits VerticalBox {
@@ -20,6 +21,7 @@ export component HomePage inherits VerticalBox {
 
     callback current-index-changed(index: int);
     callback start(index: int);
+    callback stop();
 
     function progress-text() -> string {
         if progress-mode == 1 {
@@ -51,7 +53,10 @@ export component HomePage inherits VerticalBox {
             progress-area.visible: true;
             state-text.text: @tr("Logging in");
         }
-
+        running when state == State.Running: {
+            progress-area.visible: false;
+            state-text.text: @tr("Running");
+        }
     ]
 
     VerticalSpacing {}
@@ -85,12 +90,23 @@ export component HomePage inherits VerticalBox {
             }
         }
 
+        if state == State.Running: Text {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            text: @tr("Game is running");
+        }
+
         start-btn := Button {
-            text: @tr("Start");
-            primary: true;
-            enabled: state == State.Spare && combo-box.model.length != 0;
+            text: state == State.Running ? @tr("Stop") : @tr("Start");
+            primary: state != State.Running;
+            enabled: state == State.Running || (state == State.Spare && combo-box.model.length != 0);
             clicked => {
-                root.start(combo-box.current-index);
+                if state == State.Running {
+                    root.stop();
+                } else {
+                    root.start(combo-box.current-index);
+                }
             }
         }
     }

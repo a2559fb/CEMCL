@@ -1,6 +1,7 @@
 //! 启动器配置：config.json 的读取、应用与保存
 
 use downloader::{Config as DownloaderConfig, DownloadManager};
+use log::warn;
 use serde_json::json;
 use std::{collections::HashMap, fs, path::PathBuf};
 
@@ -194,73 +195,58 @@ impl ConfigManager {
         let json: serde_json::Value =
             serde_json::from_str(fs::read_to_string("config.json")?.as_str())?;
 
-        config_dl.assets_source = String::from(
-            json["assets_source"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
-        config_general.close_after_launch = json["close_after_launch"]
-            .as_bool()
-            .ok_or(LauncherError::LauncherConfigError)?;
-        config_dl.concurrency = json["concurrency"]
-            .as_u64()
-            .ok_or(LauncherError::LauncherConfigError)? as u32;
-        config_dl.fabric_source = String::from(
-            json["fabric_source"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
-        config_dl.forge_source = String::from(
-            json["forge_source"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
-        // 旧配置文件没有这一项，缺失时沿用默认的官方 Maven
-        config_dl.neoforge_source = match json["neoforge_source"].as_str() {
-            Some(source) => String::from(source),
-            None => ConfigDL::default().neoforge_source,
+        let read_str = |key: &str, default: String| -> String {
+            match json[key].as_str() {
+                Some(val) => val.to_string(),
+                None => {
+                    warn!("config.json missing or invalid `{key}`, using default.");
+                    default
+                }
+            }
         };
-        config_general.game_path = PathBuf::from(
-            json["game_path"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
+        let read_u32 = |key: &str, default: u32| -> u32 {
+            match json[key].as_u64() {
+                Some(val) => val as u32,
+                None => {
+                    warn!("config.json missing or invalid `{key}`, using default.");
+                    default
+                }
+            }
+        };
+        let read_bool = |key: &str, default: bool| -> bool {
+            match json[key].as_bool() {
+                Some(val) => val,
+                None => {
+                    warn!("config.json missing or invalid `{key}`, using default.");
+                    default
+                }
+            }
+        };
+
+        config_dl.assets_source = read_str("assets_source", config_dl.assets_source);
+        config_general.close_after_launch =
+            read_bool("close_after_launch", config_general.close_after_launch);
+        config_dl.concurrency = read_u32("concurrency", config_dl.concurrency).max(1);
+        config_dl.fabric_source = read_str("fabric_source", config_dl.fabric_source);
+        config_dl.forge_source = read_str("forge_source", config_dl.forge_source);
+        config_dl.neoforge_source = read_str("neoforge_source", config_dl.neoforge_source);
+        config_general.game_path = PathBuf::from(read_str(
+            "game_path",
+            config_general.game_path.to_string_lossy().into_owned(),
+        ));
+        config_mc.path = config_general.game_path.clone();
         config_general.progress_mode = match json["progress_mode"].as_str() {
             Some("ByNumber") => frontend::ProgressMode::ByNumber,
             Some("Both") => frontend::ProgressMode::Both,
             _ => frontend::ProgressMode::BySize,
         };
-        config_dl.game_source = String::from(
-            json["game_source"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
-        config_mc.height = json["height"]
-            .as_u64()
-            .ok_or(LauncherError::LauncherConfigError)? as u32;
-        config_dl.libraries_source = String::from(
-            json["libraries_source"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
-        config_mc.width = json["width"]
-            .as_u64()
-            .ok_or(LauncherError::LauncherConfigError)? as u32;
-        config_mc.wrapper = String::from(
-            json["wrapper"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
-        config_mc.xms = String::from(
-            json["xms"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
-        config_mc.xmx = String::from(
-            json["xmx"]
-                .as_str()
-                .ok_or(LauncherError::LauncherConfigError)?,
-        );
+        config_dl.game_source = read_str("game_source", config_dl.game_source);
+        config_mc.height = read_u32("height", config_mc.height);
+        config_dl.libraries_source = read_str("libraries_source", config_dl.libraries_source);
+        config_mc.width = read_u32("width", config_mc.width);
+        config_mc.wrapper = read_str("wrapper", config_mc.wrapper);
+        config_mc.xms = read_str("xms", config_mc.xms);
+        config_mc.xmx = read_str("xmx", config_mc.xmx);
 
         Ok((
             Self {

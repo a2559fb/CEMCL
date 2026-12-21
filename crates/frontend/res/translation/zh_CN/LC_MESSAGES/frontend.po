@@ -132,12 +132,32 @@ msgctxt "AccountsPage"
 msgid "Microsoft Account"
 msgstr "微软账号"
 
-#: pages/accounts/accounts.slint:269
+#: pages/accounts/accounts.slint:278
 msgctxt "AccountsPage"
 msgid ""
-"Your code will be copied automatically. Sign in using your browser, then "
-"select Finish Login."
-msgstr "登录代码会自动复制。请在浏览器中登录，然后点击“完成登录”。"
+"Your code will be copied automatically. Sign in using your browser, and "
+"login will finish automatically."
+msgstr "验证码将自动复制。在浏览器中完成登录后，启动器会自动完成登录。"
+
+#: pages/accounts/accounts.slint:287
+msgctxt "AccountsPage"
+msgid "Verification Code"
+msgstr "验证码"
+
+#: pages/accounts/accounts.slint:291
+msgctxt "AccountsPage"
+msgid "Code"
+msgstr "验证码"
+
+#: pages/accounts/accounts.slint:301
+msgctxt "AccountsPage"
+msgid "URL"
+msgstr "链接"
+
+#: pages/accounts/accounts.slint:311
+msgctxt "AccountsPage"
+msgid "Waiting for sign-in to complete in your browser..."
+msgstr "正在等待浏览器中完成登录..."
 
 #: pages/accounts/accounts.slint:275
 msgctxt "AccountsPage"
@@ -164,12 +184,27 @@ msgctxt "HomePage"
 msgid "Launching"
 msgstr "启动中"
 
-#: pages/home.slint:52
+#: pages/home.slint:54
 msgctxt "HomePage"
 msgid "Logging in"
 msgstr "登录中"
 
-#: pages/home.slint:89
+#: pages/home.slint:58
+msgctxt "HomePage"
+msgid "Running"
+msgstr "运行中"
+
+#: pages/home.slint:97
+msgctxt "HomePage"
+msgid "Game is running"
+msgstr "游戏运行中"
+
+#: pages/home.slint:101
+msgctxt "HomePage"
+msgid "Stop"
+msgstr "停止"
+
+#: pages/home.slint:101
 msgctxt "HomePage"
 msgid "Start"
 msgstr "启动"
@@ -841,12 +876,26 @@ msgctxt "MsgBoxDialog"
 msgid "A required file was not found. It may have been moved or deleted."
 msgstr "找不到所需文件。该文件可能已被移动或删除。"
 
-#: dialogs/msg-box-dialog.slint:119
+#: dialogs/msg-box-dialog.slint:127
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Minecraft version configuration is invalid. Re-add the version or check "
 "its JSON file."
 msgstr "Minecraft 版本配置无效。请重新添加该版本或检查其 JSON 文件。"
+
+#: dialogs/msg-box-dialog.slint:130
+msgctxt "MsgBoxDialog"
+msgid ""
+"Minecraft exited unexpectedly. Check the exit code and recent log output "
+"below."
+msgstr "Minecraft 异常退出。请查看下方的退出码和最近日志输出。"
+
+#: dialogs/msg-box-dialog.slint:133
+msgctxt "MsgBoxDialog"
+msgid ""
+"Failed to initialize the launcher. Check your configuration files or data "
+"directory permissions."
+msgstr "启动器初始化失败。请检查配置文件或数据目录权限。"
 
 #: dialogs/msg-box-dialog.slint:122
 msgctxt "MsgBoxDialog"

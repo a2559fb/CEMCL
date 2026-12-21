@@ -26,7 +26,7 @@ pub enum FormCommand {
 
 pub enum FormUpdate {
     OfflineAccount(String, String),
-    LoginReady,
+    LoginReady(String, String),
     JavaCheck(String, ui::JavaCheckResult, String),
     Versions(Vec<MCDL>),
     Fabric(Vec<Fabric>),
@@ -147,8 +147,17 @@ pub fn apply(ui: &ui::AppWindow, id: i32, result: FormUpdate) {
                 ui.set_offline_name(name.into());
                 ui.set_offline_uuid(uuid.into());
             }
-            LoginReady => ui.set_login_ready(true),
-            Saved => ui.set_adding_account(false),
+            LoginReady(code, url) => {
+                ui.set_login_code(code.into());
+                ui.set_login_url(url.into());
+                ui.set_login_ready(true);
+            }
+            Saved => {
+                ui.set_adding_account(false);
+                ui.set_login_ready(false);
+                ui.set_login_code("".into());
+                ui.set_login_url("".into());
+            }
             _ => {}
         }
     } else if ui.get_adding_java() && id == ui.get_java_request() {

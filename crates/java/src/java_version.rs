@@ -6,6 +6,13 @@ pub struct JavaVersion {
     patch: u32,
 }
 
+impl JavaVersion {
+    /// 主版本号（如 Java 8 为 8，Java 21 为 21）
+    pub fn feature(&self) -> u8 {
+        self.feature
+    }
+}
+
 impl From<&str> for JavaVersion {
     fn from(version_str: &str) -> Self {
         let vec = version_str.split('.').collect::<Vec<&str>>();

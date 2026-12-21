@@ -1,4 +1,4 @@
-import { StandardButton, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { ScrollView, StandardButton, StyleMetrics, VerticalBox } from "std-widgets.slint";
 import { TitleBar, WindowFrame } from "../components/components.slint";
 
 // User-facing error categories; the detail is passed separately as raw text
@@ -13,6 +13,8 @@ export enum MsgID {
     FileBusy,
     FileNotFound,
     GameConfig,
+    GameExited,
+    InitFailed,
     Interrupted,
     JavaConfig,
     JavaNotFound,
@@ -69,9 +71,15 @@ export component MsgBoxDialog inherits Dialog {
                     wrap: word-wrap;
                 }
 
-                if (root.detail != ""): Text {
-                    text: @tr("Details: {0}", root.detail);
-                    wrap: word-wrap;
+                if (root.detail != ""): ScrollView {
+                    min-height: 48px;
+                    max-height: 240px;
+                    VerticalLayout {
+                        Text {
+                            text: @tr("Details: {0}", root.detail);
+                            wrap: word-wrap;
+                        }
+                    }
                 }
 
                 HorizontalLayout {
@@ -117,6 +125,12 @@ export component MsgBoxDialog inherits Dialog {
         }
         GameConfig when msgid == MsgID.GameConfig: {
             description.text: @tr("The Minecraft version configuration is invalid. Re-add the version or check its JSON file.");
+        }
+        GameExited when msgid == MsgID.GameExited: {
+            description.text: @tr("Minecraft exited unexpectedly. Check the exit code and recent log output below.");
+        }
+        InitFailed when msgid == MsgID.InitFailed: {
+            description.text: @tr("Failed to initialize the launcher. Check your configuration files or data directory permissions.");
         }
         Interrupted when msgid == MsgID.Interrupted: {
             description.text: @tr("The operation was interrupted.");

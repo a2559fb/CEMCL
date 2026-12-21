@@ -82,6 +82,10 @@ impl AppRuntime {
                     Err(e)
                 }
             },
+            UICommand::CancelLogin => {
+                self.account_manager.cancel_login();
+                Ok(())
+            }
             UICommand::ClearGameCache => {
                 self.games.clear_cache();
                 Ok(())
@@ -180,6 +184,10 @@ impl AppRuntime {
                     )
                     .await
             }
+            UICommand::StopGame => {
+                self.launch.stop_game();
+                Ok(())
+            }
             UICommand::SwitchAccount(index) => self.account_manager.switch_current(index),
             UICommand::SwitchGame(index) => self.games.switch_current(index),
         }
@@ -196,10 +204,13 @@ impl AppRuntime {
                 self.account_manager.add_offline(name, uuid)?
             }
             FormCommand::RequestLogin => {
-                self.account_manager.request_login().await?;
-                return Ok(FormUpdate::LoginReady);
+                let (code, uri) = self.account_manager.request_login().await?;
+                return Ok(FormUpdate::LoginReady(code, uri));
             }
-            FormCommand::FinishLogin => self.account_manager.finish_login().await?,
+            FormCommand::FinishLogin => {
+                let (code, uri) = self.account_manager.finish_login()?;
+                return Ok(FormUpdate::LoginReady(code, uri));
+            }
             FormCommand::CheckJava(path) => {
                 let (result, version) = self.java_manager.check((&path).into());
                 return Ok(FormUpdate::JavaCheck(path, result, version));
@@ -285,6 +296,14 @@ impl AppRuntime {
             .account_manager
             .take_avatar_receiver()
             .ok_or(LauncherError::ChannelNotFound)?;
+        let mut login_receiver = self
+            .account_manager
+            .take_login_receiver()
+            .ok_or(LauncherError::ChannelNotFound)?;
+        let mut game_exit_receiver = self
+            .launch
+            .take_exit_receiver()
+            .ok_or(LauncherError::ChannelNotFound)?;
         loop {
             tokio::select! {
                 Some(cmd) = cmd_receiver.recv() => {
@@ -300,10 +319,25 @@ impl AppRuntime {
                 Some((uuid, avatar)) = avatar_receiver.recv() => {
                     self.account_manager.handle_avatar_update(uuid, avatar)?;
                 },
+                Some(result) = login_receiver.recv() => {
+                    if let Err(e) = self.account_manager.handle_login_result(result) {
+                        error!("{e}");
+                        let (msgid, detail) = e.ui_msg();
+                        self.ui.send(UIUpdate::ShowMsgBox(msgid, detail))?;
+                    }
+                },
+                Some(exit) = game_exit_receiver.recv() => {
+                    self.launch.handle_game_exit(exit)?;
+                },
                 info = self.tasks.recv() => {
                     let info = info?;
                     self.tasks.handle_broadcast(info.clone())?;
                     self.games.handle_download_status(&info)?;
+                    if let Err(e) = self.launch.handle_download_status(&info, &self.config) {
+                        error!("{e}");
+                        let (msgid, detail) = e.ui_msg();
+                        self.ui.send(UIUpdate::ShowMsgBox(msgid, detail))?;
+                    }
                 },
             }
         }

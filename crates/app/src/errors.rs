@@ -71,13 +71,16 @@ impl From<AuthError> for LauncherError {
     fn from(value: AuthError) -> Self {
         match value {
             AuthError::AccessTokenNotFound => LauncherError::LoginInvalid("access_token"),
+            AuthError::AuthorizationPending => LauncherError::LoginInvalid("authorization_pending"),
             AuthError::DeserializationError(err) => err.into(),
             AuthError::DeviceCodeNotFound => LauncherError::LoginInvalid("device_code"),
+            AuthError::ExpiredToken => LauncherError::LoginInvalid("expired_token"),
             AuthError::MSAccessTokenNotFound => {
                 LauncherError::LoginInvalid("microsoft access_token")
             }
             AuthError::RefreshTokenNotFound => LauncherError::LoginInvalid("refresh_token"),
             AuthError::ReqwestError(err) => err.into(),
+            AuthError::SlowDown => LauncherError::LoginInvalid("slow_down"),
             AuthError::UUIDNotFound => LauncherError::LoginInvalid("uuid"),
             AuthError::UserCodeNotFound => LauncherError::LoginInvalid("user_code"),
             AuthError::UserNameNotFound => LauncherError::LoginInvalid("user_name"),
@@ -176,7 +179,7 @@ impl From<std::io::Error> for LauncherError {
 
 impl From<Box<dyn std::error::Error>> for LauncherError {
     fn from(value: Box<dyn std::error::Error>) -> Self {
-        value.into()
+        LauncherError::ClientError(value.to_string())
     }
 }
 
@@ -187,7 +190,7 @@ impl From<serde_json::Error> for LauncherError {
 }
 
 impl<T> From<tokio::sync::mpsc::error::SendError<T>> for LauncherError {
-    fn from(value: tokio::sync::mpsc::error::SendError<T>) -> Self {
+    fn from(_value: tokio::sync::mpsc::error::SendError<T>) -> Self {
         Self::ChannelClosed
     }
 }

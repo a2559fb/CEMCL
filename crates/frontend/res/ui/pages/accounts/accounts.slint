@@ -12,6 +12,8 @@ export component AccountsPage inherits VerticalBox {
     in-out property <[AccountInner]> accounts;
     in-out property <bool> adding: false;
     in-out property <bool> login-ready: false;
+    in-out property <string> login-code: "";
+    in-out property <string> login-url: "";
     in property <bool> busy;
     in-out property <string> user-name: "";
     in-out property <string> uuid: "";
@@ -19,6 +21,7 @@ export component AccountsPage inherits VerticalBox {
     callback begin-add();
     callback request-login();
     callback finish-login();
+    callback cancel-login();
     callback add-offline(string, string);
     callback del-acc(int);
     callback edit-acc(int, AccountInner);
@@ -204,7 +207,13 @@ export component AccountsPage inherits VerticalBox {
 
                 PageHeader {
                     title: @tr("Add an Account");
-                    back => { root.adding = false; }
+                    back => {
+                        root.adding = false;
+                        root.login-ready = false;
+                        root.login-code = "";
+                        root.login-url = "";
+                        root.cancel-login();
+                    }
                 }
 
                 ScrollView {
@@ -266,7 +275,7 @@ export component AccountsPage inherits VerticalBox {
                                 }
 
                                 Text {
-                                    text: @tr("Your code will be copied automatically. Sign in using your browser, then select Finish Login.");
+                                    text: @tr("Your code will be copied automatically. Sign in using your browser, and login will finish automatically.");
                                     wrap: word-wrap;
                                     opacity: 0.7;
                                 }
@@ -291,6 +300,40 @@ export component AccountsPage inherits VerticalBox {
                                         text: @tr("Finish Login");
                                         enabled: root.login-ready && !root.busy;
                                         clicked => root.finish-login();
+                                    }
+                                }
+
+                                if root.login-ready && root.login-code != "": VerticalLayout {
+                                    spacing: StyleMetrics.layout-spacing;
+
+                                    SettingsGroup {
+                                        title: @tr("Verification Code");
+
+                                        Row {
+                                            MyText {
+                                                text: @tr("Code");
+                                            }
+                                            LineEdit {
+                                                text: root.login-code;
+                                                read-only: true;
+                                            }
+                                        }
+
+                                        if root.login-url != "": Row {
+                                            MyText {
+                                                text: @tr("URL");
+                                            }
+                                            LineEdit {
+                                                text: root.login-url;
+                                                read-only: true;
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: @tr("Waiting for sign-in to complete in your browser...");
+                                        wrap: word-wrap;
+                                        opacity: 0.7;
                                     }
                                 }
                             }

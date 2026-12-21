@@ -34,6 +34,7 @@ async fn main() {
 
     let mut app_window = AppWindow::new().unwrap();
     let update_sender = app_window.get_update_sender();
+    let err_sender = update_sender.clone();
     let cmd_receiver = app_window.take_cmd_receiver().unwrap();
 
     tokio::spawn(async move {
@@ -46,15 +47,25 @@ async fn main() {
             Ok(Ok(rt)) => rt,
             Ok(Err(e)) => {
                 error!("Failed to initialize: {e}");
-                std::process::exit(1);
+                let _ = err_sender.send(frontend::UIUpdate::ShowMsgBox(
+                    frontend::MsgID::InitFailed,
+                    e,
+                ));
+                return;
             }
             Err(e) => {
                 error!("Failed to initialize: {e}");
-                std::process::exit(1);
+                let _ = err_sender.send(frontend::UIUpdate::ShowMsgBox(
+                    frontend::MsgID::InitFailed,
+                    e.to_string(),
+                ));
+                return;
             }
         };
         if let Err(e) = rt.run().await {
-            error!("{e}")
+            error!("{e}");
+            let (msgid, detail) = e.ui_msg();
+            let _ = err_sender.send(frontend::UIUpdate::ShowMsgBox(msgid, detail));
         }
     });
 
