@@ -138,7 +138,10 @@ impl JavaManager {
                     JavaInstallationError::ReleaseFileInvalid => {
                         frontend::ui::JavaCheckResult::ReleaseFileInvalid
                     }
-                    JavaInstallationError::IOError(_) => frontend::ui::JavaCheckResult::IOError,
+                    JavaInstallationError::IOError(_)
+                    | JavaInstallationError::InvalidVersionOutput(_) => {
+                        frontend::ui::JavaCheckResult::IOError
+                    }
                 };
                 (result, String::new())
             }

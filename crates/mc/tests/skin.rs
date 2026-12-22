@@ -1,5 +1,7 @@
 //! 账号头像：默认皮肤选择、头部合成与打包的默认皮肤贴图
 
+use std::error::Error as _;
+
 use mc::account::skin::{Avatar, SkinError, avatar_from_skin, default_skin_name};
 
 /// 皮肤贴图宽度，游戏只接受 64 宽
@@ -176,9 +178,13 @@ fn legacy_skin_overlay() {
 fn avatar_rejects_unsupported_sizes() {
     for (width, height) in [(128, 128), (64, 16), (32, 32)] {
         let skin = build_skin(width, height, |_, _| [10, 20, 30, 255]);
+        let Err(err) = avatar_from_skin(&skin) else {
+            panic!("{width}x{height} should fail");
+        };
         assert!(
-            matches!(avatar_from_skin(&skin), Err(SkinError::InvalidSize(..))),
+            matches!(err, SkinError::InvalidSize(..)),
             "{width}x{height}"
         );
+        assert!(err.source().is_none());
     }
 }

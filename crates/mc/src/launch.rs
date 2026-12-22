@@ -17,27 +17,18 @@ use crate::download::{
     DownloadError, DownloadTask, download_assets, download_libraries, maven_relative_path,
     needs_redownload, remove_file_if_exists,
 };
-use crate::launch::LaunchError::{DeserializeError, IOError};
-
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum LaunchError {
+    #[error("Invalid version metadata")]
     DataInvalid,
-    DeserializeError(serde_json::Error),
-    IOError(std::io::Error),
+    #[error("Failed to deserialize version metadata: {0}")]
+    DeserializeError(#[from] serde_json::Error),
+    #[error("I/O error: {0}")]
+    IOError(#[from] std::io::Error),
+    #[error("Required launch file was not found")]
     NotFound,
-    ReqwestError(reqwest::Error),
-}
-
-impl From<std::io::Error> for LaunchError {
-    fn from(value: std::io::Error) -> Self {
-        IOError(value)
-    }
-}
-
-impl From<serde_json::Error> for LaunchError {
-    fn from(value: serde_json::Error) -> Self {
-        DeserializeError(value)
-    }
+    #[error("HTTP request failed: {0}")]
+    ReqwestError(#[from] reqwest::Error),
 }
 
 impl From<DownloadError> for LaunchError {

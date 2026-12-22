@@ -1,95 +1,86 @@
-/// App层统一使用LauncherError
+//! `app` 层统一错误：保留技术来源，并在边界映射为前端错误类别。
+
 use std::io::ErrorKind;
 
-use downloader::DownloadManagerError;
+use downloader::{DownloadManagerError, task::DownloadTaskError};
 use frontend::MsgID;
 use java::java::JavaInstallationError;
 use mc::account::auth::AuthError;
 use mc::{DownloadError, launch::LaunchError};
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum LauncherError {
-    /// account.json invalid
+    #[error("Account config is invalid")]
     AccountConfigError,
-    /// Auth session is none
+    #[error("Authentication session is not available")]
     AuthSessionNotFound,
-    /// Channel Closed
+    #[error("Runtime channel is closed")]
     ChannelClosed,
-    /// Channel Not Fount
+    #[error("Runtime channel receiver was already taken")]
     ChannelNotFound,
-    /// Client Error
+    #[error("Client operation failed: {0}")]
     ClientError(String),
-    /// Connection error
+    #[error("Connection failed")]
     ConnectionError,
-    /// Directory is not empty
+    #[error("Directory is not empty")]
     DirNotEmpty,
-    /// Download Failed
+    #[error("Download failed: {0}")]
     DownloadFailed(String),
-    /// File already exists
+    #[error("File already exists")]
     FileAlreadyExists,
-    /// File is busy
+    #[error("File is busy")]
     FileBusy,
-    /// File not found
+    #[error("File not found")]
     FileNotFound,
-    /// game config.json invalid
+    #[error("Game config is invalid")]
     GameConfigError,
-    /// Operation interrupted
+    #[error("Operation interrupted")]
     Interrupted,
-    /// Java installation error
+    #[error("Java config is invalid")]
     JavaConfigError,
-    /// Java exec not found
+    #[error("Java executable not found")]
     JavaExecutableNotFound,
-    /// Java Release file invalid
+    #[error("Java release file is invalid")]
     JavaReleaseFileInvalid,
-    /// launcher config.json invalid
+    #[error("Launcher config is invalid")]
     LauncherConfigError,
-    /// Login data invalid
+    #[error("Login response is missing `{0}`")]
     LoginInvalid(&'static str),
-    /// Instance or mod operation failed (technical detail)
+    #[error("Instance or mod operation failed: {0}")]
     Mod(String),
-    /// Mutex error
-    MutexError(String),
-    /// Network error
+    #[error("Network is unavailable")]
     NetworkError,
-    /// Index out of range
+    #[error("Index out of range")]
     OutOfRange,
-    /// Permission denied
+    #[error("Permission denied")]
     PermissionDenied,
-    /// Receive Error
+    #[error("Failed to receive from a runtime channel")]
     RecvError,
-    /// Errors from reqwest
-    ReqwestError(reqwest::Error),
-    /// Send Error
+    #[error("Failed to send to a runtime channel")]
     SendError,
-    /// Semaphore Error
-    SemaphoreError(String),
-    /// Task Set Not Found
+    #[error("Download semaphore is closed: {0}")]
+    SemaphoreError(#[from] tokio::sync::AcquireError),
+    #[error("Task set not found")]
     TaskSetNotFound,
-    /// Others
+    #[error("I/O error: {0}")]
+    Io(#[source] std::io::Error),
+    #[error("Failed to parse launcher config: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("HTTP request failed: {0}")]
+    Http(reqwest::Error),
+    #[error("Internal runtime state is inconsistent")]
     Unknown,
 }
 
 impl From<AuthError> for LauncherError {
     fn from(value: AuthError) -> Self {
         match value {
-            AuthError::AccessTokenNotFound => LauncherError::LoginInvalid("access_token"),
-            AuthError::AuthorizationPending => LauncherError::LoginInvalid("authorization_pending"),
-            AuthError::DeserializationError(err) => err.into(),
-            AuthError::DeviceCodeNotFound => LauncherError::LoginInvalid("device_code"),
-            AuthError::ExpiredToken => LauncherError::LoginInvalid("expired_token"),
-            AuthError::MSAccessTokenNotFound => {
-                LauncherError::LoginInvalid("microsoft access_token")
-            }
-            AuthError::RefreshTokenNotFound => LauncherError::LoginInvalid("refresh_token"),
+            AuthError::AuthorizationPending => Self::LoginInvalid("authorization_pending"),
+            AuthError::DeserializationError(err) => Self::Json(err),
+            AuthError::ExpiredToken => Self::LoginInvalid("expired_token"),
+            AuthError::MissingField(field) => Self::LoginInvalid(field),
             AuthError::ReqwestError(err) => err.into(),
-            AuthError::SlowDown => LauncherError::LoginInvalid("slow_down"),
-            AuthError::UUIDNotFound => LauncherError::LoginInvalid("uuid"),
-            AuthError::UserCodeNotFound => LauncherError::LoginInvalid("user_code"),
-            AuthError::UserNameNotFound => LauncherError::LoginInvalid("user_name"),
-            AuthError::VerificationUriNotFound => LauncherError::LoginInvalid("verification_uri"),
-            AuthError::XSTSTokenNotFound => LauncherError::LoginInvalid("xsts_token"),
-            AuthError::XSTSUserHashNotFound => LauncherError::LoginInvalid("user_hash"),
-            AuthError::XboxTokenNotFound => LauncherError::LoginInvalid("xbox_token"),
+            AuthError::SlowDown => Self::LoginInvalid("slow_down"),
         }
     }
 }
@@ -97,23 +88,16 @@ impl From<AuthError> for LauncherError {
 impl From<DownloadManagerError> for LauncherError {
     fn from(value: DownloadManagerError) -> Self {
         match value {
-            DownloadManagerError::Cancelled => LauncherError::Interrupted,
-            DownloadManagerError::ClientError(str) => {
-                LauncherError::ClientError(str.unwrap_or("".into()))
+            DownloadManagerError::TaskSetNotFound => Self::TaskSetNotFound,
+            DownloadManagerError::Task(DownloadTaskError::Cancelled) => Self::Interrupted,
+            DownloadManagerError::Task(DownloadTaskError::SemaphoreError(err)) => {
+                Self::SemaphoreError(err)
             }
-            DownloadManagerError::Disconnected => LauncherError::ConnectionError,
-            DownloadManagerError::Failed(str) => {
-                LauncherError::DownloadFailed(str.unwrap_or("".into()))
+            DownloadManagerError::Task(DownloadTaskError::Request(err)) => err.into(),
+            DownloadManagerError::Task(DownloadTaskError::Failed(reason)) => {
+                Self::DownloadFailed(reason)
             }
-            DownloadManagerError::RecvError => LauncherError::RecvError,
-            DownloadManagerError::LockError(str) => {
-                LauncherError::MutexError(str.unwrap_or("".into()))
-            }
-            DownloadManagerError::SemaphoreError(str) => {
-                LauncherError::SemaphoreError(str.unwrap_or("".into()))
-            }
-            DownloadManagerError::SendError => LauncherError::SendError,
-            DownloadManagerError::TaskSetNotFound => LauncherError::TaskSetNotFound,
+            DownloadManagerError::Task(err) => Self::DownloadFailed(err.to_string()),
         }
     }
 }
@@ -121,8 +105,8 @@ impl From<DownloadManagerError> for LauncherError {
 impl From<DownloadError> for LauncherError {
     fn from(value: DownloadError) -> Self {
         match value {
-            DownloadError::DataInvalid => LauncherError::GameConfigError,
-            DownloadError::DeserializeError(err) => err.into(),
+            DownloadError::DataInvalid => Self::GameConfigError,
+            DownloadError::DeserializeError(err) => Self::Json(err),
             DownloadError::IOError(err) => err.into(),
             DownloadError::ReqwestError(err) => err.into(),
         }
@@ -133,9 +117,10 @@ impl From<JavaInstallationError> for LauncherError {
     fn from(value: JavaInstallationError) -> Self {
         match value {
             JavaInstallationError::IOError(err) => err.into(),
-            JavaInstallationError::JavaExecutableNotFound => LauncherError::JavaExecutableNotFound,
-            JavaInstallationError::PathIsEmpty => LauncherError::JavaConfigError,
-            JavaInstallationError::ReleaseFileInvalid => LauncherError::JavaReleaseFileInvalid,
+            JavaInstallationError::JavaExecutableNotFound => Self::JavaExecutableNotFound,
+            JavaInstallationError::PathIsEmpty => Self::JavaConfigError,
+            JavaInstallationError::ReleaseFileInvalid
+            | JavaInstallationError::InvalidVersionOutput(_) => Self::JavaReleaseFileInvalid,
         }
     }
 }
@@ -143,10 +128,10 @@ impl From<JavaInstallationError> for LauncherError {
 impl From<LaunchError> for LauncherError {
     fn from(value: LaunchError) -> Self {
         match value {
-            LaunchError::DataInvalid => LauncherError::GameConfigError,
-            LaunchError::DeserializeError(err) => err.into(),
+            LaunchError::DataInvalid => Self::GameConfigError,
+            LaunchError::DeserializeError(err) => Self::Json(err),
             LaunchError::IOError(err) => err.into(),
-            LaunchError::NotFound => LauncherError::FileNotFound,
+            LaunchError::NotFound => Self::FileNotFound,
             LaunchError::ReqwestError(err) => err.into(),
         }
     }
@@ -154,40 +139,33 @@ impl From<LaunchError> for LauncherError {
 
 impl From<reqwest::Error> for LauncherError {
     fn from(value: reqwest::Error) -> Self {
-        LauncherError::ReqwestError(value.without_url())
+        // 请求 URL 可能包含签名或令牌；展示和日志只使用移除 URL 后的错误。
+        Self::Http(value.without_url())
     }
 }
 
 impl From<std::io::Error> for LauncherError {
     fn from(value: std::io::Error) -> Self {
         match value.kind() {
-            ErrorKind::AlreadyExists => LauncherError::FileAlreadyExists,
+            ErrorKind::AlreadyExists => Self::FileAlreadyExists,
             ErrorKind::ConnectionAborted
             | ErrorKind::ConnectionRefused
             | ErrorKind::ConnectionReset
-            | ErrorKind::NotConnected => LauncherError::ConnectionError,
-            ErrorKind::DirectoryNotEmpty => LauncherError::DirNotEmpty,
-            ErrorKind::ExecutableFileBusy => LauncherError::FileBusy,
-            ErrorKind::NotFound => LauncherError::FileNotFound,
-            ErrorKind::Interrupted => LauncherError::Interrupted,
-            ErrorKind::NetworkDown | ErrorKind::NetworkUnreachable => LauncherError::NetworkError,
-            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => {
-                LauncherError::PermissionDenied
-            }
-            _ => LauncherError::Unknown,
+            | ErrorKind::NotConnected => Self::ConnectionError,
+            ErrorKind::DirectoryNotEmpty => Self::DirNotEmpty,
+            ErrorKind::ExecutableFileBusy => Self::FileBusy,
+            ErrorKind::NotFound => Self::FileNotFound,
+            ErrorKind::Interrupted => Self::Interrupted,
+            ErrorKind::NetworkDown | ErrorKind::NetworkUnreachable => Self::NetworkError,
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => Self::PermissionDenied,
+            _ => Self::Io(value),
         }
     }
 }
 
 impl From<Box<dyn std::error::Error>> for LauncherError {
     fn from(value: Box<dyn std::error::Error>) -> Self {
-        LauncherError::ClientError(value.to_string())
-    }
-}
-
-impl From<serde_json::Error> for LauncherError {
-    fn from(value: serde_json::Error) -> Self {
-        std::io::Error::from(value).into()
+        Self::ClientError(value.to_string())
     }
 }
 
@@ -197,76 +175,49 @@ impl<T> From<tokio::sync::mpsc::error::SendError<T>> for LauncherError {
     }
 }
 
-impl std::fmt::Display for LauncherError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            LauncherError::AccountConfigError => write!(f, "Account config error"),
-            LauncherError::AuthSessionNotFound => write!(f, "AuthSession is None"),
-            LauncherError::ChannelClosed => write!(f, "Channel closed"),
-            LauncherError::ChannelNotFound => write!(f, "Failed to take channel receiver"),
-            LauncherError::ClientError(s) => write!(f, "Client error. {s}"),
-            LauncherError::ConnectionError => write!(f, "Connection error"),
-            LauncherError::DirNotEmpty => write!(f, "Directory is not empty"),
-            LauncherError::DownloadFailed(s) => write!(f, "Download failed. {s}"),
-            LauncherError::FileAlreadyExists => write!(f, "File already exists"),
-            LauncherError::FileBusy => write!(f, "File is busy"),
-            LauncherError::FileNotFound => write!(f, "File not found"),
-            LauncherError::GameConfigError => write!(f, "Game config error"),
-            LauncherError::Interrupted => write!(f, "Operation interrupted"),
-            LauncherError::JavaConfigError => write!(f, "Java config error"),
-            LauncherError::JavaExecutableNotFound => write!(f, "Java executable not found"),
-            LauncherError::JavaReleaseFileInvalid => write!(f, "Java release file invalid"),
-            LauncherError::LauncherConfigError => write!(f, "Launcher config error"),
-            LauncherError::LoginInvalid(s) => write!(f, "Login data invalid. Failed to find {s}."),
-            LauncherError::Mod(s) => write!(f, "Instance or mod operation failed: {s}"),
-            LauncherError::MutexError(s) => write!(f, "Mutex Lock Error. {s}"),
-            LauncherError::NetworkError => write!(f, "Network error"),
-            LauncherError::OutOfRange => write!(f, "Index out of range"),
-            LauncherError::PermissionDenied => write!(f, "Permission denied"),
-            LauncherError::RecvError => write!(f, "Receive error"),
-            LauncherError::ReqwestError(err) => write!(f, "{err}"),
-            LauncherError::SemaphoreError(s) => write!(f, "Semaphore Error. {s}"),
-            LauncherError::SendError => write!(f, "Send error"),
-            LauncherError::TaskSetNotFound => write!(f, "Task set not found."),
-            LauncherError::Unknown => write!(f, "Unknown error"),
-        }
-    }
-}
-
 impl LauncherError {
-    /// 前端展示用的本地化错误类别与明细文本（与日志的 `Display` 相互独立）
+    /// 前端展示用的本地化错误类别与明细文本（与日志的 `Display` 相互独立）。
+    ///
+    /// 返回的明细只含技术诊断，不含账号令牌或请求 URL。
     pub fn ui_msg(&self) -> (MsgID, String) {
         match self {
-            LauncherError::AccountConfigError => (MsgID::AccountConfig, String::new()),
-            LauncherError::AuthSessionNotFound => (MsgID::AuthSession, String::new()),
-            LauncherError::ChannelClosed
-            | LauncherError::ChannelNotFound
-            | LauncherError::SendError
-            | LauncherError::RecvError => (MsgID::InternalChannel, String::new()),
-            LauncherError::ClientError(s) => (MsgID::Client, s.clone()),
-            LauncherError::ConnectionError => (MsgID::Connection, String::new()),
-            LauncherError::DirNotEmpty => (MsgID::DirectoryNotEmpty, String::new()),
-            LauncherError::DownloadFailed(s) => (MsgID::Download, s.clone()),
-            LauncherError::FileAlreadyExists => (MsgID::FileAlreadyExists, String::new()),
-            LauncherError::FileBusy => (MsgID::FileBusy, String::new()),
-            LauncherError::FileNotFound => (MsgID::FileNotFound, String::new()),
-            LauncherError::GameConfigError => (MsgID::GameConfig, String::new()),
-            LauncherError::Mod(s) => (MsgID::InstanceError, s.clone()),
-            LauncherError::Interrupted => (MsgID::Interrupted, String::new()),
-            LauncherError::JavaConfigError => (MsgID::JavaConfig, String::new()),
-            LauncherError::JavaExecutableNotFound => (MsgID::JavaNotFound, String::new()),
-            LauncherError::JavaReleaseFileInvalid => (MsgID::JavaReleaseInvalid, String::new()),
-            LauncherError::LauncherConfigError => (MsgID::LauncherConfig, String::new()),
-            LauncherError::LoginInvalid(s) => (MsgID::LoginInvalid, s.to_string()),
-            LauncherError::MutexError(s) | LauncherError::SemaphoreError(s) => {
-                (MsgID::InternalSync, s.clone())
+            Self::AccountConfigError => (MsgID::AccountConfig, String::new()),
+            Self::AuthSessionNotFound => (MsgID::AuthSession, String::new()),
+            Self::ChannelClosed | Self::ChannelNotFound | Self::SendError | Self::RecvError => {
+                (MsgID::InternalChannel, String::new())
             }
-            LauncherError::NetworkError => (MsgID::Network, String::new()),
-            LauncherError::OutOfRange => (MsgID::OutOfRange, String::new()),
-            LauncherError::PermissionDenied => (MsgID::PermissionDenied, String::new()),
-            LauncherError::ReqwestError(err) => (MsgID::Request, err.to_string()),
-            LauncherError::TaskSetNotFound => (MsgID::TaskSetNotFound, String::new()),
-            LauncherError::Unknown => (MsgID::Unknown, String::new()),
+            Self::ClientError(detail) => (MsgID::Client, detail.clone()),
+            Self::ConnectionError => (MsgID::Connection, String::new()),
+            Self::DirNotEmpty => (MsgID::DirectoryNotEmpty, String::new()),
+            Self::DownloadFailed(detail) => (MsgID::Download, detail.clone()),
+            Self::FileAlreadyExists => (MsgID::FileAlreadyExists, String::new()),
+            Self::FileBusy => (MsgID::FileBusy, String::new()),
+            Self::FileNotFound => (MsgID::FileNotFound, String::new()),
+            Self::GameConfigError => (MsgID::GameConfig, String::new()),
+            Self::Mod(detail) => (MsgID::InstanceError, detail.clone()),
+            Self::Interrupted => (MsgID::Interrupted, String::new()),
+            Self::JavaConfigError => (MsgID::JavaConfig, String::new()),
+            Self::JavaExecutableNotFound => (MsgID::JavaNotFound, String::new()),
+            Self::JavaReleaseFileInvalid => (MsgID::JavaReleaseInvalid, String::new()),
+            Self::LauncherConfigError | Self::Json(_) => {
+                (MsgID::LauncherConfig, self.i_json_detail())
+            }
+            Self::LoginInvalid(field) => (MsgID::LoginInvalid, (*field).to_string()),
+            Self::SemaphoreError(err) => (MsgID::InternalSync, err.to_string()),
+            Self::NetworkError => (MsgID::Network, String::new()),
+            Self::OutOfRange => (MsgID::OutOfRange, String::new()),
+            Self::PermissionDenied => (MsgID::PermissionDenied, String::new()),
+            Self::Http(err) => (MsgID::Request, err.to_string()),
+            Self::Io(err) => (MsgID::Unknown, err.to_string()),
+            Self::TaskSetNotFound => (MsgID::TaskSetNotFound, String::new()),
+            Self::Unknown => (MsgID::Unknown, String::new()),
+        }
+    }
+
+    fn i_json_detail(&self) -> String {
+        match self {
+            Self::Json(err) => err.to_string(),
+            _ => String::new(),
         }
     }
 }

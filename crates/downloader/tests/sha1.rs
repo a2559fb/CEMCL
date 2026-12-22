@@ -1,6 +1,6 @@
 //! 下载任务的 sha1 校验：预期哈希 / 从 `<url>.sha1` 获取并缓存
 
-use downloader::task::{DownloadTask, DownloadTaskStatus};
+use downloader::task::{DownloadTask, DownloadTaskError, DownloadTaskStatus};
 use reqwest::Client;
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -80,6 +80,11 @@ async fn task_verifies_sha1() {
     task.sha1 = Some("0".repeat(40));
     let e = task.start().await.unwrap_err();
     assert!(e.to_string().contains("sha1 mismatch"), "{e}");
+    assert!(matches!(
+        &e,
+        DownloadTaskError::Sha1Mismatch { path: mismatch_path, .. } if mismatch_path == &path
+    ));
+    assert!(std::error::Error::source(&e).is_none());
     assert!(!std::fs::exists(&path).unwrap());
     assert!(matches!(task.status(), DownloadTaskStatus::Failed));
 }

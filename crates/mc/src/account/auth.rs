@@ -11,35 +11,20 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_POLL_INTERVAL_SECS: u64 = 5;
 const DEFAULT_MC_TOKEN_TTL_SECS: u64 = 86_400;
 
+#[derive(Debug, thiserror::Error)]
 pub enum AuthError {
-    AccessTokenNotFound,
+    #[error("Authorization is still pending")]
     AuthorizationPending,
-    DeserializationError(serde_json::Error),
-    DeviceCodeNotFound,
+    #[error("Failed to deserialize authentication response: {0}")]
+    DeserializationError(#[from] serde_json::Error),
+    #[error("OAuth device code has expired")]
     ExpiredToken,
-    MSAccessTokenNotFound,
-    RefreshTokenNotFound,
-    ReqwestError(reqwest::Error),
+    #[error("Authentication response is missing `{0}`")]
+    MissingField(&'static str),
+    #[error("Authentication request failed: {0}")]
+    ReqwestError(#[from] reqwest::Error),
+    #[error("Authorization server requested slower polling")]
     SlowDown,
-    UserCodeNotFound,
-    UserNameNotFound,
-    UUIDNotFound,
-    VerificationUriNotFound,
-    XboxTokenNotFound,
-    XSTSTokenNotFound,
-    XSTSUserHashNotFound,
-}
-
-impl From<reqwest::Error> for AuthError {
-    fn from(err: reqwest::Error) -> Self {
-        AuthError::ReqwestError(err)
-    }
-}
-
-impl From<serde_json::Error> for AuthError {
-    fn from(err: serde_json::Error) -> Self {
-        AuthError::DeserializationError(err)
-    }
 }
 
 pub enum AuthPollAction {
@@ -140,7 +125,7 @@ impl AuthSession {
                 let refresh_token = self
                     .refresh_token
                     .take()
-                    .ok_or(AuthError::RefreshTokenNotFound)?;
+                    .ok_or(AuthError::MissingField("refresh_token"))?;
                 let (access_token, expires_at) =
                     match std::mem::replace(&mut self.state, AuthState::Init) {
                         AuthState::MC(token, expires_at) => (token, expires_at),
@@ -192,11 +177,11 @@ impl AuthSession {
         }
         let ms_access_token = json["access_token"]
             .as_str()
-            .ok_or(AuthError::MSAccessTokenNotFound)?
+            .ok_or(AuthError::MissingField("access_token"))?
             .to_string();
         let refresh_token = json["refresh_token"]
             .as_str()
-            .ok_or(AuthError::RefreshTokenNotFound)?
+            .ok_or(AuthError::MissingField("refresh_token"))?
             .to_string();
 
         debug!("Finish oauth");
@@ -228,7 +213,7 @@ impl AuthSession {
         let recv_json = serde_json::from_str::<Value>(&res.text().await?)?;
         let xbox_token = recv_json["Token"]
             .as_str()
-            .ok_or(AuthError::XboxTokenNotFound)?;
+            .ok_or(AuthError::MissingField("Token"))?;
 
         debug!("Finish xbox");
         Ok(xbox_token.to_string())
@@ -258,10 +243,10 @@ impl AuthSession {
         let recv_json = serde_json::from_str::<Value>(&res.text().await?)?;
         let xsts_token = recv_json["Token"]
             .as_str()
-            .ok_or(AuthError::XSTSTokenNotFound)?;
+            .ok_or(AuthError::MissingField("Token"))?;
         let uhs = recv_json["DisplayClaims"]["xui"][0]["uhs"]
             .as_str()
-            .ok_or(AuthError::XSTSUserHashNotFound)?;
+            .ok_or(AuthError::MissingField("uhs"))?;
 
         debug!("Finish xsts");
         Ok((xsts_token.to_string(), uhs.to_string()))
@@ -282,7 +267,7 @@ impl AuthSession {
         let recv_json = serde_json::from_str::<Value>(&res.text().await?)?;
         let access_token = recv_json["access_token"]
             .as_str()
-            .ok_or(AuthError::AccessTokenNotFound)?
+            .ok_or(AuthError::MissingField("access_token"))?
             .to_string();
         let expires_in = recv_json["expires_in"]
             .as_u64()
@@ -310,8 +295,10 @@ impl AuthSession {
         let recv_json = serde_json::from_str::<Value>(&res.text().await?)?;
         let username = recv_json["name"]
             .as_str()
-            .ok_or(AuthError::UserNameNotFound)?;
-        let uuid = recv_json["id"].as_str().ok_or(AuthError::UUIDNotFound)?;
+            .ok_or(AuthError::MissingField("name"))?;
+        let uuid = recv_json["id"]
+            .as_str()
+            .ok_or(AuthError::MissingField("id"))?;
 
         debug!("Finish profile");
         Ok((username.to_string(), uuid.to_string()))
@@ -338,17 +325,17 @@ pub async fn request_oauth() -> Result<(String, String, AuthSession), AuthError>
 
     let device_code = json["device_code"]
         .as_str()
-        .ok_or(AuthError::DeviceCodeNotFound)?
+        .ok_or(AuthError::MissingField("device_code"))?
         .to_string();
 
     let verification_uri = json["verification_uri"]
         .as_str()
-        .ok_or(AuthError::VerificationUriNotFound)?
+        .ok_or(AuthError::MissingField("verification_uri"))?
         .to_string();
 
     let user_code = json["user_code"]
         .as_str()
-        .ok_or(AuthError::UserCodeNotFound)?
+        .ok_or(AuthError::MissingField("user_code"))?
         .to_string();
 
     let interval = json["interval"]
@@ -382,10 +369,10 @@ pub async fn request_refresh_account(refresh_token: &str) -> Result<AuthSession,
     let json = serde_json::from_str::<Value>(&res.text().await?)?;
     let ms_access_token = json["access_token"]
         .as_str()
-        .ok_or(AuthError::MSAccessTokenNotFound)?;
+        .ok_or(AuthError::MissingField("access_token"))?;
     let refresh_token = json["refresh_token"]
         .as_str()
-        .ok_or(AuthError::RefreshTokenNotFound)?;
+        .ok_or(AuthError::MissingField("refresh_token"))?;
 
     Ok(AuthSession::from_ms_access_token(
         client,

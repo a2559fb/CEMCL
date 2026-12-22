@@ -102,25 +102,12 @@ pub enum UIUpdate {
     Quit,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum AppWindowError {
-    SlintPlatformError(slint::PlatformError),
+    #[error("Failed to initialize the UI: {0}")]
+    SlintPlatformError(#[from] slint::PlatformError),
+    #[error("The UI component is no longer available")]
     UpgradeWeakPtrError,
-}
-
-impl From<slint::PlatformError> for AppWindowError {
-    fn from(err: slint::PlatformError) -> Self {
-        AppWindowError::SlintPlatformError(err)
-    }
-}
-
-impl std::fmt::Display for AppWindowError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            AppWindowError::SlintPlatformError(e) => write!(f, "{e}"),
-            AppWindowError::UpgradeWeakPtrError => write!(f, "Failed to upgrade a weak pointer."),
-        }
-    }
 }
 
 fn get<T>(value: Arc<Mutex<Option<slint::Weak<T>>>>) -> Result<slint::Weak<T>, AppWindowError>

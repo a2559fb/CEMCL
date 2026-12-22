@@ -21,6 +21,7 @@ reqwest = { version = "0.13.5", features = ["form", "json", "query", "stream"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 slint = "1.19.1"
+thiserror = "2.0.21"
 tokio = { version = "1.54.2", features = ["full"] }
 
 [profile.release]

@@ -5,18 +5,18 @@ use std::process::Command;
 
 use super::java_version::JavaVersion;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum JavaInstallationError {
+    #[error("Java executable not found")]
     JavaExecutableNotFound,
+    #[error("Java installation path is empty")]
     PathIsEmpty,
+    #[error("Java release file does not contain JAVA_VERSION")]
     ReleaseFileInvalid,
-    IOError(std::io::Error),
-}
-
-impl From<std::io::Error> for JavaInstallationError {
-    fn from(err: std::io::Error) -> Self {
-        JavaInstallationError::IOError(err)
-    }
+    #[error("Java version command output is not UTF-8: {0}")]
+    InvalidVersionOutput(#[from] std::string::FromUtf8Error),
+    #[error("I/O error: {0}")]
+    IOError(#[from] std::io::Error),
 }
 
 pub struct JavaInstallation {
@@ -89,16 +89,15 @@ impl JavaInstallation {
         let mut ver_vec = Vec::new();
         let mut state = false;
         for c in output {
-            if c == b'"' && state == false {
-                state = true;
-            } else if c == b'"' && state == true {
-                break;
-            } else if state == true {
-                ver_vec.push(c);
+            match (c, state) {
+                (b'"', false) => state = true,
+                (b'"', true) => break,
+                (_, true) => ver_vec.push(c),
+                (_, false) => {}
             }
         }
 
-        let ver_str = String::from_utf8(ver_vec).unwrap();
+        let ver_str = String::from_utf8(ver_vec)?;
         Ok(JavaVersion::from(ver_str.as_str()))
     }
 }

@@ -63,63 +63,22 @@ static DEFAULT_AVATARS: LazyLock<[Avatar; 9]> = LazyLock::new(|| {
     })
 });
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum SkinError {
-    Base64Error(base64::DecodeError),
-    DecodeError(png::DecodingError),
-    DeserializationError(serde_json::Error),
-    EncodeError(png::EncodingError),
+    #[error("Invalid Base64 skin data: {0}")]
+    Base64Error(#[from] base64::DecodeError),
+    #[error("Failed to decode skin PNG: {0}")]
+    DecodeError(#[from] png::DecodingError),
+    #[error("Failed to deserialize skin metadata: {0}")]
+    DeserializationError(#[from] serde_json::Error),
+    #[error("Failed to encode skin PNG: {0}")]
+    EncodeError(#[from] png::EncodingError),
+    #[error("Invalid skin image size {0}x{1}")]
     InvalidSize(u32, u32),
-    ReqwestError(reqwest::Error),
+    #[error("Failed to request skin: {0}")]
+    ReqwestError(#[from] reqwest::Error),
+    #[error("Unsupported skin color type {0:?}")]
     UnsupportedColorType(png::ColorType),
-}
-
-impl From<base64::DecodeError> for SkinError {
-    fn from(err: base64::DecodeError) -> Self {
-        SkinError::Base64Error(err)
-    }
-}
-
-impl From<png::DecodingError> for SkinError {
-    fn from(err: png::DecodingError) -> Self {
-        SkinError::DecodeError(err)
-    }
-}
-
-impl From<png::EncodingError> for SkinError {
-    fn from(err: png::EncodingError) -> Self {
-        SkinError::EncodeError(err)
-    }
-}
-
-impl From<reqwest::Error> for SkinError {
-    fn from(err: reqwest::Error) -> Self {
-        SkinError::ReqwestError(err)
-    }
-}
-
-impl From<serde_json::Error> for SkinError {
-    fn from(err: serde_json::Error) -> Self {
-        SkinError::DeserializationError(err)
-    }
-}
-
-impl std::fmt::Display for SkinError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SkinError::Base64Error(e) => write!(f, "{e}"),
-            SkinError::DecodeError(e) => write!(f, "{e}"),
-            SkinError::DeserializationError(e) => write!(f, "{e}"),
-            SkinError::EncodeError(e) => write!(f, "{e}"),
-            SkinError::InvalidSize(width, height) => {
-                write!(f, "Invalid image size {width}x{height}")
-            }
-            SkinError::ReqwestError(e) => write!(f, "{e}"),
-            SkinError::UnsupportedColorType(color_type) => {
-                write!(f, "Unsupported color type {color_type:?}")
-            }
-        }
-    }
 }
 
 /// 账号头像：皮肤头部正面（8×8 的 RGBA8 位图，定长共享避免重复克隆）

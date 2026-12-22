@@ -41,73 +41,12 @@ impl TaskSetStatusInfo {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum DownloadManagerError {
+    #[error("Task set not found")]
     TaskSetNotFound,
-    // same as task error
-    Cancelled,
-    ClientError(Option<String>),
-    Disconnected,
-    Failed(Option<String>),
-    LockError(Option<String>),
-    SemaphoreError(Option<String>),
-    SendError,
-    RecvError,
-}
-
-impl From<DownloadTaskError> for DownloadManagerError {
-    fn from(value: DownloadTaskError) -> Self {
-        match value {
-            DownloadTaskError::Cancelled => DownloadManagerError::Cancelled,
-            DownloadTaskError::ClientError(s) => DownloadManagerError::ClientError(s),
-            DownloadTaskError::Disconnected => DownloadManagerError::Disconnected,
-            DownloadTaskError::Failed(s) => DownloadManagerError::Failed(s),
-            DownloadTaskError::LockError(s) => DownloadManagerError::LockError(s),
-            DownloadTaskError::SemaphoreError(s) => DownloadManagerError::SemaphoreError(s),
-            DownloadTaskError::SendError => DownloadManagerError::SendError,
-            DownloadTaskError::RecvError => DownloadManagerError::RecvError,
-        }
-    }
-}
-
-impl std::fmt::Display for DownloadManagerError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DownloadManagerError::TaskSetNotFound => write!(f, "Task set not found"),
-            DownloadManagerError::Cancelled => write!(f, "Download was cancelled"),
-            DownloadManagerError::ClientError(reason) => {
-                if let Some(reason) = reason {
-                    write!(f, "Client error: {reason}")
-                } else {
-                    write!(f, "Client error")
-                }
-            }
-            DownloadManagerError::Disconnected => write!(f, "Download task disconnected"),
-            DownloadManagerError::Failed(reason) => {
-                if let Some(reason) = reason {
-                    write!(f, "Download failed: {reason}")
-                } else {
-                    write!(f, "Download failed")
-                }
-            }
-            DownloadManagerError::LockError(e) => {
-                if let Some(reason) = e {
-                    write!(f, "Lock error: {reason}")
-                } else {
-                    write!(f, "Lock error")
-                }
-            }
-            DownloadManagerError::SemaphoreError(e) => {
-                if let Some(reason) = e {
-                    write!(f, "Semaphore error: {reason}")
-                } else {
-                    write!(f, "Semaphore error")
-                }
-            }
-            DownloadManagerError::SendError => write!(f, "Failed to send command to download task"),
-            DownloadManagerError::RecvError => write!(f, "Failed to receive command"),
-        }
-    }
+    #[error(transparent)]
+    Task(#[from] DownloadTaskError),
 }
 
 #[derive(Clone)]

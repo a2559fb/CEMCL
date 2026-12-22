@@ -5,8 +5,6 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use utils::sha1_file_blocking;
 
-use crate::download::DownloadError::{DeserializeError, IOError, ReqwestError};
-
 mod assets;
 mod libraries;
 pub mod manifest;
@@ -183,48 +181,23 @@ pub(crate) fn url_path(path: &Path) -> String {
         .join("/")
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum DownloadError {
+    #[error("Invalid download metadata")]
     DataInvalid,
-    DeserializeError(serde_json::Error),
-    IOError(std::io::Error),
-    ReqwestError(reqwest::Error),
-}
-
-impl std::fmt::Display for DownloadError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DownloadError::DataInvalid => write!(f, "Invalid data"),
-            DownloadError::DeserializeError(e) => write!(f, "{e}"),
-            DownloadError::IOError(e) => write!(f, "{e}"),
-            DownloadError::ReqwestError(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl From<std::io::Error> for DownloadError {
-    fn from(value: std::io::Error) -> Self {
-        IOError(value)
-    }
-}
-
-impl From<serde_json::Error> for DownloadError {
-    fn from(value: serde_json::Error) -> Self {
-        DeserializeError(value)
-    }
-}
-
-impl From<reqwest::Error> for DownloadError {
-    fn from(value: reqwest::Error) -> Self {
-        ReqwestError(value)
-    }
+    #[error("Failed to deserialize download metadata: {0}")]
+    DeserializeError(#[from] serde_json::Error),
+    #[error("I/O error: {0}")]
+    IOError(#[from] std::io::Error),
+    #[error("HTTP request failed: {0}")]
+    ReqwestError(#[from] reqwest::Error),
 }
 
 impl From<utils::DLError> for DownloadError {
     fn from(value: utils::DLError) -> Self {
         match value {
-            utils::DLError::IOError(err) => IOError(err),
-            utils::DLError::ReqwestError(err) => ReqwestError(err),
+            utils::DLError::IOError(err) => Self::IOError(err),
+            utils::DLError::ReqwestError(err) => Self::ReqwestError(err),
         }
     }
 }

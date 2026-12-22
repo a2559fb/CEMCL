@@ -18,72 +18,34 @@ const MIN_WRITE_BUF: usize = 8 * 1024;
 const MAX_WRITE_BUF: usize = 64 * 1024;
 const SHA1_READ_BUF: usize = 64 * 1024;
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum DownloadTaskError {
+    #[error("Download was cancelled")]
     Cancelled,
-    ClientError(Option<String>),
-    Disconnected,
-    Failed(Option<String>),
-    LockError(Option<String>),
-    SemaphoreError(Option<String>),
-    SendError,
-    RecvError,
-}
-
-impl std::fmt::Display for DownloadTaskError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DownloadTaskError::Cancelled => write!(f, "Download cancelled"),
-            DownloadTaskError::ClientError(reason) => {
-                if let Some(reason) = reason {
-                    write!(f, "Client error: {reason}")
-                } else {
-                    write!(f, "Client error")
-                }
-            }
-            DownloadTaskError::Disconnected => write!(f, "Download task disconnected"),
-            DownloadTaskError::Failed(reason) => {
-                if let Some(reason) = reason {
-                    write!(f, "Download failed: {reason}")
-                } else {
-                    write!(f, "Download failed")
-                }
-            }
-            DownloadTaskError::LockError(e) => {
-                if let Some(reason) = e {
-                    write!(f, "Lock error: {reason}")
-                } else {
-                    write!(f, "Lock error")
-                }
-            }
-            DownloadTaskError::SemaphoreError(e) => {
-                if let Some(reason) = e {
-                    write!(f, "Semaphore error: {reason}")
-                } else {
-                    write!(f, "Semaphore error")
-                }
-            }
-            DownloadTaskError::SendError => write!(f, "Failed to send command to download task"),
-            DownloadTaskError::RecvError => write!(f, "Failed to receive command"),
-        }
-    }
+    #[error("Download failed: {0}")]
+    Failed(String),
+    #[error("Download returned HTTP {0}")]
+    HttpStatus(reqwest::StatusCode),
+    #[error("File I/O failed: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("HTTP request failed: {0}")]
+    Request(reqwest::Error),
+    #[error("Download failed after retries: {0}")]
+    RetriesExhausted(String),
+    #[error("Download semaphore is closed: {0}")]
+    SemaphoreError(#[from] tokio::sync::AcquireError),
+    #[error("sha1 mismatch for {path}: expected {expected}, got {actual}")]
+    Sha1Mismatch {
+        path: PathBuf,
+        expected: String,
+        actual: String,
+    },
 }
 
 impl From<reqwest::Error> for DownloadTaskError {
     fn from(err: reqwest::Error) -> Self {
-        DownloadTaskError::Failed(Some(err.to_string()))
-    }
-}
-
-impl From<std::io::Error> for DownloadTaskError {
-    fn from(err: std::io::Error) -> Self {
-        DownloadTaskError::Failed(Some(err.to_string()))
-    }
-}
-
-impl From<tokio::sync::AcquireError> for DownloadTaskError {
-    fn from(err: tokio::sync::AcquireError) -> Self {
-        DownloadTaskError::SemaphoreError(Some(err.to_string()))
+        // URL 可能带签名参数，只保留无 URL 的 reqwest 诊断信息。
+        Self::Request(err.without_url())
     }
 }
 
@@ -496,10 +458,7 @@ impl DownloadTask {
             error!("Unexpected status {status} for {0}", self.url);
             self.set_status(DownloadTaskStatus::Failed);
             self.invoke_on_failed();
-            return Err(DownloadTaskError::Failed(Some(format!(
-                "HTTP {status} for {}",
-                self.url
-            ))));
+            return Err(DownloadTaskError::HttpStatus(status));
         }
 
         let content_length = response.content_length();
@@ -720,10 +679,10 @@ impl DownloadTask {
                     Err(e) => {
                         error!("Failed to hash {0}. Reason: {e}", self.save_path.display());
                         self.remove_invalid().await;
-                        return Err(DownloadTaskError::Failed(Some(format!(
+                        return Err(DownloadTaskError::Failed(format!(
                             "Failed to hash {}: {e}",
                             self.save_path.display()
-                        ))));
+                        )));
                     }
                 }
             }
@@ -737,10 +696,11 @@ impl DownloadTask {
             self.save_path.display()
         );
         self.remove_invalid().await;
-        Err(DownloadTaskError::Failed(Some(format!(
-            "sha1 mismatch for {}: expected {expected}, got {actual}",
-            self.save_path.display()
-        ))))
+        Err(DownloadTaskError::Sha1Mismatch {
+            path: self.save_path.clone(),
+            expected,
+            actual,
+        })
     }
 
     /// 读取中断后重新请求剩余部分；网络错误与非 2xx 响应都计入重试次数，
@@ -789,10 +749,7 @@ impl DownloadTask {
             }
             return Ok(res);
         }
-        Err(DownloadTaskError::Failed(Some(format!(
-            "Failed to download {} after retries: {last_error}",
-            self.url
-        ))))
+        Err(DownloadTaskError::RetriesExhausted(last_error))
     }
 
     /// 删除未完成的文件，删除失败只记录日志

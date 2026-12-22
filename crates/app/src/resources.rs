@@ -622,10 +622,8 @@ impl ResourceManager {
         let response = request.send().await?;
         let status = response.status();
         if !status.is_success() {
-            let detail = response.text().await.unwrap_or_default();
-            return Err(LauncherError::ClientError(format!(
-                "{status} from {url}: {detail}"
-            )));
+            // 远端正文可能含凭据或请求参数；只展示稳定的 HTTP 状态。
+            return Err(LauncherError::ClientError(status.to_string()));
         }
         Ok(response.json().await?)
     }

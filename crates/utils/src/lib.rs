@@ -47,31 +47,13 @@ pub fn check_rules(n: &serde_json::Value) -> bool {
     true
 }
 
-#[derive(Debug)]
+/// 单文件下载失败。错误来源保留原始类型，供上层日志与诊断使用。
+#[derive(Debug, thiserror::Error)]
 pub enum DLError {
-    IOError(tokio::io::Error),
-    ReqwestError(reqwest::Error),
-}
-
-impl std::fmt::Display for DLError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            DLError::IOError(e) => write!(f, "{e}"),
-            DLError::ReqwestError(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl From<reqwest::Error> for DLError {
-    fn from(value: reqwest::Error) -> Self {
-        DLError::ReqwestError(value)
-    }
-}
-
-impl From<tokio::io::Error> for DLError {
-    fn from(value: tokio::io::Error) -> Self {
-        DLError::IOError(value)
-    }
+    #[error("I/O error: {0}")]
+    IOError(#[from] std::io::Error),
+    #[error("HTTP request failed: {0}")]
+    ReqwestError(#[from] reqwest::Error),
 }
 
 /// 全局共享的 HTTP 客户端：复用同一套 TLS 根证书库与连接池，避免多处重复初始化。

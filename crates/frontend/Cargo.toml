@@ -9,6 +9,7 @@ license.workspace = true
 log = { workspace = true }
 # unstable-winit-030: 无边框窗口需要通过 winit 的 drag_window() 拖动窗口
 slint = { workspace = true, features = ["backend-winit-wayland", "renderer-skia", "unstable-winit-030"] }
+thiserror = { workspace = true }
 tokio = { workspace = true }
 
 [build-dependencies]
