@@ -197,7 +197,7 @@ fn instances_share_profiles_but_not_settings_mods_or_saves() {
     assert_eq!(fs::read(moved.join("world")).unwrap(), b"save");
     assert_eq!(fs::read(moved.join("mods/a.jar")).unwrap(), b"a");
     let profiles: serde_json::Value =
-        serde_json::from_slice(&fs::read(profile_file).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(&profile_file).unwrap()).unwrap();
     assert!(profiles["profiles"].get("fabric-old/A").is_none());
     assert_eq!(
         profiles["profiles"]["fabric-old/Z survival"]["gameDir"],
@@ -219,8 +219,22 @@ fn instances_share_profiles_but_not_settings_mods_or_saves() {
     assert_eq!(m.get(find(&m, "Z survival")).version, "1.21");
     m.del(find(&m, "Z survival")).unwrap();
     assert_eq!(fs::read(moved.join("world")).unwrap(), b"save");
+    let saves = root.join("saves");
+    fs::create_dir_all(saves.join("Single World")).unwrap();
+    fs::write(saves.join("Single World/level.dat"), b"existing").unwrap();
+    fs::create_dir_all(moved.join("saves/Single World")).unwrap();
+    fs::write(moved.join("saves/Single World/level.dat"), b"private").unwrap();
+    fs::write(&profile_file, "{\"profiles\":{}}").unwrap();
     m.del(find(&m, "Z survival")).unwrap();
     assert!(!moved.exists());
+    assert_eq!(
+        fs::read(saves.join("Single World/level.dat")).unwrap(),
+        b"existing"
+    );
+    assert_eq!(
+        fs::read(saves.join("Single World (2)/level.dat")).unwrap(),
+        b"private"
+    );
     assert!(root.join("versions/fabric-new/fabric-new.json").is_file());
     let b = root.join("instances/fabric-old/B");
     fs::rename(&b, root.join("instances/B")).unwrap();

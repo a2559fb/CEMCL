@@ -81,7 +81,7 @@ export component AskDialog inherits Dialog {
             title-text: @tr("Delete Account");
         }
         DelGameConfirm when msgid == AskID.DelGameConfirm: {
-            text.text: @tr("Permanently delete this instance, including its saves, mods and settings?");
+            text.text: @tr("Permanently delete this instance? Mods and settings will be removed; private saves will be moved to the global saves folder without overwriting existing saves. This cannot be undone.");
             title-text: @tr("Delete instance");
         }
         DelVersionConfirm when msgid == AskID.DelVersionConfirm: {

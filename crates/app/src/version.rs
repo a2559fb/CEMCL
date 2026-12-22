@@ -249,7 +249,12 @@ impl VersionManager {
             .ok_or(LauncherError::GameConfigError)?;
         let path = i_instance_path(&self.config.path, &entry.version, id)?;
         let key = entry.key();
-        self.i_delete(vec![path], |v| v.key() == key)
+        let saved = self.i_preserve_saves(std::slice::from_ref(&path))?;
+        if let Err(err) = self.i_delete(vec![path], |v| v.key() == key) {
+            self.i_restore_saves(saved);
+            return Err(err);
+        }
+        Ok(())
     }
 
     /// Only the explicitly confirmed version action may remove a default instance.
