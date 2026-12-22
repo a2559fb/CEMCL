@@ -13,6 +13,7 @@ export enum MsgID {
     FileBusy,
     FileNotFound,
     GameConfig,
+    InstanceError,
     GameExited,
     InitFailed,
     Interrupted,
@@ -125,6 +126,9 @@ export component MsgBoxDialog inherits Dialog {
         }
         GameConfig when msgid == MsgID.GameConfig: {
             description.text: @tr("The Minecraft version configuration is invalid. Re-add the version or check its JSON file.");
+        }
+        InstanceError when msgid == MsgID.InstanceError: {
+            description.text: @tr("Could not complete the instance or mod operation. See details below.");
         }
         GameExited when msgid == MsgID.GameExited: {
             description.text: @tr("Minecraft exited unexpectedly. Check the exit code and recent log output below.");

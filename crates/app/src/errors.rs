@@ -45,6 +45,8 @@ pub enum LauncherError {
     LauncherConfigError,
     /// Login data invalid
     LoginInvalid(&'static str),
+    /// Instance or mod operation failed (technical detail)
+    Mod(String),
     /// Mutex error
     MutexError(String),
     /// Network error
@@ -216,6 +218,7 @@ impl std::fmt::Display for LauncherError {
             LauncherError::JavaReleaseFileInvalid => write!(f, "Java release file invalid"),
             LauncherError::LauncherConfigError => write!(f, "Launcher config error"),
             LauncherError::LoginInvalid(s) => write!(f, "Login data invalid. Failed to find {s}."),
+            LauncherError::Mod(s) => write!(f, "Instance or mod operation failed: {s}"),
             LauncherError::MutexError(s) => write!(f, "Mutex Lock Error. {s}"),
             LauncherError::NetworkError => write!(f, "Network error"),
             LauncherError::OutOfRange => write!(f, "Index out of range"),
@@ -248,6 +251,7 @@ impl LauncherError {
             LauncherError::FileBusy => (MsgID::FileBusy, String::new()),
             LauncherError::FileNotFound => (MsgID::FileNotFound, String::new()),
             LauncherError::GameConfigError => (MsgID::GameConfig, String::new()),
+            LauncherError::Mod(s) => (MsgID::InstanceError, s.clone()),
             LauncherError::Interrupted => (MsgID::Interrupted, String::new()),
             LauncherError::JavaConfigError => (MsgID::JavaConfig, String::new()),
             LauncherError::JavaExecutableNotFound => (MsgID::JavaNotFound, String::new()),

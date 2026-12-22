@@ -193,10 +193,16 @@ pub async fn get_launch_command(
     game_path: &Path,
 ) -> Result<(Vec<String>, Vec<DownloadTask>), LaunchError> {
     let mut result: Vec<String> = Vec::new();
-    let dir = game_path.join("versions").join(game.version.as_str()); // 游戏目录
+    if !MCInstallation::valid_id(game.id())
+        || !MCInstallation::valid_id(&game.version)
+        || !MCInstallation::valid_id(game.profile())
+    {
+        return Err(LaunchError::DataInvalid);
+    }
+    let dir = game_path.join("versions").join(game.profile());
 
     // 读取json
-    let cfg_path = dir.join(format!("{}.json", game.version));
+    let cfg_path = dir.join(format!("{}.json", game.profile()));
     let mut json: Value = serde_json::from_reader(BufReader::new(File::open(&cfg_path)?))?;
 
     // mod继承的参数
@@ -295,7 +301,7 @@ pub async fn get_launch_command(
     // classpaths列表
     let mut classpaths: Vec<PathBuf> = Vec::new();
     classpaths.append(&mut get_classpaths(&libraries_json, game_path)?);
-    classpaths.push(dir.join(format!("{}.jar", game.version))); // 游戏本身
+    classpaths.push(dir.join(format!("{}.jar", game.profile()))); // 游戏本身
 
     // classpaths列表去重，获得最终字符串（保留重复项的最后一次出现）
     let sep = if env::OS == "windows" { ';' } else { ':' };
@@ -339,7 +345,10 @@ pub async fn get_launch_command(
     result.append(&mut game_args);
 
     // 版本隔离
-    let game_dir = if game.separated { &dir } else { game_path };
+    let game_dir = game.game_dir(game_path);
+    if game.instance_id.is_some() {
+        fs::create_dir_all(&game_dir)?;
+    }
 
     let os = if env::OS == "macOS" { "osx" } else { env::OS };
     let assets_root = game_path.join("assets").to_string_lossy().into_owned();
@@ -368,7 +377,7 @@ pub async fn get_launch_command(
             .replace("${natives_directory}", &natives_dir)
             .replace("${user_properties}", "{}")
             .replace("${user_type}", &String::from(account.account_type.clone()))
-            .replace("${version_name}", &game.version)
+            .replace("${version_name}", game.profile())
             .replace("${version_type}", game.game_type.as_str());
     }
 
@@ -387,7 +396,7 @@ pub async fn get_launch_command(
         .await?;
     }
 
-    let jar_path = dir.join(format!("{}.jar", game.version));
+    let jar_path = dir.join(format!("{}.jar", game.profile()));
     let (jar_needs, assets, libs) = tokio::join!(
         needs_redownload(&jar_path, mc_sha1.as_deref()),
         download_assets(game_path, &asset_index, "{assets_source}"),

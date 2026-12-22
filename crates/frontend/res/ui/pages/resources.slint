@@ -65,7 +65,7 @@ component ProjectItem inherits Rectangle {
         }
 
         Text {
-            text: project.author + " · " + project.downloads;
+            text: @tr("{}    Downloads: {}", project.author, project.downloads);
             opacity: 0.7;
             overflow: elide;
         }
@@ -286,8 +286,8 @@ export component ResourcesPage inherits VerticalBox {
                         spacing: StyleMetrics.layout-spacing;
 
                         if root.selected-project >= 0 && root.selected-project < root.results.length : Text {
-                            text: root.results[root.selected-project].author + " · "
-                                + (root.details.downloads != "" ? root.details.downloads : root.results[root.selected-project].downloads);
+                            text: @tr("{}    Downloads: {}", root.results[root.selected-project].author,
+                                root.details.downloads != "" ? root.details.downloads : root.results[root.selected-project].downloads);
                             opacity: 0.7;
                             wrap: word-wrap;
                         }

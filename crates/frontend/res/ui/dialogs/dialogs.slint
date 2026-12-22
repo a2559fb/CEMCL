@@ -1,4 +1,4 @@
-import { StandardButton, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { Button, StandardButton, StyleMetrics, VerticalBox } from "std-widgets.slint";
 import { TitleBar, WindowFrame } from "../components/components.slint";
 
 export { ForgeDownloadDialog } from "game/forge-download-dialog.slint";
@@ -6,7 +6,8 @@ export { MsgBoxDialog, MsgID } from "msg-box-dialog.slint";
 
 export enum AskID {
     DelAccConfirm,      // Confirm to delete an account
-    DelGameConfirm,     // Confirm to delete a game
+    DelGameConfirm,
+    DelVersionConfirm,
 }
 
 export component AskDialog inherits Dialog {
@@ -45,7 +46,7 @@ export component AskDialog inherits Dialog {
             }
 
             VerticalBox {
-                text := Text {}
+                text := Text { wrap: word-wrap; preferred-width: 400px; }
 
                 HorizontalLayout {
                     alignment: end;
@@ -55,7 +56,14 @@ export component AskDialog inherits Dialog {
                         kind: no;
                         clicked => root.close();
                     }
-                    StandardButton {
+                    if root.msgid == AskID.DelVersionConfirm: Button {
+                        text: @tr("Delete version and all instances");
+                        clicked => {
+                            root.yes-clicked();
+                            root.close();
+                        }
+                    }
+                    if root.msgid != AskID.DelVersionConfirm: StandardButton {
                         kind: yes;
                         clicked => {
                             root.yes-clicked();
@@ -73,8 +81,12 @@ export component AskDialog inherits Dialog {
             title-text: @tr("Delete Account");
         }
         DelGameConfirm when msgid == AskID.DelGameConfirm: {
-            text.text: @tr("All the files under this Minecraft installation's folder will be deleted. Continue?");
-            title-text: @tr("Delete Game");
+            text.text: @tr("Permanently delete this instance, including its saves, mods and settings?");
+            title-text: @tr("Delete instance");
+        }
+        DelVersionConfirm when msgid == AskID.DelVersionConfirm: {
+            text.text: @tr("Permanently delete version “{}” and all its instances? Mods and settings will be removed; private saves will be moved to the global saves folder without overwriting existing saves. This cannot be undone.", root.extra-str);
+            title-text: @tr("Delete version");
         }
     ]
 }

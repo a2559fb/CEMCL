@@ -16,6 +16,7 @@ use crate::{
 // UI -> App
 pub enum UICommand {
     Form(i32, FormCommand),
+    Instance(String, game::InstanceAction),
     CancelLogin,
     ClearGameCache,
     DelAccount(u32),
@@ -40,21 +41,21 @@ pub enum UICommand {
         i32,
         bool,
     ),
-    /// Source, kind, project id, version id, game index
+    /// Source, kind, project id, version id, stable instance ID
     DownloadResource(
         crate::resources::ResourceSource,
         crate::resources::ResourceKind,
         String,
         String,
-        i32,
+        String,
     ),
     OpenResourcePage(String),
     SetConfig(Box<Config>),
     SetDefaultJava(i32),
-    Start(u32, u32),
+    Start(u32, String),
     StopGame,
     SwitchAccount(u32),
-    SwitchGame(u32),
+    SwitchGame(String),
 }
 
 // App -> UI
@@ -72,6 +73,8 @@ pub enum UIUpdate {
     SetHomePageStatus(home::State),
     SetGameIndex(u32),
     SetGameList(Vec<MCInfo>),
+    Instance(String, Vec<(String, bool)>),
+    InstanceFailed(String),
     SetJavaIndex(i32),
     SetJavaList(Vec<JavaInfo>),
     SetJavaModel(Vec<JavaInfo>),
@@ -139,6 +142,18 @@ where
     }
 }
 
+// The installation list can be re-sorted before the runtime receives a command.
+fn i_instance_id(ui: &slint::Weak<ui::AppWindow>, index: i32) -> Option<String> {
+    let model = ui.upgrade()?.get_game_model();
+    Some(
+        model
+            .row_data(usize::try_from(index).ok()?)?
+            .row_data(0)?
+            .text
+            .into(),
+    )
+}
+
 pub struct AppWindow {
     ui: crate::ui::AppWindow,
     update_sender: tokio::sync::mpsc::UnboundedSender<UIUpdate>,
@@ -150,6 +165,7 @@ impl AppWindow {
         let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
         let (update_tx, mut update_rx) = tokio::sync::mpsc::unbounded_channel();
         let ui = ui::AppWindow::new()?;
+        game::bind_instances(&ui, cmd_tx.clone());
         let forge_download_dialog = Arc::new(Mutex::new(None));
         let msg_box_dialog = Arc::new(Mutex::new(None));
 
@@ -222,8 +238,12 @@ impl AppWindow {
         });
 
         let tx = cmd_tx.clone();
+        let weak = ui.as_weak();
         ui.on_start(move |acc_index, ver_index| {
-            if let Err(e) = tx.send(UICommand::Start(acc_index as u32, ver_index as u32)) {
+            let Some(id) = i_instance_id(&weak, ver_index) else {
+                return;
+            };
+            if let Err(e) = tx.send(UICommand::Start(acc_index as u32, id)) {
                 error!("{e}")
             }
         });
@@ -243,8 +263,12 @@ impl AppWindow {
         });
 
         let tx = cmd_tx.clone();
+        let weak = ui.as_weak();
         ui.on_switch_ver(move |index| {
-            if let Err(e) = tx.send(UICommand::SwitchGame(index as u32)) {
+            let Some(id) = i_instance_id(&weak, index) else {
+                return;
+            };
+            if let Err(e) = tx.send(UICommand::SwitchGame(id)) {
                 error!("{e}");
             }
         });
@@ -317,7 +341,11 @@ impl AppWindow {
         });
 
         let tx = cmd_tx.clone();
+        let weak = ui.as_weak();
         ui.on_download_resource(move |source, kind, project, version, instance| {
+            let Some(instance) = i_instance_id(&weak, instance) else {
+                return;
+            };
             let (Some(source), Some(kind)) = (
                 crate::resources::ResourceSource::from_index(source),
                 crate::resources::ResourceKind::from_index(kind),
@@ -452,17 +480,58 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
+            UIUpdate::Instance(id, files) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    if ui.get_instance_id() != id.as_str() {
+                        return;
+                    }
+                    ui.set_instance_mods(game::ui_mods(&ui, files));
+                    ui.set_instance_failed(false);
+                    ui.set_instance_busy(false);
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::InstanceFailed(id) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    if ui.get_instance_id() == id.as_str() {
+                        ui.set_instance_failed(true);
+                        ui.set_instance_busy(false);
+                    }
+                }) {
+                    error!("{e}")
+                }
+            }
             UIUpdate::SetGameList(list) => {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    let id = ui.get_instance_id();
+                    if let Some(game) = list.iter().find(|game| game.id == id.as_str()) {
+                        ui.set_instance_name(
+                            game.instance_name
+                                .as_deref()
+                                .map(Into::into)
+                                .unwrap_or_else(|| ui.get_default_instance_text()),
+                        );
+                        ui.set_instance_separated(game.separated);
+                    } else if ui.get_game_step() == ui::GameStep::Manage {
+                        ui.set_game_step(ui::GameStep::List);
+                    }
+                    let profiles_changed =
+                        ui.get_game_model().iter().zip(&list).any(|(row, game)| {
+                            row.row_data(4)
+                                .is_none_or(|cell| cell.text != game.profile.as_str())
+                        });
                     ui.set_game_model(ui_game_list(&list));
+                    let labels = ui_combo_box_list(&ui, &list);
                     let filters: Vec<_> = std::iter::once(ui.get_all_versions())
-                        .chain(list.iter().map(|game| game.version.clone().into()))
+                        .chain(labels.iter())
                         .collect();
                     // Instance indices are only valid while the list order stays the same.
-                    if ui
-                        .get_combo_box_model()
-                        .iter()
-                        .ne(filters.iter().skip(1).cloned())
+                    if profiles_changed
+                        || ui
+                            .get_combo_box_model()
+                            .iter()
+                            .ne(filters.iter().skip(1).cloned())
                     {
                         ui.set_resource_filter(0);
                         ui.set_resource_instance(-1);
@@ -472,7 +541,7 @@ impl AppWindow {
                         ui.set_resource_loading_versions(false);
                     }
                     ui.set_resource_filters(filters.as_slice().into());
-                    ui.set_combo_box_model(ui_combo_box_list(&list));
+                    ui.set_combo_box_model(labels);
                 }) {
                     error!("{e}")
                 }
@@ -577,7 +646,7 @@ impl AppWindow {
                     ui.set_resource_instance(instance);
                     ui.set_resource_versions(crate::resources::ui_resource_version_list(&list));
                     ui.set_resource_version_model(crate::resources::ui_resource_version_model(
-                        &list,
+                        &ui, &list,
                     ));
                     ui.set_resource_loading_versions(false);
                     ui.set_resource_selected_version(if list.is_empty() { -1 } else { 0 });

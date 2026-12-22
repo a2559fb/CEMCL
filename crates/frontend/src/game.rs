@@ -65,9 +65,24 @@ pub struct MCConfig {
 
 /// MC信息
 pub struct MCInfo {
+    /// Command key, not a display label.
+    pub id: String,
+    pub instance_name: Option<String>,
+    pub profile: String,
+    pub loader: String,
+    pub separated: bool,
     pub description: String,
     pub game_type: MCType,
     pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstanceAction {
+    Refresh,
+    Toggle(String),
+    Delete(String),
+    Update(String),
+    Dependencies(String),
 }
 
 impl MCType {
@@ -225,25 +240,162 @@ pub fn ui_mod_version_list(list: &[String]) -> ModelRc<ModelRc<StandardListViewI
 
 /// 获取ui用的game_list
 pub fn ui_game_list(game_list: &[MCInfo]) -> ModelRc<ModelRc<StandardListViewItem>> {
+    let mut counts = std::collections::HashMap::new();
+    for game in game_list {
+        *counts.entry(&game.version).or_insert(0usize) += 1;
+    }
     let rows = game_list
         .iter()
         .map(|game| {
             [
+                SharedString::from(game.id.as_str()),
                 SharedString::from(game.version.as_str()),
-                SharedString::from(game.game_type.as_str()),
                 SharedString::from(game.description.as_str()),
+                SharedString::from(if game.separated { "1" } else { "0" }),
+                SharedString::from(game.profile.as_str()),
+                SharedString::from(match game.loader.as_str() {
+                    "fabric" => "Fabric",
+                    "forge" => "Forge",
+                    "quilt" => "Quilt",
+                    "neoforge" => "NeoForge",
+                    other => other,
+                }),
+                SharedString::from(counts[&game.version].to_string()),
+                SharedString::from(game.instance_name.as_deref().unwrap_or_default()),
             ]
         })
         .collect();
     ModelRc::from(rc::Rc::new(FlatTableModel(rows)))
 }
 
-pub fn ui_combo_box_list(game_list: &[MCInfo]) -> ModelRc<SharedString> {
+pub fn ui_combo_box_list(ui: &ui::AppWindow, game_list: &[MCInfo]) -> ModelRc<SharedString> {
     let list: Vec<SharedString> = game_list
         .iter()
-        .map(|v| SharedString::from(v.version.as_str()))
+        .map(|v| match &v.instance_name {
+            Some(name) => {
+                ui.invoke_qualified_label(name.as_str().into(), v.version.as_str().into())
+            }
+            None => v.version.as_str().into(),
+        })
         .collect();
     ModelRc::from(rc::Rc::new(VecModel::from(list)))
+}
+
+pub fn bind_instances(ui: &ui::AppWindow, tx: UnboundedSender<UICommand>) {
+    let weak = ui.as_weak();
+    ui.on_group_index(move |id| {
+        weak.upgrade()
+            .and_then(|ui| {
+                ui.get_game_model()
+                    .iter()
+                    .position(|row| row.row_data(0).is_some_and(|cell| cell.text == id))
+            })
+            .map_or(-1, |i| i as i32)
+    });
+    let weak = ui.as_weak();
+    ui.on_filter_games(move |model, query, group, selected| {
+        let default_name = weak
+            .upgrade()
+            .map(|ui| ui.get_default_instance_text())
+            .unwrap_or_default();
+        let query = query.trim().to_lowercase();
+        let mut rows = Vec::new();
+        let mut indices = Vec::new();
+        let mut current = -1;
+        let parent = usize::try_from(group)
+            .ok()
+            .and_then(|i| model.row_data(i))
+            .and_then(|r| r.row_data(0))
+            .map(|c| c.text);
+        let first = (group >= 0).then_some(group as usize);
+        for index in first
+            .into_iter()
+            .chain((0..model.row_count()).filter(|i| Some(*i) != first))
+        {
+            let Some(row) = model.row_data(index) else {
+                continue;
+            };
+            let Some(id) = row.row_data(0) else { continue };
+            let Some(version) = row.row_data(1) else {
+                continue;
+            };
+            if (group < 0 && id.text != version.text)
+                || (group >= 0 && parent.as_ref() != Some(&version.text))
+            {
+                continue;
+            }
+            if !query.is_empty()
+                && !row
+                    .iter()
+                    .take(5)
+                    .any(|v| v.text.to_lowercase().contains(&query))
+            {
+                continue;
+            }
+            if selected == index as i32 {
+                current = rows.len() as i32;
+            }
+            indices.push(index as i32);
+            if group < 0 {
+                rows.push(row);
+            } else {
+                let name = if Some(index) == first {
+                    default_name.clone()
+                } else {
+                    row.row_data(7).unwrap_or_default().text
+                };
+                rows.push(ModelRc::new(FlatRowModel([
+                    name,
+                    row.row_data(2).unwrap_or_default().text,
+                ])));
+            }
+        }
+        ui::GameRows {
+            rows: ModelRc::new(VecModel::from(rows)),
+            indices: ModelRc::new(VecModel::from(indices)),
+            current,
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_instance(move |id, op, value| {
+        use ui::InstanceOp;
+        let action = match op {
+            InstanceOp::Refresh => InstanceAction::Refresh,
+            InstanceOp::Toggle => InstanceAction::Toggle(value.into()),
+            InstanceOp::Delete => InstanceAction::Delete(value.into()),
+            InstanceOp::Update => InstanceAction::Update(value.into()),
+            InstanceOp::Dependencies => InstanceAction::Dependencies(value.into()),
+        };
+        if let Err(e) = tx.send(UICommand::Instance(id.into(), action)) {
+            error!("{e}");
+            if let Some(ui) = weak.upgrade() {
+                ui.set_instance_busy(false);
+            }
+        }
+    });
+}
+
+pub(crate) fn ui_mods(
+    ui: &ui::AppWindow,
+    files: Vec<(String, bool)>,
+) -> ModelRc<ModelRc<StandardListViewItem>> {
+    let enabled = ui.get_enabled_text();
+    let disabled = ui.get_disabled_text();
+    let rows = files
+        .into_iter()
+        .map(|(file, active)| {
+            [
+                file.into(),
+                if active {
+                    enabled.clone()
+                } else {
+                    disabled.clone()
+                },
+                SharedString::from(if active { "1" } else { "0" }),
+            ]
+        })
+        .collect();
+    ModelRc::from(rc::Rc::new(FlatTableModel(rows)))
 }
 
 /// 获取ui用的download_game_list

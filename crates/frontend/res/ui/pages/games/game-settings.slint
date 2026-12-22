@@ -4,6 +4,7 @@ import { MCConfig } from "game-config.slint";
 
 export component GameSettings inherits ScrollView {
     in-out property <MCConfig> game-config;
+    in property <bool> force-separated;
     in-out property <[string]> java-combo-model;
 
     VerticalBox {
@@ -81,6 +82,7 @@ export component GameSettings inherits ScrollView {
                     colspan: 2;
                     text: @tr("Separated");
                     horizontal-stretch: 1;
+                    enabled: !root.force-separated;
                     checked <=> game-config.separated;
                 }
             }

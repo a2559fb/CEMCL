@@ -12,6 +12,8 @@ use std::{
 
 fn installation(version: &str, separated: bool) -> MCInstallation {
     MCInstallation {
+        instance_id: None,
+        loader_profile: None,
         description: String::new(),
         game_args: Vec::new(),
         game_type: MCType::Release,
@@ -86,6 +88,16 @@ fn walks_inherits_from_for_base_version() {
         game_path
             .join("versions")
             .join("fabric-loader-0.15.11-1.20.1")
+    );
+
+    let mut custom = installation("fabric-loader-0.15.11-1.20.1", false);
+    custom.instance_id = Some("world".into());
+    let info = instance_info(&custom, &game_path);
+    assert_eq!(info.mc_version.as_deref(), Some("1.20.1"));
+    assert_eq!(info.loader.as_deref(), Some("fabric"));
+    assert_eq!(
+        info.game_dir,
+        game_path.join("instances/fabric-loader-0.15.11-1.20.1/world")
     );
 
     let info = instance_info(&installation("1.20.1", false), &game_path);

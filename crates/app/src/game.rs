@@ -1,7 +1,11 @@
 //! 游戏版本管理：版本列表、添加游戏（含 Fabric/Quilt/Forge/NeoForge 安装）与相关界面状态
 
 use downloader::{TaskSetStatusInfo, taskset::TaskSetStatus};
-use frontend::{MsgID, UIUpdate, forms::FormUpdate, game::ModType};
+use frontend::{
+    MsgID, UIUpdate,
+    forms::FormUpdate,
+    game::{InstanceAction, ModType},
+};
 use log::error;
 use mc::{
     MCInstallation,
@@ -15,11 +19,17 @@ use std::{
     fs::{create_dir_all, exists, remove_dir_all},
     path::{Path, PathBuf},
     process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use crate::{
     LauncherError,
     java::JavaManager,
+    mods,
+    resources::{InstanceInfo, instance_info},
     tasks::TaskManager,
     ui::UiSender,
     version::{
@@ -79,6 +89,8 @@ struct PendingInstaller {
     id: String,
     /// 安装成功后要加入版本列表的安装信息（version 在安装完成后回填）
     installation: MCInstallation,
+    upgrade: Option<String>,
+    succeeded: Arc<AtomicBool>,
     /// 安装器写出的版本目录候选 id
     candidates: Vec<String>,
     /// 安装器继承的原版版本
@@ -96,6 +108,8 @@ fn i_installation(
     game_type: mc::MCType,
 ) -> MCInstallation {
     MCInstallation {
+        instance_id: None,
+        loader_profile: None,
         description: config.description.clone(),
         game_args: config.game_args.clone(),
         game_type,
@@ -162,16 +176,31 @@ impl GameManager {
         self.versions.get_config()
     }
 
+    pub fn active_versions(&self) -> impl Iterator<Item = &MCInstallation> {
+        self.versions
+            .get_version_list()
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| self.versions.active(*i as u32))
+            .map(|(_, v)| v)
+    }
+
     pub fn refresh_ui_version_list(&self) -> Result<(), LauncherError> {
-        self.ui.send(UIUpdate::SetGameList(
-            self.versions
-                .get_version_list()
-                .iter()
-                .map(|v| frontend_mc_info(v.clone()))
-                .collect(),
-        ))?;
-        self.ui
-            .send(UIUpdate::SetGameIndex(self.versions.get_current_index()))
+        let list: Vec<_> = self
+            .active_versions()
+            .cloned()
+            .map(frontend_mc_info)
+            .collect();
+        let current = self
+            .versions
+            .get_version_list()
+            .get(self.versions.get_current_index() as usize);
+        let selected = current
+            .map(MCInstallation::key)
+            .and_then(|key| list.iter().position(|item| item.id == key))
+            .unwrap_or(0);
+        self.ui.send(UIUpdate::SetGameList(list))?;
+        self.ui.send(UIUpdate::SetGameIndex(selected as u32))
     }
 
     pub fn switch_current(&mut self, index: u32) -> Result<(), LauncherError> {
@@ -179,13 +208,52 @@ impl GameManager {
     }
 
     // 安装器可能在编辑或确认删除期间改变排序，不能沿用打开页面时的行号。
-    fn i_version_index(&self, name: &str) -> Result<u32, LauncherError> {
+    pub fn i_version_index(&self, name: &str) -> Result<u32, LauncherError> {
         self.versions
             .get_version_list()
             .iter()
-            .position(|v| v.version == name)
+            .position(|v| v.key() == name)
             .map(|index| index as u32)
+            .filter(|index| self.versions.active(*index))
             .ok_or(LauncherError::OutOfRange)
+    }
+
+    pub fn instance(&self, id: &str) -> Result<InstanceInfo, LauncherError> {
+        Ok(instance_info(
+            self.version(self.i_version_index(id)?),
+            &self.get_config().path,
+        ))
+    }
+
+    pub fn create_instance(&mut self, group: &str, pattern: &str) -> Result<(), LauncherError> {
+        let source = self.i_version_index(group)?;
+        self.versions.add_auto_instance(source, pattern)?;
+        self.refresh_ui_version_list()
+    }
+
+    pub fn manage_instance(
+        &mut self,
+        id: &str,
+        action: InstanceAction,
+    ) -> Result<(), LauncherError> {
+        let info = self.instance(id)?;
+        match action {
+            InstanceAction::Toggle(file) => mods::change(&info.game_dir, &file, false)?,
+            InstanceAction::Delete(file) => mods::change(&info.game_dir, &file, true)?,
+            InstanceAction::Refresh => (),
+            InstanceAction::Update(_) | InstanceAction::Dependencies(_) => {
+                return Err(LauncherError::OutOfRange);
+            }
+        }
+        self.ui.send(UIUpdate::Instance(
+            id.to_owned(),
+            mods::list(&info.game_dir)?,
+        ))
+    }
+
+    pub fn del_version(&mut self, group: &str) -> Result<(), LauncherError> {
+        self.versions.del_version(group)?;
+        self.refresh_ui_version_list()
     }
 
     pub fn del_game(&mut self, name: &str) -> Result<(), LauncherError> {
@@ -205,10 +273,14 @@ impl GameManager {
     pub fn edit_game(
         &mut self,
         name: &str,
+        new_name: String,
         installation: frontend::game::MCConfig,
     ) -> Result<(), LauncherError> {
         let index = self.i_version_index(name)?;
         let mut version = self.versions.get(index).clone();
+        if version.instance_id.is_some() {
+            version.instance_id = Some(new_name);
+        }
         version.description = installation.description;
         version.game_args = installation.game_args;
         version.height = installation.height;
@@ -218,7 +290,7 @@ impl GameManager {
             None
         };
         version.jvm_args = installation.jvm_args;
-        version.separated = installation.separated;
+        version.separated = version.instance_id.is_some() || installation.separated;
         version.width = installation.width;
         version.wrapper = installation.wrapper;
         version.xms = installation.xms;
@@ -234,8 +306,11 @@ impl GameManager {
         game_path: &Path,
         java: &JavaManager,
     ) -> Result<FormUpdate, LauncherError> {
+        let mut profile = name;
         let config = if editing {
-            frontend_mc_config(self.version(self.i_version_index(name)?).clone())
+            let installation = self.version(self.i_version_index(name)?);
+            profile = installation.profile();
+            frontend_mc_config(installation.clone())
         } else {
             let defaults = self.versions.get_config();
             frontend::game::MCConfig {
@@ -244,7 +319,7 @@ impl GameManager {
                 height: defaults.height,
                 java_index: java.get_default().map(|i| i as i32).unwrap_or(-1),
                 jvm_args: Vec::new(),
-                separated: false,
+                separated: true,
                 width: defaults.width,
                 wrapper: defaults.wrapper.clone(),
                 xms: defaults.xms.clone(),
@@ -253,7 +328,7 @@ impl GameManager {
         };
         Ok(FormUpdate::Settings(
             Box::new(config),
-            java.info_list(game_path, Some(name)),
+            java.info_list(game_path, Some(profile)),
         ))
     }
 
@@ -348,6 +423,7 @@ impl GameManager {
         candidates: Vec<String>,
         mc_version: &str,
         task_info: LoaderTaskInfo,
+        upgrade: Option<&str>,
         config: &frontend::game::MCConfig,
         game_type: mc::MCType,
         game_path: &Path,
@@ -360,6 +436,11 @@ impl GameManager {
             )));
         }
 
+        if let Some(group) = upgrade
+            && let Some(id) = installed_profile(game_path, &candidates, mc_version)
+        {
+            return self.i_finish_loader(Some(group), i_installation(config, id, game_type));
+        }
         // 安装器按相对路径解析目标目录，必须用绝对路径并以其为工作目录。
         let game_path = std::path::absolute(game_path)?;
         let jar_path = std::path::absolute(&task_info.save_path)?;
@@ -378,6 +459,8 @@ impl GameManager {
 
         let game_dir = game_path.clone();
         let installer = jar_path.clone();
+        let succeeded = Arc::new(AtomicBool::new(false));
+        let result = succeeded.clone();
         let run = move || match Command::new(&java_path)
             .current_dir(&game_dir)
             .arg("-jar")
@@ -386,7 +469,7 @@ impl GameManager {
             .arg(&game_dir)
             .status()
         {
-            Ok(status) if status.success() => {}
+            Ok(status) if status.success() => result.store(true, Ordering::Release),
             Ok(status) => error!("Mod loader installer exited with {status}."),
             Err(e) => error!("Failed to run mod loader installer. Reason: {e}."),
         };
@@ -408,14 +491,87 @@ impl GameManager {
 
         // 记录待添加的安装信息，安装成功后再加入版本列表
         self.pending_installer = Some(PendingInstaller {
-            id: taskset,
+            id: taskset.clone(),
+            upgrade: upgrade.map(str::to_owned),
+            succeeded,
             installation: i_installation(config, String::new(), game_type),
             candidates,
             mc_version: mc_version.to_owned(),
             temp_dir,
             game_path,
         });
-        Ok(())
+        self.ui.send(UIUpdate::ShowForgeDownloadDialog(taskset))
+    }
+
+    fn i_finish_loader(
+        &mut self,
+        group: Option<&str>,
+        installation: MCInstallation,
+    ) -> Result<(), LauncherError> {
+        if let Some(group) = group {
+            let index = self.i_version_index(group)?;
+            self.versions.switch_loader(index, &installation.version)?;
+        } else {
+            self.add_installation(installation)?;
+        }
+        self.refresh_ui_version_list()
+    }
+
+    pub fn upgrading(&self, group: &str) -> bool {
+        self.pending_installer
+            .as_ref()
+            .and_then(|p| p.upgrade.as_deref())
+            == Some(group)
+    }
+
+    fn i_upgrade_source(&self, group: &str) -> Result<(String, ModType), LauncherError> {
+        let default = self.version(self.i_version_index(group)?);
+        if default.instance_id.is_some() || self.upgrading(group) {
+            return Err(LauncherError::FileBusy);
+        }
+        let info = self.instance(group)?;
+        let loader = match info.loader.as_deref() {
+            Some("fabric") => ModType::Fabric,
+            Some("quilt") => ModType::Quilt,
+            Some("forge") => ModType::Forge,
+            Some("neoforge") => ModType::NeoForge,
+            _ => return Err(LauncherError::GameConfigError),
+        };
+        Ok((
+            info.mc_version.ok_or(LauncherError::GameConfigError)?,
+            loader,
+        ))
+    }
+
+    pub async fn list_upgrades(&mut self, group: &str) -> Result<FormUpdate, LauncherError> {
+        let (mc, kind) = self.i_upgrade_source(group)?;
+        self.cache.clear();
+        self.add_mod_list(mc, kind).await
+    }
+
+    pub async fn install_upgrade(
+        &mut self,
+        group: &str,
+        index: u32,
+        game_path: &Path,
+        java: &JavaManager,
+        tasks: &TaskManager,
+    ) -> Result<(), LauncherError> {
+        let (mc, kind) = self.i_upgrade_source(group)?;
+        let default = self.version(self.i_version_index(group)?).clone();
+        let config = frontend_mc_config(default.clone());
+        let vanilla = i_installation(&config, mc, default.game_type);
+        self.i_install_loader(
+            vanilla,
+            kind,
+            index,
+            config,
+            game_path,
+            java,
+            tasks,
+            Some(group),
+        )
+        .await
     }
 
     pub async fn add_game(
@@ -448,114 +604,118 @@ impl GameManager {
 
         let vanilla = i_installation(&config, version.version.clone(), ver_type.clone());
 
+        self.add_installation(vanilla.clone())?;
+        self.refresh_ui_version_list()?;
         if let Some(filter) = mod_type {
-            // 两步执行：先添加原版，再添加 mod 版
-            self.add_installation(vanilla)?;
-            self.refresh_ui_version_list()?;
+            self.i_install_loader(
+                vanilla, filter, mod_index, config, game_path, java, tasks, None,
+            )
+            .await?;
+        }
+        self.cache.clear();
+        Ok(())
+    }
 
-            match filter {
-                ModType::Fabric => {
-                    let fabric = i_selected_loader(&self.cache.dl_fabric_list, name, mod_index)?;
+    #[allow(clippy::too_many_arguments)]
+    async fn i_install_loader(
+        &mut self,
+        version: MCInstallation,
+        filter: ModType,
+        mod_index: u32,
+        config: frontend::game::MCConfig,
+        game_path: &Path,
+        java: &JavaManager,
+        tasks: &TaskManager,
+        upgrade: Option<&str>,
+    ) -> Result<(), LauncherError> {
+        let name = version.version.as_str();
+        let ver_type = version.game_type.clone();
+        match filter {
+            ModType::Fabric => {
+                let fabric = i_selected_loader(&self.cache.dl_fabric_list, name, mod_index)?;
 
-                    download_fabric(game_path, &version.version, fabric.clone()).await?;
+                let mod_version = format!(
+                    "fabric-loader-{fabric_version}-{mc_version}",
+                    fabric_version = fabric.loader_version,
+                    mc_version = version.version,
+                );
 
-                    let mod_version = format!(
-                        "fabric-loader-{fabric_version}-{mc_version}",
-                        fabric_version = fabric.loader_version,
-                        mc_version = version.version,
-                    );
+                download_fabric(game_path, name, fabric.clone()).await?;
+                self.i_finish_loader(upgrade, i_installation(&config, mod_version, ver_type))?;
+            }
+            ModType::Quilt => {
+                let loader = i_selected_loader(&self.cache.dl_quilt_list, name, mod_index)?;
 
-                    // Fabric 无独立安装环节，直接添加
-                    let installation = i_installation(&config, mod_version, ver_type);
-                    self.add_installation(installation)?;
-                    self.refresh_ui_version_list()?;
+                // Quilt 无独立安装环节，profile json 就是安装结果
+                let mod_version = download_quilt(game_path, name, loader).await?;
+                self.i_finish_loader(upgrade, i_installation(&config, mod_version, ver_type))?;
+            }
+            ModType::Forge => {
+                let forge = i_selected_loader(&self.cache.dl_forge_list, name, mod_index)?.clone();
+
+                if !MCInstallation::valid_id(&forge.version)
+                    || (!forge.branch.is_empty() && !MCInstallation::valid_id(&forge.branch))
+                {
+                    return Err(LauncherError::GameConfigError);
                 }
-                ModType::Quilt => {
-                    let loader = i_selected_loader(&self.cache.dl_quilt_list, name, mod_index)?;
-
-                    // Quilt 无独立安装环节，profile json 就是安装结果
-                    let mod_version = download_quilt(game_path, &version.version, loader).await?;
-
-                    let installation = i_installation(&config, mod_version, ver_type);
-                    self.add_installation(installation)?;
-                    self.refresh_ui_version_list()?;
-                }
-                ModType::Forge => {
-                    let forge =
-                        i_selected_loader(&self.cache.dl_forge_list, name, mod_index)?.clone();
-
-                    let task_info =
-                        download_forge(&version.version, forge.clone(), "{forge_source}");
-                    // 现代 Forge 用 `-forge-`，旧版安装器写出 `-Forge<ver>-<mc>`
-                    let candidates = vec![
-                        format!(
-                            "{mc}-forge-{forge}",
-                            mc = version.version,
-                            forge = forge.version
-                        ),
-                        format!(
-                            "{mc}-Forge{forge}-{mc}",
-                            mc = version.version,
-                            forge = forge.version
-                        ),
-                        format!(
-                            "{mc}-forge{forge}-{mc}",
-                            mc = version.version,
-                            forge = forge.version
-                        ),
-                    ];
-                    let taskset = format!(
+                let task_info = download_forge(&version.version, forge.clone(), "{forge_source}");
+                // 现代 Forge 用 `-forge-`，旧版安装器写出 `-Forge<ver>-<mc>`
+                let candidates = vec![
+                    format!(
                         "{mc}-forge-{forge}",
                         mc = version.version,
                         forge = forge.version
-                    );
-
-                    self.start_installer(
-                        taskset,
-                        candidates,
-                        &version.version,
-                        task_info,
-                        &config,
-                        ver_type,
-                        game_path,
-                        java,
-                        tasks,
-                    )?;
-
-                    // 显示安装进度弹窗（技术 id，非用户文案）
-                    self.ui.send(UIUpdate::ShowForgeDownloadDialog(format!(
-                        "forge-{mc}-{forge}",
+                    ),
+                    format!(
+                        "{mc}-Forge{forge}-{mc}",
                         mc = version.version,
-                        forge = forge.version,
-                    )))?;
-                }
-                ModType::NeoForge => {
-                    let neoforge =
-                        i_selected_loader(&self.cache.dl_neoforge_list, name, mod_index)?.clone();
+                        forge = forge.version
+                    ),
+                    format!(
+                        "{mc}-forge{forge}-{mc}",
+                        mc = version.version,
+                        forge = forge.version
+                    ),
+                ];
+                let taskset = format!(
+                    "{mc}-forge-{forge}",
+                    mc = version.version,
+                    forge = forge.version
+                );
 
-                    let (mod_version, task_info) = neoforge_installer(&version.version, &neoforge)?;
-                    let taskset = format!("{mc}-{mod_version}", mc = version.version);
-
-                    self.start_installer(
-                        taskset,
-                        vec![mod_version.clone()],
-                        &version.version,
-                        task_info,
-                        &config,
-                        ver_type,
-                        game_path,
-                        java,
-                        tasks,
-                    )?;
-
-                    self.ui
-                        .send(UIUpdate::ShowForgeDownloadDialog(mod_version))?;
-                }
+                self.start_installer(
+                    taskset,
+                    candidates,
+                    &version.version,
+                    task_info,
+                    upgrade,
+                    &config,
+                    ver_type,
+                    game_path,
+                    java,
+                    tasks,
+                )?;
             }
-        } else {
-            // 无 mod loader，直接添加原版
-            self.add_installation(vanilla)?;
-            self.refresh_ui_version_list()?;
+            ModType::NeoForge => {
+                let neoforge =
+                    i_selected_loader(&self.cache.dl_neoforge_list, name, mod_index)?.clone();
+
+                let (mod_version, task_info) = neoforge_installer(&version.version, &neoforge)?;
+                let taskset = format!("{mc}-{mod_version}", mc = version.version);
+
+                self.start_installer(
+                    taskset,
+                    vec![mod_version],
+                    &version.version,
+                    task_info,
+                    upgrade,
+                    &config,
+                    ver_type,
+                    game_path,
+                    java,
+                    tasks,
+                )?;
+            }
         }
 
         self.cache.clear();
@@ -602,13 +762,17 @@ impl GameManager {
                     &pending.game_path,
                     &pending.candidates,
                     &pending.mc_version,
-                ) {
+                )
+                .filter(|_| {
+                    pending.succeeded.load(Ordering::Acquire)
+                        && std::path::absolute(&self.get_config().path)
+                            .is_ok_and(|root| root == pending.game_path)
+                }) {
                     Some(id) => {
                         let mut installation = pending.installation;
                         installation.version = id;
-                        self.add_installation(installation)?;
-                        self.refresh_ui_version_list()?;
                         self.ui.send(UIUpdate::QuitForgeDownloadDialog)?;
+                        self.i_finish_loader(pending.upgrade.as_deref(), installation)?;
                     }
                     None => {
                         self.ui.send(UIUpdate::QuitForgeDownloadDialog)?;

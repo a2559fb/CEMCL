@@ -55,7 +55,17 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
   新增字段检查旧配置缺项时的默认值、读写往返、`From` 双向转换、运行时应用和设置页绑定。
   游戏默认值还涉及 `version.rs` 中的 `ConfigMC`，镜像和并发设置还涉及 `downloader::Config`。
 - [VersionManager](crates/app/src/version.rs) 管理 `versions.json` 和游戏目录的
-  `launcher_profiles.json`。加载时核对 `versions/<版本>/<版本>.json`，按版本名排序并按名称恢复当前项。
+  `launcher_profiles.json`。`MCInstallation::id()` 为列表、命令和配置键，按 ID 排序并恢复当前项。
+  `version` 为稳定版本组名，缺少 `instance_id` 的项为不可改名的默认实例。子实例字段优先继承默认实例，再继承全局配置。
+  关闭默认实例隔离时保留所有配置，仅向界面、资源页和启动入口提供活动实例；注意界面索引与持久化索引不同。
+  `game_dir` 统一计算工作目录；自定义实例隔离在 `instances/<版本>/<实例名>`，每个版本独立编号和去重。
+  命令与持久化用 `key()`，不从显示文本反推标识；首页显示版本号或“实例名（版本号）”，实例列表用“默认”或实例名。
+  自定义实例在编辑页改名，按原复合键定位，同步迁移目录、更新配置键并按新键恢复选择。默认实例不能单独删除。
+  整组删除须在实例列表按版本名二次确认，包含暂停实例；保留共享根目录、其他版本及被引用的物理版本和父版本。
+  删除前把各实例独立 `saves` 移到游戏根目录 `saves`，重名自动编号且不覆盖；未隔离默认实例的共享存档不搬动。
+  目录暂存和存档搬移在配置保存失败时一起回滚。
+  `profile()` 为实际启动版本，切换加载器时按同一 MC 版本和加载器系列自动安装并验证，成功才更新整组绑定。
+  仅用于切换的 profile 带 `.cemcl-loader` 标志，扫描时不重复生成卡片。
   可继承的字符串、列表、数值按字段处理缺省、`null` 和空值，保存时省略与默认值相同的覆盖项。
   **Java 索引 0 有效**，未选择在 Rust 中为 `None`，传给对应的 Slint 选择器时为 `-1`。
 - [JavaManager](crates/app/src/java.rs) 管理 `java.json`、默认项和自动检测。自动检测只取
@@ -72,6 +82,9 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
   区分搜索筛选条件与下载目标实例。按来源、类别、项目查缓存，再匹配文件版本。
   用 `instance_info` 计算目录，只取远端文件名的末段，分别放入 `mods`、`shaderpacks`、`modpacks`。
   整合包下载不等于完成安装。携带可用的 SHA-1 和大小，交给现有任务系统。
+- [mods.rs](crates/app/src/mods.rs) 以实例目录的 `.jar` 与 `.jar.disabled` 为准，不跨实例共享副本。
+  [mod_updates.rs](crates/app/src/mod_updates.rs) 通过 SHA-512 向 Modrinth 识别文件，递归解析必需前置，
+  检查固定版本与冲突，暂存校验后再提交。运行游戏、下载到该目录或更新期间避免并发修改。
 - [LaunchManager](crates/app/src/launch.rs) 编排启动前账号刷新、准备、下载进度和进程启动。
   Minecraft 参数与资源清单由 `mc` 构建。更改加载器时同时核对安装产物、父版本继承与实际启动参数。
 
@@ -117,7 +130,7 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
   仅消息、确认和安装进度保留独立窗口。
 - 添加账号、添加 Java、添加与编辑游戏通过 [forms.rs](crates/frontend/src/forms.rs) 收发带请求编号的
   `UICommand::Form` 和 `UIUpdate::Form`。返回或切换选项后丢弃过期响应，成功才退出表单。
-  添加游戏先选版本和加载器，再与编辑页共用配置表单。编辑和确认删除时按版本名定位。
+  添加游戏先选版本和加载器，再与编辑页共用配置表单。编辑和确认删除时按实例键定位。游戏先按版本卡片分组，再按实例展示；实例页直接创建实例和切换整组加载器，管理页仅处理模组。
 - 颜色用 `Palette`，常规间距用 `StyleMetrics.layout-spacing`，外边距用 `StyleMetrics.layout-padding`。
   卡片用 `RoundedBackground` 或 `Palette.control-background` 配 8px 圆角。
   复用 `Title`、`SubTitle`、`SectionTitle` 区分层级，避免复制字号、字重和主题色。
@@ -206,6 +219,7 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 | 文档 | `git diff --check`，检查新增文件、相对链接、命令路径和文档中的行为描述 |
 | Rust 通用 | `cargo fmt --all -- --check`、`cargo check --workspace`、`cargo test --workspace` |
 | 版本与 Java | `cargo test -p app --test version --test java_manager --test java_remap --test version_java` |
+| 实例与模组 | `cargo test -p app --test instances --test mods --test mod_updates` |
 | 资源与加载器 | `cargo test -p app --test resources`、`cargo test -p mc --test manifest_loaders --test loader_launch` |
 | 下载与校验 | `cargo test -p downloader -p utils`、`cargo test -p mc --test download` |
 | 账号皮肤 | `cargo test -p mc --test skin`，检查缓存命中、离线回退和高缩放显示 |

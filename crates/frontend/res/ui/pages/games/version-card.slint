@@ -1,0 +1,83 @@
+import { Palette, StyleMetrics } from "std-widgets.slint";
+
+export component VersionCard inherits Rectangle {
+    in property <string> version;
+    in property <string> profile;
+    in property <string> loader;
+    in property <string> count;
+    in property <string> description;
+    in property <bool> selected;
+    callback clicked <=> area.clicked;
+
+    accessible-role: button;
+    accessible-label: root.version;
+    accessible-action-default => { root.clicked(); }
+    horizontal-stretch: 1;
+    height: card.height + StyleMetrics.layout-spacing;
+    card := Rectangle {
+        width: 100%;
+        height: content.preferred-height;
+        border-radius: 8px;
+        background: root.selected ? Palette.alternate-background : Palette.control-background;
+        border-width: root.selected ? 1px : 0px;
+        border-color: Palette.accent-background;
+        content := HorizontalLayout {
+            padding: StyleMetrics.layout-padding;
+            spacing: StyleMetrics.layout-padding;
+            Rectangle {
+                width: 40px;
+                min-height: 40px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 40px;
+                    border-radius: 8px;
+                    background: root.selected ? Palette.accent-background : Palette.alternate-background;
+                    Path {
+                        x: 10px;
+                        y: 9px;
+                        width: 20px;
+                        height: 22px;
+                        stroke-width: 1.5px;
+                        stroke: root.selected ? Palette.accent-foreground : Palette.foreground;
+                        commands: "M10 0 L20 5 L20 17 L10 22 L0 17 L0 5 Z M0 5 L10 10 L20 5 M10 10 L10 22 M5 2.5 L15 7.5";
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text { text: root.version; font-weight: 700; overflow: elide; }
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+                    Text {
+                        text: root.profile != root.version ? root.profile : root.loader == "" ? @tr("Vanilla") : root.loader;
+                        horizontal-stretch: 1;
+                        opacity: 0.7;
+                        overflow: elide;
+                    }
+                    Text { text: @tr("Instances: {}", root.count); opacity: 0.7; }
+                }
+                if root.description != "": Text { text: root.description; overflow: elide; }
+            }
+            Rectangle {
+                width: 14px;
+                Path {
+                    width: 6px;
+                    height: 12px;
+                    x: 4px;
+                    y: (parent.height - self.height) / 2;
+                    stroke-width: 1.5px;
+                    stroke: Palette.foreground;
+                    opacity: area.has-hover ? 1 : 0.55;
+                    commands: "M0 0 L6 6 L0 12";
+                }
+            }
+        }
+        area := TouchArea { mouse-cursor: pointer; }
+    }
+    states [
+        pressed when area.pressed: { card.opacity: 0.75; }
+        hover when area.has-hover: { card.border-width: 1px; }
+    ]
+}

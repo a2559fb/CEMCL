@@ -101,6 +101,12 @@ impl TaskSet {
         }
     }
 
+    pub(crate) fn writes_under(&self, path: &std::path::Path) -> bool {
+        self.tasks
+            .iter()
+            .any(|task| task.save_path.starts_with(path))
+    }
+
     /// 一次遍历汇总按大小的状态、按数量的状态以及字节进度
     pub fn snapshot(&self) -> (TaskSetStatus, TaskSetStatus, (u64, u64)) {
         const UNKNOWN_TASK_SIZE_ESTIMATE: u64 = 1024 * 1024;

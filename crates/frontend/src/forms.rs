@@ -17,11 +17,15 @@ pub enum FormCommand {
     AddJava(String),
     GetVersions(Option<MCType>),
     GetLoaders(String, ModType),
+    CreateInstance(String, String),
+    ListUpgrades(String),
+    InstallUpgrade(String, u32),
     /// 版本名、是否编辑已安装的版本
     GetSettings(String, bool),
     AddGame(String, Option<ModType>, u32, Box<MCConfig>),
-    EditGame(String, Box<MCConfig>),
+    EditGame(String, String, Box<MCConfig>),
     DelGame(String),
+    DelVersion(String),
 }
 
 pub enum FormUpdate {
@@ -99,6 +103,18 @@ pub(crate) fn bind(ui: &ui::AppWindow, tx: UnboundedSender<UICommand>) {
             }
         }
     });
+    ui.on_create_instance({
+        let send = send.clone();
+        move |id, group, pattern| send(id, CreateInstance(group.into(), pattern.into()))
+    });
+    ui.on_list_upgrades({
+        let send = send.clone();
+        move |id, group| send(id, ListUpgrades(group.into()))
+    });
+    ui.on_install_upgrade({
+        let send = send.clone();
+        move |id, group, index| send(id, InstallUpgrade(group.into(), index as u32))
+    });
     ui.on_load_settings({
         let send = send.clone();
         move |id, version, editing| send(id, GetSettings(version.into(), editing))
@@ -119,7 +135,16 @@ pub(crate) fn bind(ui: &ui::AppWindow, tx: UnboundedSender<UICommand>) {
     });
     ui.on_edit_game({
         let send = send.clone();
-        move |id, version, config| send(id, EditGame(version.into(), Box::new(config.into())))
+        move |id, version, name, config| {
+            send(
+                id,
+                EditGame(
+                    version.into(),
+                    name.trim().to_owned(),
+                    Box::new(config.into()),
+                ),
+            )
+        }
     });
     let weak = ui.as_weak();
     ui.on_del_game(move |version| {
@@ -131,6 +156,24 @@ pub(crate) fn bind(ui: &ui::AppWindow, tx: UnboundedSender<UICommand>) {
         }) {
             error!("{e}");
         }
+    });
+    let weak = ui.as_weak();
+    ui.on_del_version(move |token, group| {
+        let weak = weak.clone();
+        if let Err(e) = msg_box::ask_box(
+            msg_box::AskID::DelVersionConfirm(group.to_string()),
+            move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.invoke_version_delete_confirmed(token, group.clone());
+                }
+            },
+        ) {
+            error!("{e}");
+        }
+    });
+    ui.on_confirm_delete_version({
+        let send = send.clone();
+        move |id, group| send(id, DelVersion(group.into()))
     });
     ui.on_confirm_delete(move |id, version| send(id, DelGame(version.into())));
 }
@@ -185,19 +228,32 @@ pub fn apply(ui: &ui::AppWindow, id: i32, result: FormUpdate) {
                 ui.set_game_java_choices(items.as_slice().into());
                 // 从配置页退回重选时保留草稿，只刷新 Java 兼容性。
                 if !ui.get_game_ready() {
-                    ui.set_game_config((*config).into());
+                    let mut config = *config;
+                    if ui.get_game_step() == ui::GameStep::Edit && ui.get_custom_edit() {
+                        config.separated = true;
+                    }
+                    ui.set_game_config(config.into());
                     ui.set_game_ready(true);
                 }
             }
             Saved => {
-                ui.set_game_step(ui::GameStep::List);
+                let group = ui.get_group_id();
+                let return_to_group = matches!(
+                    ui.get_game_step(),
+                    ui::GameStep::Edit | ui::GameStep::Instances | ui::GameStep::SwitchLoader
+                ) && ui.invoke_group_index(group) >= 0;
+                ui.set_game_step(if return_to_group {
+                    ui::GameStep::Instances
+                } else {
+                    ui::GameStep::List
+                });
                 ui.set_game_ready(false);
                 ui.set_game_versions(Default::default());
                 ui.set_game_loaders(Default::default());
                 ui.set_game_java_choices(Default::default());
             }
             Failed if ui.get_game_step() == ui::GameStep::Edit && !ui.get_game_ready() => {
-                ui.set_game_step(ui::GameStep::List);
+                ui.set_game_step(ui::GameStep::Instances);
             }
             _ => {}
         }

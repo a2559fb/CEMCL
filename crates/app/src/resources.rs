@@ -434,6 +434,21 @@ impl ResourceManager {
             .file_name()
             .ok_or(LauncherError::FileNotFound)?;
         let save_path = dir.join(filename);
+        if tasks.downloader().writes_under(&save_path) {
+            return Err(LauncherError::FileBusy);
+        }
+        if kind == ResourceKind::Mod {
+            if dir.is_symlink() || save_path.is_symlink() {
+                return Err(LauncherError::Mod(
+                    "Unexpected symlink in mods directory".into(),
+                ));
+            }
+            let mut disabled = save_path.clone().into_os_string();
+            disabled.push(".disabled");
+            if Path::new(&disabled).try_exists()? {
+                return Err(LauncherError::FileAlreadyExists);
+            }
+        }
         create_dir_all(&dir)?;
 
         let mut task = TaskInfo::new(
@@ -448,7 +463,7 @@ impl ResourceManager {
         );
         task.expected_size = file.size;
 
-        let id = format!("resource-{project}-{version}");
+        let id = format!("resource-{}-{project}-{version}", installation.key());
         tasks.downloader().add_taskset(id.clone(), vec![task]);
         tasks.downloader().start_taskset(id)?;
         Ok(())
@@ -918,11 +933,11 @@ fn i_resource_version(file: &ResourceFile) -> ResourceVersion {
 
 /// 所选实例的游戏目录与用于过滤的版本信息
 pub fn instance_info(installation: &MCInstallation, game_path: &Path) -> InstanceInfo {
-    let version_dir = game_path.join("versions").join(&installation.version);
-    let mut mc_version =
-        looks_like_mc_version(&installation.version).then(|| installation.version.clone());
-    let mut loader = loader_from_id(&installation.version).map(str::to_string);
-    let mut path = version_dir.join(format!("{}.json", installation.version));
+    let profile = installation.profile();
+    let version_dir = game_path.join("versions").join(profile);
+    let mut mc_version = looks_like_mc_version(profile).then(|| profile.to_owned());
+    let mut loader = loader_from_id(profile).map(str::to_string);
+    let mut path = version_dir.join(format!("{profile}.json"));
 
     // profile JSON 通过 inheritsFrom 指向原版；沿链找到原版 id（仅解析 id 与 inheritsFrom 字段）
     for depth in 0..8 {
@@ -956,11 +971,7 @@ pub fn instance_info(installation: &MCInstallation, game_path: &Path) -> Instanc
     InstanceInfo {
         mc_version,
         loader,
-        game_dir: if installation.separated {
-            version_dir
-        } else {
-            game_path.to_path_buf()
-        },
+        game_dir: installation.game_dir(game_path),
     }
 }
 

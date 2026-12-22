@@ -270,7 +270,11 @@ impl ConfigManager {
     ) -> Result<(), LauncherError> {
         self.general = config.general.into();
         downloader.set_config(ConfigDL::from(config.dl).into());
-        versions.set_config(config.mc.into());
+        // The settings page edits general.game_path. Instance management must use the
+        // same root as resource downloads and launching, even before a restart.
+        let mut mc = ConfigMC::from(config.mc);
+        mc.path.clone_from(&self.general.game_path);
+        versions.set_config(mc);
         self.save(downloader, versions)
     }
 

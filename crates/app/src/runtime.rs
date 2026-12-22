@@ -6,6 +6,7 @@
 use frontend::{
     UICommand, UIUpdate,
     forms::{FormCommand, FormUpdate},
+    game::InstanceAction,
 };
 use log::error;
 use mc::MCInstallation;
@@ -29,6 +30,9 @@ pub struct AppRuntime {
     games: GameManager,
     java_manager: JavaManager,
     launch: LaunchManager,
+    // Keep task broadcasts, cancellation and process exit notifications responsive during resolution.
+    mod_job: tokio::task::JoinSet<Result<(), LauncherError>>,
+    updating: Option<String>,
     resources: ResourceManager,
     tasks: TaskManager,
     ui: UiSender,
@@ -58,6 +62,8 @@ impl AppRuntime {
             games,
             java_manager,
             launch: LaunchManager::new(ui.clone()),
+            mod_job: tokio::task::JoinSet::new(),
+            updating: None,
             resources,
             tasks,
             ui,
@@ -72,9 +78,60 @@ impl AppRuntime {
         self.games.refresh_ui_version_list()
     }
 
+    fn check_idle(&self, dir: &std::path::Path) -> Result<(), LauncherError> {
+        if self.launch.uses_dir(&std::path::absolute(dir)?)
+            || self.tasks.downloader().writes_under(&dir.join("mods"))
+            || self
+                .updating
+                .as_deref()
+                .is_some_and(|id| self.games.instance(id).is_ok_and(|i| i.game_dir == dir))
+        {
+            return Err(LauncherError::FileBusy);
+        }
+        Ok(())
+    }
+
+    fn instance_command(&mut self, id: &str, action: InstanceAction) -> Result<(), LauncherError> {
+        if !matches!(action, InstanceAction::Refresh) {
+            self.check_idle(&self.games.instance(id)?.game_dir)?;
+        }
+        let update = matches!(action, InstanceAction::Update(_));
+        match action {
+            InstanceAction::Update(file) | InstanceAction::Dependencies(file) => {
+                if self.updating.is_some() {
+                    return Err(LauncherError::FileBusy);
+                }
+                let instance = self.games.instance(id)?;
+                if !crate::mods::list(&instance.game_dir)?
+                    .iter()
+                    .any(|(name, _)| name == &file)
+                {
+                    return Err(LauncherError::FileNotFound);
+                }
+                self.updating = Some(id.to_owned());
+                self.mod_job.spawn(async move {
+                    crate::mod_updates::resolve(&instance, &file, update).await
+                });
+                Ok(())
+            }
+            _ => self.games.manage_instance(id, action),
+        }
+    }
+
+    fn instance_failed(&self, id: String, err: LauncherError) -> Result<(), LauncherError> {
+        error!("{err}");
+        self.ui.send(UIUpdate::InstanceFailed(id))?;
+        let (msg, detail) = err.ui_msg();
+        self.ui.send(UIUpdate::ShowMsgBox(msg, detail))
+    }
+
     /// 分发 UI 命令；具体业务由各 manager 处理
     async fn handle(&mut self, cmd: UICommand) -> Result<(), LauncherError> {
         match cmd {
+            UICommand::Instance(id, action) => match self.instance_command(&id, action) {
+                Ok(()) => Ok(()),
+                Err(err) => self.instance_failed(id, err),
+            },
             UICommand::Form(id, command) => match self.handle_form(command).await {
                 Ok(result) => self.ui.send(UIUpdate::Form(id, result)),
                 Err(e) => {
@@ -127,19 +184,20 @@ impl AppRuntime {
                     .await
             }
             UICommand::GetResourceVersions(source, kind, project, preferred, automatic) => {
-                if !automatic && (preferred < 0 || preferred as usize >= self.games.version_count())
+                if !automatic
+                    && (preferred < 0 || preferred as usize >= self.games.active_versions().count())
                 {
                     return Err(LauncherError::OutOfRange);
                 }
-                let mut candidates: Vec<_> = (0..self.games.version_count() as i32)
-                    .filter(|&i| automatic || i == preferred)
-                    .map(|i| {
+                let mut candidates: Vec<_> = self
+                    .games
+                    .active_versions()
+                    .enumerate()
+                    .filter(|(i, _)| automatic || *i as i32 == preferred)
+                    .map(|(i, game)| {
                         (
-                            i,
-                            instance_info(
-                                self.games.version(i as u32),
-                                &self.config.general().game_path,
-                            ),
+                            i as i32,
+                            instance_info(game, &self.config.general().game_path),
                         )
                     })
                     .collect();
@@ -154,13 +212,20 @@ impl AppRuntime {
                 Ok(())
             }
             UICommand::DownloadResource(source, kind, project, version, instance) => {
-                let installation = self.resource_instance(instance)?;
+                let installation = self.games.version(self.games.i_version_index(&instance)?);
+                if kind == frontend::resources::ResourceKind::Mod {
+                    let dir = installation.game_dir(&self.config.general().game_path);
+                    if self.launch.uses_dir(&std::path::absolute(&dir)?) || self.updating.is_some()
+                    {
+                        return Err(LauncherError::FileBusy);
+                    }
+                }
                 self.resources.download(
                     source,
                     kind,
                     &project,
                     &version,
-                    &installation,
+                    installation,
                     &self.config.general().game_path,
                     &self.tasks,
                 )
@@ -171,7 +236,13 @@ impl AppRuntime {
                 self.games.version_manager_mut(),
             ),
             UICommand::SetDefaultJava(index) => self.java_manager.set_default_from_ui(index),
-            UICommand::Start(acc_index, ver_index) => {
+            UICommand::Start(acc_index, id) => {
+                let ver_index = self.games.i_version_index(&id)?;
+                let installation = self.games.version(ver_index);
+                if self.games.upgrading(&installation.version) {
+                    return Err(LauncherError::FileBusy);
+                }
+                self.check_idle(&installation.game_dir(&self.config.general().game_path))?;
                 self.launch
                     .start(
                         acc_index,
@@ -189,7 +260,9 @@ impl AppRuntime {
                 Ok(())
             }
             UICommand::SwitchAccount(index) => self.account_manager.switch_current(index),
-            UICommand::SwitchGame(index) => self.games.switch_current(index),
+            UICommand::SwitchGame(id) => {
+                self.games.switch_current(self.games.i_version_index(&id)?)
+            }
         }
     }
 
@@ -220,6 +293,16 @@ impl AppRuntime {
                 self.games
                     .remap_java_indices(&self.java_manager.take_index_map())?;
             }
+            FormCommand::CreateInstance(group, pattern) => {
+                self.games.create_instance(&group, &pattern)?
+            }
+            FormCommand::ListUpgrades(group) => return self.games.list_upgrades(&group).await,
+            FormCommand::InstallUpgrade(group, index) => {
+                self.check_group(&group)?;
+                self.games
+                    .install_upgrade(&group, index, game_path, &self.java_manager, &self.tasks)
+                    .await?;
+            }
             FormCommand::GetVersions(filter) => {
                 return self.games.add_game_list(filter, game_path).await;
             }
@@ -244,17 +327,73 @@ impl AppRuntime {
                     )
                     .await?;
             }
-            FormCommand::EditGame(version, config) => self.games.edit_game(&version, *config)?,
-            FormCommand::DelGame(version) => self.games.del_game(&version)?,
+            FormCommand::EditGame(version, name, config) => {
+                self.check_group(&version)?;
+                if self
+                    .games
+                    .version(self.games.i_version_index(&version)?)
+                    .instance_id
+                    .as_ref()
+                    .is_some_and(|old| old != &name)
+                    && self
+                        .tasks
+                        .downloader()
+                        .writes_under(&self.games.instance(&version)?.game_dir)
+                {
+                    return Err(LauncherError::FileBusy);
+                }
+                self.games.edit_game(&version, name, *config)?;
+            }
+            FormCommand::DelGame(version) => {
+                self.check_group(&version)?;
+                if self
+                    .tasks
+                    .downloader()
+                    .writes_under(&self.games.instance(&version)?.game_dir)
+                {
+                    return Err(LauncherError::FileBusy);
+                }
+                self.games.del_game(&version)?;
+            }
+            FormCommand::DelVersion(group) => {
+                self.check_group(&group)?;
+                // Include paused instances and non-mod downloads in the deletion guard.
+                for dir in [
+                    game_path.join("versions").join(&group),
+                    game_path.join("instances").join(&group),
+                ] {
+                    if self.tasks.downloader().writes_under(&dir) {
+                        return Err(LauncherError::FileBusy);
+                    }
+                }
+                self.games.del_version(&group)?;
+            }
         }
         Ok(FormUpdate::Saved)
     }
 
-    fn resource_instance(&self, index: i32) -> Result<MCInstallation, LauncherError> {
-        if index < 0 || index as usize >= self.games.version_count() {
-            return Err(LauncherError::OutOfRange);
+    fn check_group(&self, id: &str) -> Result<(), LauncherError> {
+        let game = self.games.version(self.games.i_version_index(id)?);
+        if self.games.upgrading(&game.version) {
+            return Err(LauncherError::FileBusy);
         }
-        Ok(self.games.version(index as u32).clone())
+        for v in self
+            .games
+            .active_versions()
+            .filter(|v| v.version == id || v.key() == id)
+        {
+            self.check_idle(&v.game_dir(&self.config.general().game_path))?;
+        }
+        Ok(())
+    }
+
+    fn resource_instance(&self, index: i32) -> Result<MCInstallation, LauncherError> {
+        let index = usize::try_from(index).map_err(|_| LauncherError::OutOfRange)?;
+        self.games
+            .active_versions()
+            .nth(index)
+            .cloned()
+            .ok_or(LauncherError::OutOfRange)
     }
 
     fn refresh_ui_info(&self) -> Result<(), LauncherError> {
@@ -306,6 +445,13 @@ impl AppRuntime {
             .ok_or(LauncherError::ChannelNotFound)?;
         loop {
             tokio::select! {
+                Some(result) = self.mod_job.join_next(), if self.updating.is_some() => {
+                    let id = self.updating.take().ok_or(LauncherError::Unknown)?;
+                    let result = result.map_err(|e| LauncherError::Mod(e.to_string()))
+                        .and_then(|r| r)
+                        .and_then(|_| self.games.manage_instance(&id, InstanceAction::Refresh));
+                    if let Err(err) = result { self.instance_failed(id, err)?; }
+                },
                 Some(cmd) = cmd_receiver.recv() => {
                     if let Err(e) = self.handle(cmd).await {
                         error!("{e}");
@@ -332,7 +478,11 @@ impl AppRuntime {
                 info = self.tasks.recv() => {
                     let info = info?;
                     self.tasks.handle_broadcast(info.clone())?;
-                    self.games.handle_download_status(&info)?;
+                    if let Err(e) = self.games.handle_download_status(&info) {
+                        error!("{e}");
+                        let (msgid, detail) = e.ui_msg();
+                        self.ui.send(UIUpdate::ShowMsgBox(msgid, detail))?;
+                    }
                     if let Err(e) = self.launch.handle_download_status(&info, &self.config) {
                         error!("{e}");
                         let (msgid, detail) = e.ui_msg();

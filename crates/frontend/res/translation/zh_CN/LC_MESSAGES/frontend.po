@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-14 09:41+0000\n"
+"POT-Creation-Date: 2026-12-22 05:12+0000\n"
 "PO-Revision-Date: 2026-04-10 18:06+0800\n"
 "Last-Translator:  <fmn_tzx@outlook.com>\n"
 "Language-Team: Chinese (simplified) <i18n-zh@googlegroups.com>\n"
@@ -62,72 +62,72 @@ msgctxt "Account"
 msgid "Other"
 msgstr "其他账号"
 
-#: pages/accounts/accounts.slint:59
+#: pages/accounts/accounts.slint:62
 msgctxt "AccountsPage"
 msgid "No accounts yet"
 msgstr "尚未添加账号"
 
-#: pages/accounts/accounts.slint:63
+#: pages/accounts/accounts.slint:66
 msgctxt "AccountsPage"
 msgid "Add an offline or Microsoft account to get started."
 msgstr "请先添加离线账号或微软账号。"
 
-#: pages/accounts/accounts.slint:72 pages/accounts/accounts.slint:184
+#: pages/accounts/accounts.slint:75 pages/accounts/accounts.slint:187
 msgctxt "AccountsPage"
 msgid "Add"
 msgstr "添加"
 
-#: pages/accounts/accounts.slint:97
+#: pages/accounts/accounts.slint:100
 msgctxt "AccountsPage"
 msgid "Edit"
 msgstr "编辑"
 
-#: pages/accounts/accounts.slint:105
+#: pages/accounts/accounts.slint:108
 msgctxt "AccountsPage"
 msgid "Switch"
 msgstr "切换"
 
-#: pages/accounts/accounts.slint:118
+#: pages/accounts/accounts.slint:121
 msgctxt "AccountsPage"
 msgid "Edit {}"
 msgstr "编辑"
 
-#: pages/accounts/accounts.slint:121 pages/accounts/accounts.slint:227
+#: pages/accounts/accounts.slint:124 pages/accounts/accounts.slint:236
 msgctxt "AccountsPage"
 msgid "Name"
 msgstr "用户名"
 
-#: pages/accounts/accounts.slint:135 pages/accounts/accounts.slint:237
+#: pages/accounts/accounts.slint:138 pages/accounts/accounts.slint:246
 msgctxt "AccountsPage"
 msgid "UUID"
 msgstr "UUID"
 
-#: pages/accounts/accounts.slint:148
+#: pages/accounts/accounts.slint:151
 msgctxt "AccountsPage"
 msgid "Token"
 msgstr "Token"
 
-#: pages/accounts/accounts.slint:166
+#: pages/accounts/accounts.slint:169
 msgctxt "AccountsPage"
 msgid "Delete"
 msgstr "删除"
 
-#: pages/accounts/accounts.slint:206
+#: pages/accounts/accounts.slint:209
 msgctxt "AccountsPage"
 msgid "Add an Account"
 msgstr "添加账号"
 
-#: pages/accounts/accounts.slint:223
+#: pages/accounts/accounts.slint:232
 msgctxt "AccountsPage"
 msgid "Offline Account"
 msgstr "离线账号"
 
-#: pages/accounts/accounts.slint:250
+#: pages/accounts/accounts.slint:259
 msgctxt "AccountsPage"
 msgid "Add Offline Account"
 msgstr "添加离线账号"
 
-#: pages/accounts/accounts.slint:265
+#: pages/accounts/accounts.slint:274
 msgctxt "AccountsPage"
 msgid "Microsoft Account"
 msgstr "微软账号"
@@ -139,47 +139,47 @@ msgid ""
 "login will finish automatically."
 msgstr "验证码将自动复制。在浏览器中完成登录后，启动器会自动完成登录。"
 
-#: pages/accounts/accounts.slint:287
-msgctxt "AccountsPage"
-msgid "Verification Code"
-msgstr "验证码"
-
-#: pages/accounts/accounts.slint:291
-msgctxt "AccountsPage"
-msgid "Code"
-msgstr "验证码"
-
-#: pages/accounts/accounts.slint:301
-msgctxt "AccountsPage"
-msgid "URL"
-msgstr "链接"
-
-#: pages/accounts/accounts.slint:311
-msgctxt "AccountsPage"
-msgid "Waiting for sign-in to complete in your browser..."
-msgstr "正在等待浏览器中完成登录..."
-
-#: pages/accounts/accounts.slint:275
+#: pages/accounts/accounts.slint:284
 msgctxt "AccountsPage"
 msgid "Please wait..."
 msgstr "请稍候…"
 
-#: pages/accounts/accounts.slint:285
+#: pages/accounts/accounts.slint:294
 msgctxt "AccountsPage"
 msgid "Open in Web Browser"
 msgstr "在浏览器中打开"
 
-#: pages/accounts/accounts.slint:291
+#: pages/accounts/accounts.slint:300
 msgctxt "AccountsPage"
 msgid "Finish Login"
 msgstr "完成登录"
 
-#: pages/home.slint:44
+#: pages/accounts/accounts.slint:310
+msgctxt "AccountsPage"
+msgid "Verification Code"
+msgstr "验证码"
+
+#: pages/accounts/accounts.slint:314
+msgctxt "AccountsPage"
+msgid "Code"
+msgstr "验证码"
+
+#: pages/accounts/accounts.slint:324
+msgctxt "AccountsPage"
+msgid "URL"
+msgstr "链接"
+
+#: pages/accounts/accounts.slint:334
+msgctxt "AccountsPage"
+msgid "Waiting for sign-in to complete in your browser..."
+msgstr "正在等待浏览器中完成登录..."
+
+#: pages/home.slint:46
 msgctxt "HomePage"
 msgid "Downloading"
 msgstr "下载中"
 
-#: pages/home.slint:48
+#: pages/home.slint:50
 msgctxt "HomePage"
 msgid "Launching"
 msgstr "启动中"
@@ -274,132 +274,182 @@ msgctxt "JavaPage"
 msgid "Cancel"
 msgstr "取消"
 
-#: pages/games.slint:36
+#: pages/games.slint:45
 msgctxt "VersionTable"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: pages/games.slint:106 pages/games.slint:166 pages/games.slint:187
+#: pages/games.slint:113
 msgctxt "GamesPage"
-msgid "Version"
-msgstr "版本"
+msgid "{} ({} {})"
+msgstr "{}（{} {}）"
 
-#: pages/games.slint:107 pages/games.slint:166
+#: pages/games.slint:157
 msgctxt "GamesPage"
-msgid "Type"
-msgstr "类型"
+msgid "Search games"
+msgstr "搜索游戏"
 
-#: pages/games.slint:108
-msgctxt "GamesPage"
-msgid "Description"
-msgstr "备注"
-
-#: pages/games.slint:121 pages/games.slint:253
+#: pages/games.slint:160 pages/games.slint:248 pages/games.slint:453
 msgctxt "GamesPage"
 msgid "Add"
 msgstr "添加"
 
-#: pages/games.slint:131
+#: pages/games.slint:208
+msgctxt "GamesPage"
+msgid "Delete version"
+msgstr "删除版本"
+
+#: pages/games.slint:213 pages/games.slint:306
+msgctxt "GamesPage"
+msgid "Switch loader"
+msgstr "切换加载器"
+
+#: pages/games.slint:231 pages/games.slint:424 pages/games.slint:430
+msgctxt "GamesPage"
+msgid "Instance name"
+msgstr "实例名称"
+
+#: pages/games.slint:232
+msgctxt "GamesPage"
+msgid "Description"
+msgstr "备注"
+
+#: pages/games.slint:241
+msgctxt "GamesPage"
+msgid ""
+"Isolation is disabled. Enable it in the default instance’s settings to add "
+"instances."
+msgstr ""
+"版本隔离已关闭，其他实例已暂停使用，数据仍保留。可编辑默认实例重新开启隔离。"
+
+#: pages/games.slint:253
 msgctxt "GamesPage"
 msgid "Edit"
 msgstr "编辑"
 
-#: pages/games.slint:149
+#: pages/games.slint:265
 msgctxt "GamesPage"
-msgid "Add a Game"
-msgstr "添加游戏"
+msgid "Manage"
+msgstr "管理"
 
-#: pages/games.slint:159
+#: pages/games.slint:281
 msgctxt "GamesPage"
-msgid "Minecraft Version"
-msgstr "Minecraft 版本"
+msgid "Switch loader for {}"
+msgstr "为 {} 切换加载器"
 
-#: pages/games.slint:162
+#: pages/games.slint:290
 msgctxt "GamesPage"
-msgid "All"
-msgstr "全部"
+msgid ""
+"The selected loader will be installed for all instances of this version. "
+"Mods and saves are kept."
+msgstr "所选加载器将自动安装并应用于此版本的所有实例，模组和存档将保留。"
 
-#: pages/games.slint:162
+#: pages/games.slint:294 pages/games.slint:354 pages/games.slint:375
 msgctxt "GamesPage"
-msgid "Release"
-msgstr "稳定版"
+msgid "Version"
+msgstr "版本"
 
-#: pages/games.slint:162
-msgctxt "GamesPage"
-msgid "Snapshot"
-msgstr "快照版"
-
-#: pages/games.slint:162
-msgctxt "GamesPage"
-msgid "Old Alpha"
-msgstr "远古 Alpha 版"
-
-#: pages/games.slint:162
-msgctxt "GamesPage"
-msgid "Old Beta"
-msgstr "远古 Beta 版"
-
-#: pages/games.slint:169 pages/games.slint:192
+#: pages/games.slint:297 pages/games.slint:357 pages/games.slint:380
 msgctxt "GamesPage"
 msgid "No versions available"
 msgstr "暂无可用版本"
 
-#: pages/games.slint:178
-msgctxt "GamesPage"
-msgid "Mod Loader"
-msgstr "模组加载器"
-
-#: pages/games.slint:181
-msgctxt "GamesPage"
-msgid "None"
-msgstr "无"
-
-#: pages/games.slint:187
-msgctxt "GamesPage"
-msgid "Modified"
-msgstr "修改日期"
-
-#: pages/games.slint:191
-msgctxt "GamesPage"
-msgid "Select a Minecraft version first"
-msgstr "请先选择 Minecraft 版本"
-
-#: pages/games.slint:192
-msgctxt "GamesPage"
-msgid "Vanilla Minecraft"
-msgstr "原版 Minecraft"
-
-#: pages/games.slint:200
+#: pages/games.slint:302 pages/games.slint:388
 msgctxt "GamesPage"
 msgid "Retry"
 msgstr "重试"
 
-#: pages/games.slint:207
+#: pages/games.slint:337
+msgctxt "GamesPage"
+msgid "Add a Game"
+msgstr "添加游戏"
+
+#: pages/games.slint:347
+msgctxt "GamesPage"
+msgid "Minecraft Version"
+msgstr "Minecraft 版本"
+
+#: pages/games.slint:350
+msgctxt "GamesPage"
+msgid "All"
+msgstr "全部"
+
+#: pages/games.slint:350
+msgctxt "GamesPage"
+msgid "Release"
+msgstr "稳定版"
+
+#: pages/games.slint:350
+msgctxt "GamesPage"
+msgid "Snapshot"
+msgstr "快照版"
+
+#: pages/games.slint:350
+msgctxt "GamesPage"
+msgid "Old Alpha"
+msgstr "远古 Alpha 版"
+
+#: pages/games.slint:350
+msgctxt "GamesPage"
+msgid "Old Beta"
+msgstr "远古 Beta 版"
+
+#: pages/games.slint:354
+msgctxt "GamesPage"
+msgid "Type"
+msgstr "类型"
+
+#: pages/games.slint:366
+msgctxt "GamesPage"
+msgid "Mod Loader"
+msgstr "模组加载器"
+
+#: pages/games.slint:369
+msgctxt "GamesPage"
+msgid "None"
+msgstr "无"
+
+#: pages/games.slint:375
+msgctxt "GamesPage"
+msgid "Modified"
+msgstr "修改日期"
+
+#: pages/games.slint:379
+msgctxt "GamesPage"
+msgid "Select a Minecraft version first"
+msgstr "请先选择 Minecraft 版本"
+
+#: pages/games.slint:380
+msgctxt "GamesPage"
+msgid "Vanilla Minecraft"
+msgstr "原版 Minecraft"
+
+#: pages/games.slint:395
 msgctxt "GamesPage"
 msgid "Next"
 msgstr "下一步"
 
-#: pages/games.slint:224
+#: pages/games.slint:412
 msgctxt "GamesPage"
 msgid "Edit {}"
 msgstr "编辑 {}"
 
-#: pages/games.slint:225
+#: pages/games.slint:413
 msgctxt "GamesPage"
 msgid "Add {}"
 msgstr "添加 {}"
 
-#: pages/games.slint:239
+#: pages/games.slint:439
 msgctxt "GamesPage"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: pages/games.slint:247
+#: pages/games.slint:447
 msgctxt "GamesPage"
-msgid "Delete"
-msgstr "删除"
+msgid "Delete instance"
+msgstr "删除实例"
 
-#: pages/games.slint:253
+#: pages/games.slint:453
 msgctxt "GamesPage"
 msgid "Save"
 msgstr "保存"
@@ -604,171 +654,279 @@ msgctxt "SettingsPage"
 msgid "Credits:\n"
 msgstr "鸣谢：\n"
 
-#: pages/resources.slint:192
+#: pages/resources.slint:68
+msgctxt "ProjectItem"
+msgid "{}    Downloads: {}"
+msgstr "{}    下载量：{}"
+
+#: pages/resources.slint:189
 msgctxt "ResourcesPage"
 msgid "Mods"
 msgstr "模组"
 
-#: pages/resources.slint:192
+#: pages/resources.slint:189
 msgctxt "ResourcesPage"
 msgid "Modpacks"
 msgstr "整合包"
 
-#: pages/resources.slint:192
+#: pages/resources.slint:189
 msgctxt "ResourcesPage"
 msgid "Shaders"
 msgstr "光影"
 
-#: pages/resources.slint:219
+#: pages/resources.slint:216
 msgctxt "ResourcesPage"
 msgid "Search mods, modpacks and shaders"
 msgstr "搜索模组、整合包与光影"
 
-#: pages/resources.slint:226
+#: pages/resources.slint:223
 msgctxt "ResourcesPage"
 msgid "Search"
 msgstr "搜索"
 
-#: pages/resources.slint:233 pages/resources.slint:360
+#: pages/resources.slint:230 pages/resources.slint:355
 msgctxt "ResourcesPage"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: pages/resources.slint:233
+#: pages/resources.slint:230
 msgctxt "ResourcesPage"
 msgid "No results"
 msgstr "没有结果"
 
-#: pages/resources.slint:300
+#: pages/resources.slint:289
+msgctxt "ResourcesPage"
+msgid "{}    Downloads: {}"
+msgstr "{}    下载量：{}"
+
+#: pages/resources.slint:296
 msgctxt "ResourcesPage"
 msgid "Loaders: {0}"
 msgstr "加载器：{0}"
 
-#: pages/resources.slint:305
+#: pages/resources.slint:301
 msgctxt "ResourcesPage"
 msgid "Categories: {0}"
 msgstr "分类：{0}"
 
-#: pages/resources.slint:310
+#: pages/resources.slint:306
 msgctxt "ResourcesPage"
 msgid "Updated: {0}"
 msgstr "更新时间：{0}"
 
-#: pages/resources.slint:315
+#: pages/resources.slint:311
 msgctxt "ResourcesPage"
 msgid "License: {0}"
 msgstr "许可证：{0}"
 
-#: pages/resources.slint:330
+#: pages/resources.slint:326
 msgctxt "ResourcesPage"
 msgid "Versions"
 msgstr "版本"
 
-#: pages/resources.slint:335
+#: pages/resources.slint:331
 msgctxt "ResourcesPage"
 msgid "Instance"
 msgstr "游戏实例"
 
-#: pages/resources.slint:355
+#: pages/resources.slint:350
 msgctxt "ResourcesPage"
 msgid "Add a Minecraft version to download resources."
 msgstr "请先添加 Minecraft 版本以启用资源下载。"
 
-#: pages/resources.slint:364
+#: pages/resources.slint:359
 msgctxt "ResourcesPage"
 msgid "No compatible versions"
 msgstr "没有兼容的资源版本"
 
-#: pages/resources.slint:377
+#: pages/resources.slint:372
 msgctxt "ResourcesPage"
 msgid "File: {0}"
 msgstr "文件：{0}"
 
-#: pages/resources.slint:382
+#: pages/resources.slint:377
 msgctxt "ResourcesPage"
 msgid "Size: {0}"
 msgstr "大小：{0}"
 
-#: pages/resources.slint:386
+#: pages/resources.slint:381
 msgctxt "ResourcesPage"
 msgid "Game versions: {0}"
 msgstr "游戏版本：{0}"
 
-#: pages/resources.slint:400
+#: pages/resources.slint:395
 msgctxt "ResourcesPage"
 msgid "Description"
 msgstr "介绍"
 
-#: pages/resources.slint:413
+#: pages/resources.slint:408
 msgctxt "ResourcesPage"
 msgid ""
 "Downloads go to the selected instance's mods, shaderpacks or modpacks folder."
 msgstr "下载文件会保存到所选实例的 mods、shaderpacks 或 modpacks 目录。"
 
-#: pages/resources.slint:423
+#: pages/resources.slint:418
 msgctxt "ResourcesPage"
 msgid "Open project page"
 msgstr "打开项目页面"
 
-#: pages/resources.slint:429
+#: pages/resources.slint:424
 msgctxt "ResourcesPage"
 msgid "Download"
 msgstr "下载"
 
-#: pages/games/game-settings.slint:14
+#: pages/games/game-settings.slint:15
 msgctxt "GameSettings"
 msgid "Customize"
 msgstr "自定义"
 
-#: pages/games/game-settings.slint:16
+#: pages/games/game-settings.slint:17
 msgctxt "GameSettings"
 msgid "Window height"
 msgstr "窗口高度"
 
-#: pages/games/game-settings.slint:23
+#: pages/games/game-settings.slint:24
 msgctxt "GameSettings"
 msgid "Window width"
 msgstr "窗口宽度"
 
-#: pages/games/game-settings.slint:30
+#: pages/games/game-settings.slint:31
 msgctxt "GameSettings"
 msgid "Description"
 msgstr "备注"
 
-#: pages/games/game-settings.slint:37
+#: pages/games/game-settings.slint:38
 msgctxt "GameSettings"
 msgid "Game args"
 msgstr "游戏参数"
 
-#: pages/games/game-settings.slint:44
+#: pages/games/game-settings.slint:45
 msgctxt "GameSettings"
 msgid "Java version"
 msgstr "Java 版本"
 
-#: pages/games/game-settings.slint:52
+#: pages/games/game-settings.slint:53
 msgctxt "GameSettings"
 msgid "JVM args"
 msgstr "JVM 参数"
 
-#: pages/games/game-settings.slint:59
+#: pages/games/game-settings.slint:60
 msgctxt "GameSettings"
 msgid "Wrapper"
 msgstr "封装器"
 
-#: pages/games/game-settings.slint:66
+#: pages/games/game-settings.slint:67
 msgctxt "GameSettings"
 msgid "Minimum memory"
 msgstr "最小分配内存"
 
-#: pages/games/game-settings.slint:73
+#: pages/games/game-settings.slint:74
 msgctxt "GameSettings"
 msgid "Maximum memory"
 msgstr "最大分配内存"
 
-#: pages/games/game-settings.slint:82
+#: pages/games/game-settings.slint:83
 msgctxt "GameSettings"
 msgid "Separated"
 msgstr "版本隔离"
+
+#: pages/games/instance.slint:33
+msgctxt "InstancePage"
+msgid ""
+"These mods are shared. Changes affect all instances using this directory."
+msgstr "这些模组由多个实例共享。修改会影响使用此目录的所有实例。"
+
+#: pages/games/instance.slint:41
+msgctxt "InstancePage"
+msgid "Mod file"
+msgstr "模组文件"
+
+#: pages/games/instance.slint:41
+msgctxt "InstancePage"
+msgid "Status"
+msgstr "状态"
+
+#: pages/games/instance.slint:48
+msgctxt "InstancePage"
+msgid "Loading..."
+msgstr "加载中..."
+
+#: pages/games/instance.slint:49
+msgctxt "InstancePage"
+msgid "Operation failed. Refresh to check the mod list."
+msgstr "操作失败，请刷新查看模组列表。"
+
+#: pages/games/instance.slint:50
+msgctxt "InstancePage"
+msgid "Update complete for the selected mod and its required dependencies."
+msgstr "所选模组及其必需前置的更新已完成。"
+
+#: pages/games/instance.slint:51
+msgctxt "InstancePage"
+msgid "Required dependencies checked and installed."
+msgstr "已检查并补齐必需前置。"
+
+#: pages/games/instance.slint:52
+msgctxt "InstancePage"
+msgid "No mods. Use Resources to download mods for this instance."
+msgstr "暂无模组，可前往资源页为该实例下载模组。"
+
+#: pages/games/instance.slint:53
+msgctxt "InstancePage"
+msgid ""
+"Updates and dependencies use Modrinth and send file hashes for "
+"identification."
+msgstr "更新和安装前置时会将文件哈希值发送至 Modrinth 以识别模组。"
+
+#: pages/games/instance.slint:58
+msgctxt "InstancePage"
+msgid "Delete {}?"
+msgstr "确定删除 {} 吗？"
+
+#: pages/games/instance.slint:62
+msgctxt "InstancePage"
+msgid "Cancel"
+msgstr "取消"
+
+#: pages/games/instance.slint:64 pages/games/instance.slint:85
+msgctxt "InstancePage"
+msgid "Delete"
+msgstr "删除"
+
+#: pages/games/instance.slint:75
+msgctxt "InstancePage"
+msgid "Refresh"
+msgstr "刷新"
+
+#: pages/games/instance.slint:80
+msgctxt "InstancePage"
+msgid "Disable"
+msgstr "禁用"
+
+#: pages/games/instance.slint:80
+msgctxt "InstancePage"
+msgid "Enable"
+msgstr "启用"
+
+#: pages/games/instance.slint:94
+msgctxt "InstancePage"
+msgid "Update"
+msgstr "更新"
+
+#: pages/games/instance.slint:99
+msgctxt "InstancePage"
+msgid "Install dependencies"
+msgstr "安装前置"
+
+#: pages/games/version-card.slint:54
+msgctxt "VersionCard"
+msgid "Vanilla"
+msgstr "原版"
+
+#: pages/games/version-card.slint:59
+msgctxt "VersionCard"
+msgid "Instances: {}"
+msgstr "{} 个实例"
 
 #: dialogs/game/forge-download-dialog.slint:5
 msgctxt "ForgeDownloadDialog"
@@ -790,39 +948,58 @@ msgctxt "ForgeDownloadDialog"
 msgid "Cancel"
 msgstr "取消"
 
-#: dialogs/dialogs.slint:72
+#: dialogs/dialogs.slint:60
+msgctxt "AskDialog"
+msgid "Delete version and all instances"
+msgstr "删除版本及全部实例"
+
+#: dialogs/dialogs.slint:80
 msgctxt "AskDialog"
 msgid "Are you sure to delete this account?"
 msgstr "你确定要删除这个账号吗？"
 
-#: dialogs/dialogs.slint:73
+#: dialogs/dialogs.slint:81
 msgctxt "AskDialog"
 msgid "Delete Account"
 msgstr "删除账号"
 
-#: dialogs/dialogs.slint:76
+#: dialogs/dialogs.slint:84
 msgctxt "AskDialog"
 msgid ""
-"All the files under this Minecraft installation's folder will be deleted. "
-"Continue?"
-msgstr "此游戏目录下的所有文件将被删除。确认继续？"
+"Permanently delete this instance, including its saves, mods and settings?"
+msgstr "确定要永久删除此实例及其存档、模组和配置吗？"
 
-#: dialogs/dialogs.slint:77
+#: dialogs/dialogs.slint:85
 msgctxt "AskDialog"
-msgid "Delete Game"
-msgstr "删除游戏"
+msgid "Delete instance"
+msgstr "删除实例"
 
-#: dialogs/msg-box-dialog.slint:34 dialogs/msg-box-dialog.slint:60
+#: dialogs/dialogs.slint:88
+msgctxt "AskDialog"
+msgid ""
+"Permanently delete version “{}” and all its instances? Mods and settings "
+"will be removed; private saves will be moved to the global saves folder "
+"without overwriting existing saves. This cannot be undone."
+msgstr ""
+"确定永久删除版本“{}”及其全部实例吗？模组和配置会被删除，独立存档会移到全局 "
+"saves 目录且不覆盖已有存档。此操作无法撤销。"
+
+#: dialogs/dialogs.slint:89
+msgctxt "AskDialog"
+msgid "Delete version"
+msgstr "删除版本"
+
+#: dialogs/msg-box-dialog.slint:37 dialogs/msg-box-dialog.slint:63
 msgctxt "MsgBoxDialog"
 msgid "Error"
 msgstr "错误"
 
-#: dialogs/msg-box-dialog.slint:73
+#: dialogs/msg-box-dialog.slint:80
 msgctxt "MsgBoxDialog"
 msgid "Details: {0}"
 msgstr "详细信息：{0}"
 
-#: dialogs/msg-box-dialog.slint:92
+#: dialogs/msg-box-dialog.slint:101
 msgctxt "MsgBoxDialog"
 msgid ""
 "Failed to load the account list: the account configuration file is invalid. "
@@ -830,105 +1007,110 @@ msgid ""
 msgstr ""
 "无法加载账号列表：账号配置文件无效。请检查 account.json 或重新添加账号。"
 
-#: dialogs/msg-box-dialog.slint:95
+#: dialogs/msg-box-dialog.slint:104
 msgctxt "MsgBoxDialog"
 msgid "No login session was found. Please log in again."
 msgstr "未找到登录会话。请重新登录。"
 
-#: dialogs/msg-box-dialog.slint:98
+#: dialogs/msg-box-dialog.slint:107
 msgctxt "MsgBoxDialog"
 msgid ""
 "The network client returned an error. Check the download source settings and "
 "retry."
 msgstr "网络客户端返回错误。请检查下载源设置后重试。"
 
-#: dialogs/msg-box-dialog.slint:101
+#: dialogs/msg-box-dialog.slint:110
 msgctxt "MsgBoxDialog"
 msgid ""
 "Connection failed. Check your network connection and the download source "
 "settings."
 msgstr "连接失败。请检查网络连接和下载源设置。"
 
-#: dialogs/msg-box-dialog.slint:104
+#: dialogs/msg-box-dialog.slint:113
 msgctxt "MsgBoxDialog"
 msgid "The target directory is not empty. Choose an empty directory."
 msgstr "目标目录非空。请选择一个空目录。"
 
-#: dialogs/msg-box-dialog.slint:107
+#: dialogs/msg-box-dialog.slint:116
 msgctxt "MsgBoxDialog"
 msgid ""
 "Download failed. Check your network connection and the download source "
 "settings, then retry."
 msgstr "下载失败。请检查网络连接和下载源设置后重试。"
 
-#: dialogs/msg-box-dialog.slint:110
+#: dialogs/msg-box-dialog.slint:119
 msgctxt "MsgBoxDialog"
 msgid "The target file already exists. Delete or rename it and retry."
 msgstr "目标文件已存在。请删除或重命名后重试。"
 
-#: dialogs/msg-box-dialog.slint:113
+#: dialogs/msg-box-dialog.slint:122
 msgctxt "MsgBoxDialog"
 msgid "A file is in use by another program. Close the program and retry."
 msgstr "文件正被其他程序占用。请关闭该程序后重试。"
 
-#: dialogs/msg-box-dialog.slint:116
+#: dialogs/msg-box-dialog.slint:125
 msgctxt "MsgBoxDialog"
 msgid "A required file was not found. It may have been moved or deleted."
 msgstr "找不到所需文件。该文件可能已被移动或删除。"
 
-#: dialogs/msg-box-dialog.slint:127
+#: dialogs/msg-box-dialog.slint:128
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Minecraft version configuration is invalid. Re-add the version or check "
 "its JSON file."
 msgstr "Minecraft 版本配置无效。请重新添加该版本或检查其 JSON 文件。"
 
-#: dialogs/msg-box-dialog.slint:130
+#: dialogs/msg-box-dialog.slint:131
+msgctxt "MsgBoxDialog"
+msgid "Could not complete the instance or mod operation. See details below."
+msgstr "实例或模组操作失败，具体原因见下方详情。"
+
+#: dialogs/msg-box-dialog.slint:134
 msgctxt "MsgBoxDialog"
 msgid ""
 "Minecraft exited unexpectedly. Check the exit code and recent log output "
 "below."
 msgstr "Minecraft 异常退出。请查看下方的退出码和最近日志输出。"
 
-#: dialogs/msg-box-dialog.slint:133
+#: dialogs/msg-box-dialog.slint:137
 msgctxt "MsgBoxDialog"
 msgid ""
 "Failed to initialize the launcher. Check your configuration files or data "
 "directory permissions."
 msgstr "启动器初始化失败。请检查配置文件或数据目录权限。"
 
-#: dialogs/msg-box-dialog.slint:122
+#: dialogs/msg-box-dialog.slint:140
 msgctxt "MsgBoxDialog"
 msgid "The operation was interrupted."
 msgstr "操作已中断。"
 
-#: dialogs/msg-box-dialog.slint:125
+#: dialogs/msg-box-dialog.slint:143
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Java path configuration is invalid. Check the configured Java "
 "installation path."
 msgstr "Java 路径配置无效。请检查已配置的 Java 安装路径。"
 
-#: dialogs/msg-box-dialog.slint:128
+#: dialogs/msg-box-dialog.slint:146
 msgctxt "MsgBoxDialog"
 msgid "No Java executable was found at the configured path."
 msgstr "在配置的路径下找不到 Java 可执行文件。"
 
-#: dialogs/msg-box-dialog.slint:131
+#: dialogs/msg-box-dialog.slint:149
 msgctxt "MsgBoxDialog"
 msgid ""
 "The Java release file is invalid. Check the Java installation or reinstall "
 "Java."
 msgstr "Java 的 release 文件无效。请检查 Java 安装或重新安装 Java。"
 
-#: dialogs/msg-box-dialog.slint:134
+#: dialogs/msg-box-dialog.slint:152
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher configuration (config.json) is invalid. Fix or delete it and "
 "restart the launcher."
 msgstr "启动器配置（config.json）无效。请修复或删除该文件后重启启动器。"
 
-#: dialogs/msg-box-dialog.slint:137
+#: dialogs/msg-box-dialog.slint:155
 msgctxt "MsgBoxDialog"
 msgid ""
 "Failed to install the mod loader. The installer did not finish successfully; "
@@ -937,111 +1119,201 @@ msgstr ""
 "Mod 加载器安装失败。安装程序未成功完成，请检查日志以及所选 Java 版本能否运行"
 "安装程序。"
 
-#: dialogs/msg-box-dialog.slint:140
+#: dialogs/msg-box-dialog.slint:158
 msgctxt "MsgBoxDialog"
 msgid "The saved login data is invalid. Please log in again."
 msgstr "已保存的登录数据无效。请重新登录。"
 
-#: dialogs/msg-box-dialog.slint:143
+#: dialogs/msg-box-dialog.slint:161
 msgctxt "MsgBoxDialog"
 msgid "The network is unavailable. Check your network connection."
 msgstr "网络不可用。请检查网络连接。"
 
-#: dialogs/msg-box-dialog.slint:146
+#: dialogs/msg-box-dialog.slint:164
 msgctxt "MsgBoxDialog"
 msgid ""
 "Permission denied. Check the permissions of the launcher data directory."
 msgstr "权限不足。请检查启动器数据目录的权限。"
 
-#: dialogs/msg-box-dialog.slint:149
+#: dialogs/msg-box-dialog.slint:167
 msgctxt "MsgBoxDialog"
 msgid "A network request failed. Check your network connection and retry."
 msgstr "网络请求失败。请检查网络连接后重试。"
 
-#: dialogs/msg-box-dialog.slint:152
+#: dialogs/msg-box-dialog.slint:170
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal communication failed. Please restart the launcher."
 msgstr "启动器内部通信失败。请重启启动器。"
 
-#: dialogs/msg-box-dialog.slint:155
+#: dialogs/msg-box-dialog.slint:173
 msgctxt "MsgBoxDialog"
 msgid ""
 "The launcher's internal state synchronization failed. Please retry or "
 "restart the launcher."
 msgstr "启动器内部状态同步失败。请重试或重启启动器。"
 
-#: dialogs/msg-box-dialog.slint:158
+#: dialogs/msg-box-dialog.slint:176
 msgctxt "MsgBoxDialog"
 msgid "The selected item no longer exists. Refresh the list and try again."
 msgstr "所选项目已不存在。请刷新列表后重试。"
 
-#: dialogs/msg-box-dialog.slint:161
+#: dialogs/msg-box-dialog.slint:179
 msgctxt "MsgBoxDialog"
 msgid "The download task was not found. It may have finished or been removed."
 msgstr "找不到该下载任务。它可能已完成或被删除。"
 
-#: dialogs/msg-box-dialog.slint:164
+#: dialogs/msg-box-dialog.slint:182
 msgctxt "MsgBoxDialog"
 msgid "An unknown error occurred. Check the log for details."
 msgstr "发生未知错误。请查看日志了解详情。"
 
+#: app-window.slint:77
+msgctxt "AppWindow"
+msgid "Default"
+msgstr "默认"
+
+#: app-window.slint:79
+msgctxt "AppWindow"
+msgid "{} ({})"
+msgstr "{}（{}）"
+
+#: app-window.slint:81
+msgctxt "AppWindow"
+msgid "Enabled"
+msgstr "已启用"
+
+#: app-window.slint:82
+msgctxt "AppWindow"
+msgid "Disabled"
+msgstr "已禁用"
+
 #. Resources page
-#: app-window.slint:64
+#: app-window.slint:87
 msgctxt "AppWindow"
 msgid "All versions"
 msgstr "全部版本"
 
 #. Localized suffix for incompatible Java versions, read from Rust
-#: app-window.slint:82
+#: app-window.slint:104
 msgctxt "AppWindow"
 msgid "not compatible"
 msgstr "不兼容"
 
-#: app-window.slint:87 app-window.slint:145
+#: app-window.slint:109 app-window.slint:183
 msgctxt "AppWindow"
 msgid "Account"
 msgstr "账号"
 
-#: app-window.slint:89
+#: app-window.slint:111
 msgctxt "AppWindow"
 msgid "Minecraft Version"
 msgstr "Minecraft版本"
 
-#: app-window.slint:90 app-window.slint:145
+#: app-window.slint:112 app-window.slint:183
 msgctxt "AppWindow"
 msgid "Downloader"
 msgstr "下载"
 
-#: app-window.slint:91 app-window.slint:145
+#: app-window.slint:113 app-window.slint:183
 msgctxt "AppWindow"
 msgid "Resources"
 msgstr "资源下载"
 
-#: app-window.slint:92
+#: app-window.slint:114
 msgctxt "AppWindow"
 msgid "Java Installations"
 msgstr "Java版本"
 
-#: app-window.slint:93 app-window.slint:145
+#: app-window.slint:115 app-window.slint:183
 msgctxt "AppWindow"
 msgid "Settings"
 msgstr "设置"
 
-#: app-window.slint:145
+#: app-window.slint:183
 msgctxt "AppWindow"
 msgid "Home"
 msgstr "主页"
 
-#: app-window.slint:145
+#: app-window.slint:183
 msgctxt "AppWindow"
 msgid "Games"
 msgstr "游戏"
 
-#: app-window.slint:145
+#: app-window.slint:183
 msgctxt "AppWindow"
 msgid "Java"
 msgstr "Java"
+
+#: app-window.slint:303
+msgctxt "AppWindow"
+msgid "Instance {}"
+msgstr "实例 {}"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Delete"
+#~ msgstr "删除"
+
+#~ msgctxt "AskDialog"
+#~ msgid ""
+#~ "All the files under this Minecraft installation's folder will be deleted. "
+#~ "Continue?"
+#~ msgstr "此游戏目录下的所有文件将被删除。确认继续？"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Instance ID"
+#~ msgstr "实例 ID"
+
+#~ msgctxt "InstancePage"
+#~ msgid "{} · {}"
+#~ msgstr "{} · {}"
+
+#~ msgctxt "VersionCard"
+#~ msgid "{} · Instances: {}"
+#~ msgstr "{} · {} 个实例"
+
+#~ msgctxt "AppWindow"
+#~ msgid "Custom"
+#~ msgstr "自定义"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Active profile: {}"
+#~ msgstr "当前加载器配置：{}"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Instance ID (leave blank to generate)"
+#~ msgstr "实例 ID（留空自动生成）"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Add instance"
+#~ msgstr "添加实例"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Installed version"
+#~ msgstr "对应版本"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Installed versions"
+#~ msgstr "已安装版本"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Custom instances"
+#~ msgstr "自定义实例"
+
+#~ msgctxt "InstancePage"
+#~ msgid "New instance ID"
+#~ msgstr "新实例 ID"
+
+#~ msgctxt "InstancePage"
+#~ msgid ""
+#~ "Only compatible installed versions are listed. Use Add to install a newer "
+#~ "loader first."
+#~ msgstr ""
+#~ "这里只列出已安装的兼容版本。若要升级，请先通过“添加”安装新版加载器。"
+
+#~ msgctxt "InstancePage"
+#~ msgid "Instance created with separate mods and saves. Select it in Games."
+#~ msgstr "新实例已创建，模组和存档独立。可返回游戏页选择该实例。"
 
 #~ msgctxt "ResourcesPage"
 #~ msgid "Details"

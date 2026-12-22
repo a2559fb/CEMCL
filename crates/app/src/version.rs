@@ -5,7 +5,7 @@ use log::{error, warn};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{File, exists, read_to_string, remove_dir_all, write},
     io::BufReader,
     path::{Path, PathBuf},
@@ -14,7 +14,7 @@ use std::{
 use mc::{MCInstallation, manifest::MCDL};
 use utils::list_dir;
 
-use crate::LauncherError;
+use crate::{LauncherError, resources::instance_info};
 
 #[derive(Clone)]
 pub struct ConfigMC {
@@ -55,12 +55,13 @@ impl VersionManager {
     pub fn new(config: ConfigMC) -> Result<Self, LauncherError> {
         let (version_list, current_index, cleaned) = VersionManager::i_load(config.clone())?;
 
-        let manager = Self {
+        let mut manager = Self {
             config,
             version_list,
             current_index,
         };
 
+        manager.i_restore_active();
         if cleaned {
             // 启动时删除了 versions.json 中的无效项，写回文件
             if let Err(e) = manager.save() {
@@ -74,37 +75,420 @@ impl VersionManager {
         Ok(manager)
     }
 
-    pub fn add(&mut self, version: &MCInstallation) -> Result<(), LauncherError> {
-        self.version_list.push(version.clone());
-        self.version_list.sort_by(|a, b| a.version.cmp(&b.version));
+    fn i_entry(&self, index: u32) -> Result<&MCInstallation, LauncherError> {
+        self.version_list
+            .get(index as usize)
+            .ok_or_else(|| LauncherError::Mod(format!("Unknown instance index: {index}")))
+    }
 
-        self.save()?;
-        self.save_launcher_profiles()?;
-        Ok(())
+    pub fn add(&mut self, version: &MCInstallation) -> Result<(), LauncherError> {
+        if version.instance_id.is_some() {
+            return Err(LauncherError::Mod("Expected a physical version".into()));
+        }
+        self.i_insert(version.clone())
+    }
+
+    fn i_insert(&mut self, version: MCInstallation) -> Result<(), LauncherError> {
+        let id = version.key();
+        if !MCInstallation::valid_id(version.id())
+            || self
+                .version_list
+                .iter()
+                .any(|v| v.key().eq_ignore_ascii_case(&id))
+        {
+            return Err(LauncherError::Mod(format!(
+                "Invalid or duplicate instance: {id}"
+            )));
+        }
+        let pos = self.version_list.partition_point(|v| v.key() < id);
+        let current = self.current_index;
+        if !self.version_list.is_empty() && pos <= current as usize {
+            self.current_index += 1;
+        }
+        self.version_list.insert(pos, version);
+        if let Err(err) = self.save() {
+            self.version_list.remove(pos);
+            self.current_index = current;
+            return Err(err);
+        }
+        self.save_launcher_profiles()
+    }
+
+    /// The UI provides the localized name pattern. Numbering restarts for each group.
+    pub fn add_auto_instance(&mut self, source: u32, pattern: &str) -> Result<(), LauncherError> {
+        let group = self.i_entry(source)?.version.clone();
+        if !pattern.contains("{n}") {
+            return Err(LauncherError::GameConfigError);
+        }
+        for n in 1..=u32::MAX {
+            let id = pattern.replace("{n}", &n.to_string());
+            if self.i_occupied(&group, &id, None)? {
+                continue;
+            }
+            self.create_instance(source, &id)?;
+            let key = format!("{group}/{id}");
+            let index = self
+                .version_list
+                .binary_search_by(|v| v.key().cmp(&key))
+                .map_err(|_| LauncherError::OutOfRange)?;
+            return self.set_current_index(index as u32);
+        }
+        Err(LauncherError::FileAlreadyExists)
+    }
+
+    fn i_occupied(
+        &self,
+        group: &str,
+        id: &str,
+        except: Option<u32>,
+    ) -> Result<bool, LauncherError> {
+        let dir = i_instance_path(&self.config.path, group, id)?;
+        // Reserve both localized default labels even when the UI language changes.
+        if id.eq_ignore_ascii_case("Default") || id == "默认" {
+            return Ok(true);
+        }
+        Ok(self.version_list.iter().enumerate().any(|(i, v)| {
+            Some(i as u32) != except
+                && v.version == group
+                && v.instance_id
+                    .as_ref()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(id))
+        }) || exists(dir)?)
+    }
+
+    pub fn create_instance(&mut self, source: u32, id: &str) -> Result<(), LauncherError> {
+        let mut instance = self.i_entry(source)?.clone();
+        if instance.instance_id.is_some() || !instance.separated {
+            return Err(LauncherError::Mod(
+                "Enable isolation on the default instance first".into(),
+            ));
+        }
+        let dir = i_instance_path(&self.config.path, &instance.version, id)?;
+        if self.i_occupied(&instance.version, id, None)? {
+            return Err(LauncherError::Mod(format!(
+                "Invalid or occupied instance: {id}"
+            )));
+        }
+        // Reserve the actual directory before persisting (including case/Unicode aliases on disk).
+        std::fs::create_dir_all(self.config.path.join("instances").join(&instance.version))?;
+        std::fs::create_dir(&dir)?;
+        instance.instance_id = Some(id.to_owned());
+        instance.separated = true;
+        let result = self.i_insert(instance);
+        if result.is_err() {
+            let _ = std::fs::remove_dir(dir);
+        }
+        result
+    }
+
+    fn i_default(&self, group: &str) -> Option<usize> {
+        self.version_list
+            .binary_search_by(|v| v.key().as_str().cmp(group))
+            .ok()
+            .filter(|&i| self.version_list[i].instance_id.is_none())
+    }
+
+    pub fn active(&self, index: u32) -> bool {
+        self.version_list.get(index as usize).is_some_and(|v| {
+            v.instance_id.is_none()
+                || self
+                    .i_default(&v.version)
+                    .is_some_and(|i| self.version_list[i].separated)
+        })
+    }
+
+    fn i_restore_active(&mut self) {
+        if !self.active(self.current_index) {
+            self.current_index = self
+                .version_list
+                .get(self.current_index as usize)
+                .and_then(|v| self.i_default(&v.version))
+                .unwrap_or(0) as u32;
+        }
+    }
+
+    /// Only the default entry owns the profile binding. All data directories remain stable.
+    pub fn switch_loader(&mut self, index: u32, target: &str) -> Result<(), LauncherError> {
+        let mut group = self.i_entry(index)?.clone();
+        if group.instance_id.is_some() || !MCInstallation::valid_id(target) {
+            return Err(LauncherError::GameConfigError);
+        }
+        let root = &self.config.path;
+        let old = instance_info(&group, root);
+        let Some(mc) = old.mc_version else {
+            return Err(LauncherError::GameConfigError);
+        };
+        group.loader_profile = (target != group.version).then(|| target.to_owned());
+        let next = instance_info(&group, root);
+        if old.loader.is_none()
+            || old.loader != next.loader
+            || next.mc_version.as_ref() != Some(&mc)
+            || mc::manifest::installed_profile(root, &[target.to_owned()], &mc).is_none()
+        {
+            return Err(LauncherError::Mod(format!(
+                "Incompatible loader profile: {target}"
+            )));
+        }
+        if !self.contains(target) {
+            write(
+                root.join("versions").join(target).join(".cemcl-loader"),
+                b"",
+            )?;
+        }
+        self.i_replace(index, group)
     }
 
     pub fn del(&mut self, index: u32) -> Result<(), LauncherError> {
-        let version = &self.get(index).version;
-        let path = self.config.path.join("versions").join(version);
-        remove_dir_all(&path)?;
-
-        self.version_list.remove(index as usize);
-
-        // if index = self.current_index, then switch to another version.
-        if self.current_index != 0 && index >= self.current_index {
-            self.current_index -= 1;
+        if !self.active(index) {
+            return Err(LauncherError::OutOfRange);
         }
+        let entry = self.i_entry(index)?;
+        let id = entry
+            .instance_id
+            .as_deref()
+            .ok_or(LauncherError::GameConfigError)?;
+        let path = i_instance_path(&self.config.path, &entry.version, id)?;
+        let key = entry.key();
+        self.i_delete(vec![path], |v| v.key() == key)
+    }
 
-        self.save()?;
-        self.save_launcher_profiles()?;
+    /// Only the explicitly confirmed version action may remove a default instance.
+    pub fn del_version(&mut self, group: &str) -> Result<(), LauncherError> {
+        if self.i_default(group).is_none() || !MCInstallation::valid_id(group) {
+            return Err(LauncherError::GameConfigError);
+        }
+        if self
+            .version_list
+            .iter()
+            .any(|v| v.version != group && v.loader_profile.as_deref() == Some(group))
+        {
+            return Err(LauncherError::Mod(format!("Version in use: {group}")));
+        }
+        let root = &self.config.path;
+        let dir = root.join("versions");
+        if dir.is_symlink() || dir.join(group).is_symlink() {
+            return Err(LauncherError::GameConfigError);
+        }
+        // An installer may already have written a child profile outside the in-memory list.
+        for name in list_dir(&dir)? {
+            let path = i_profile_path(root, &name);
+            if name == group || !path.is_file() {
+                continue;
+            }
+            let meta: serde_json::Value = serde_json::from_str(&read_to_string(path)?)?;
+            if meta["inheritsFrom"].as_str() == Some(group) {
+                return Err(LauncherError::Mod(format!("{name} inherits from {group}")));
+            }
+        }
+        // Never delete game_dir() for a non-isolated default: it is the shared game root.
+        let mut paths = vec![dir.join(group)];
+        for child in self.version_list.iter().filter(|v| v.version == group) {
+            if let Some(name) = &child.instance_id {
+                paths.push(i_instance_path(root, group, name)?);
+            }
+        }
+        let parent = root.join("instances").join(group);
+        // Also export saves left by an earlier isolated run of a currently shared default.
+        let saved = self.i_preserve_saves(&paths)?;
+        if let Err(err) = self.i_delete(paths, |v| v.version == group) {
+            self.i_restore_saves(saved);
+            return Err(err);
+        }
+        // Leave unrelated files in the group directory alone.
+        if !parent.is_symlink() && !self.config.path.join("instances").is_symlink() {
+            let _ = std::fs::remove_dir(parent);
+        }
         Ok(())
     }
 
-    pub fn edit(&mut self, index: u32, version: MCInstallation) -> Result<(), LauncherError> {
-        self.version_list[index as usize] = version;
+    fn i_preserve_saves(&self, dirs: &[PathBuf]) -> Result<SaveMoves, LauncherError> {
+        let global = self.config.path.join("saves");
+        let mut done = SaveMoves {
+            global: global.clone(),
+            created_global: false,
+            entries: Vec::new(),
+        };
+        let result = (|| -> Result<(), LauncherError> {
+            for dir in dirs {
+                let saves = dir.join("saves");
+                if saves == done.global || !exists(&saves)? {
+                    continue;
+                }
+                let meta = std::fs::symlink_metadata(&saves)?;
+                if meta.file_type().is_symlink() || !meta.is_dir() {
+                    continue;
+                }
+                let mut names: Vec<_> = std::fs::read_dir(&saves)?
+                    .map(|entry| entry.map(|entry| entry.file_name()))
+                    .collect::<Result<_, _>>()?;
+                names.sort();
+                for name in names {
+                    if !done.created_global {
+                        if !exists(&done.global)? {
+                            std::fs::create_dir_all(&done.global)?;
+                            done.created_global = true;
+                        } else if !done.global.is_dir() {
+                            return Err(LauncherError::Mod(format!(
+                                "Saves path is not a directory: {}",
+                                done.global.display()
+                            )));
+                        }
+                    }
+                    let source = saves.join(&name);
+                    let target = i_free_save_path(&done.global, &name)?;
+                    std::fs::rename(&source, &target)?;
+                    done.entries.push((source, target));
+                }
+            }
+            Ok(())
+        })();
+        if let Err(err) = result {
+            self.i_restore_saves(done);
+            return Err(err);
+        }
+        Ok(done)
+    }
 
-        self.save()?;
-        self.save_launcher_profiles()?;
+    fn i_restore_saves(&self, saved: SaveMoves) {
+        for (source, target) in saved.entries.into_iter().rev() {
+            if let Some(parent) = source.parent()
+                && let Err(e) = std::fs::create_dir_all(parent)
+            {
+                error!("Could not recreate {}: {e}", parent.display());
+                continue;
+            }
+            if let Err(e) = std::fs::rename(&target, &source) {
+                error!(
+                    "Could not restore save {} from {}: {e}",
+                    source.display(),
+                    target.display()
+                );
+            }
+        }
+        if saved.created_global
+            && let Err(e) = std::fs::remove_dir(&saved.global)
+        {
+            warn!("Could not remove {}: {e}", saved.global.display());
+        }
+    }
+
+    fn i_delete(
+        &mut self,
+        paths: Vec<PathBuf>,
+        remove: impl Fn(&MCInstallation) -> bool,
+    ) -> Result<(), LauncherError> {
+        // Keep staged files recoverable even if restoring one of the directories fails.
+        let staging = tempfile::Builder::new()
+            .prefix(".cemcl-delete-")
+            .tempdir_in(&self.config.path)?
+            .keep();
+        let mut moved = Vec::new();
+        let previous = self.version_list.clone();
+        let current = self.current_index;
+        let mut changed = false;
+        let result = (|| -> Result<(), LauncherError> {
+            for path in paths {
+                if exists(&path)? {
+                    let target = staging.join(moved.len().to_string());
+                    std::fs::rename(&path, &target)?;
+                    moved.push((path, target));
+                }
+            }
+            let before = previous
+                .iter()
+                .take(current as usize)
+                .filter(|v| !remove(v))
+                .count();
+            self.version_list.retain(|v| !remove(v));
+            self.current_index = before.min(self.version_list.len().saturating_sub(1)) as u32;
+            self.i_restore_active();
+            changed = true;
+            self.save()?;
+            self.save_launcher_profiles()
+        })();
+        if let Err(err) = result {
+            self.version_list = previous;
+            self.current_index = current;
+            for (path, target) in moved.into_iter().rev() {
+                if let Err(e) = std::fs::rename(&target, &path) {
+                    error!(
+                        "Failed to restore {} from {}: {e}",
+                        path.display(),
+                        target.display()
+                    );
+                }
+            }
+            let _ = std::fs::remove_dir(&staging);
+            if changed {
+                if let Err(e) = self.save().and_then(|_| self.save_launcher_profiles()) {
+                    error!("Could not restore profiles: {e}");
+                }
+            }
+            return Err(err);
+        }
+        if let Err(e) = remove_dir_all(&staging) {
+            warn!("Failed to clean up {}: {e}", staging.display());
+        }
+        Ok(())
+    }
+
+    pub fn edit(&mut self, index: u32, mut version: MCInstallation) -> Result<(), LauncherError> {
+        let old = self.i_entry(index)?;
+        if old.instance_id.is_some() != version.instance_id.is_some() {
+            return Err(LauncherError::Mod(
+                "Cannot change the default instance identity".into(),
+            ));
+        }
+        version.version = old.version.clone();
+        version.loader_profile.clone_from(&old.loader_profile);
+        version.separated |= version.instance_id.is_some();
+        if !self.active(index) {
+            return Err(LauncherError::OutOfRange);
+        }
+        self.i_replace(index, version)
+    }
+
+    fn i_replace(&mut self, index: u32, version: MCInstallation) -> Result<(), LauncherError> {
+        let old = self.i_entry(index)?;
+        let renamed = old.id() != version.id();
+        let mut moved = None;
+        if renamed {
+            if self.i_occupied(&version.version, version.id(), Some(index))? {
+                return Err(LauncherError::FileAlreadyExists);
+            }
+            let from = i_instance_path(&self.config.path, &old.version, old.id())?;
+            let to = i_instance_path(&self.config.path, &version.version, version.id())?;
+            // Older entries can have no data directory until their first launch.
+            if exists(&from)? {
+                if !from.is_dir() {
+                    return Err(LauncherError::GameConfigError);
+                }
+                std::fs::rename(&from, &to)?;
+                moved = Some((from, to));
+            }
+        }
+        let previous = self.version_list.clone();
+        let current = self.current_index;
+        self.version_list[index as usize] = version;
+        // Rebase while parent indices still match the old list.
+        self.i_rebase(&previous);
+        if renamed {
+            let selected = self.get(current).key();
+            self.version_list.sort_by_cached_key(MCInstallation::key);
+            self.current_index = self.version_list.partition_point(|v| v.key() < selected) as u32;
+        }
+        self.i_restore_active();
+        if let Err(err) = self.save().and_then(|_| self.save_launcher_profiles()) {
+            self.version_list = previous;
+            self.current_index = current;
+            if let Some((from, to)) = moved {
+                std::fs::rename(to, from)?;
+            }
+            if let Err(rollback) = self.save() {
+                error!("Could not restore versions.json: {rollback}");
+            }
+            return Err(err);
+        }
         Ok(())
     }
 
@@ -147,10 +531,32 @@ impl VersionManager {
         self.current_index
     }
 
+    fn i_rebase(&mut self, previous: &[MCInstallation]) {
+        let (parents, children): (Vec<_>, Vec<_>) = self
+            .version_list
+            .iter_mut()
+            .enumerate()
+            .partition(|(_, v)| v.instance_id.is_none());
+        let parents: HashMap<_, _> = parents
+            .into_iter()
+            .map(|(i, v)| (v.version.clone(), (&previous[i], v)))
+            .collect();
+        for (_, child) in children {
+            if let Some((old, parent)) = parents.get(&child.version) {
+                i_inherit(child, parent, Some(old), None);
+            }
+        }
+    }
+
     pub fn set_config(&mut self, config: ConfigMC) {
+        let previous = self.version_list.clone();
         // 未自定义的配置项跟随 config.json 的默认值（与保存时的省略规则一致）
         let old = &self.config;
-        for version in &mut self.version_list {
+        for version in self
+            .version_list
+            .iter_mut()
+            .filter(|v| v.instance_id.is_none())
+        {
             if version.height == old.height {
                 version.height = config.height;
             }
@@ -167,6 +573,7 @@ impl VersionManager {
                 version.wrapper = config.wrapper.clone();
             }
         }
+        self.i_rebase(&previous);
         self.config = config
     }
 
@@ -174,7 +581,12 @@ impl VersionManager {
     /// 在 Java 列表中查找最佳兼容版本。仅在首次加载或 Java 列表变更时调用。
     /// 如果找不到兼容版本，java_index 设为 None（未选择）。
     pub fn resolve_java_indices(&mut self, java_manager: &crate::java::JavaManager) {
-        for installation in &mut self.version_list {
+        let previous = self.version_list.clone();
+        for installation in self
+            .version_list
+            .iter_mut()
+            .filter(|v| v.instance_id.is_none())
+        {
             // 如果已经设置了 java_index，跳过
             if installation.java_index.is_some() {
                 continue;
@@ -185,12 +597,13 @@ impl VersionManager {
                 .config
                 .path
                 .join("versions")
-                .join(&installation.version)
-                .join(format!("{}.json", installation.version));
+                .join(installation.profile())
+                .join(format!("{}.json", installation.profile()));
             let min_java = i_min_java(&json_path, 4);
 
             installation.java_index = java_manager.find_best_java_index(min_java.as_ref());
         }
+        self.i_rebase(&previous);
     }
 
     /// 加载版本列表：读取 versions.json 并与 .minecraft 核对（缺版本 json 的项会被删除，第三个
@@ -199,6 +612,7 @@ impl VersionManager {
     /// 配置项缺省、为 null 或留空（0/空串/空列表）时使用 config 中的默认值。
     fn i_load(config: ConfigMC) -> Result<(Vec<MCInstallation>, u32, bool), LauncherError> {
         let mut version_name_set = HashSet::new();
+        let mut child_nodes = HashMap::new();
         let mut version_list = Vec::new();
         let mut current_name = None;
         let mut index = 0usize;
@@ -219,12 +633,29 @@ impl VersionManager {
 
             let empty = serde_json::Map::new();
             let versions = json["versions"].as_object().unwrap_or(&empty);
-            // 用版本名锚定当前版本，以便在删除无效项后重新定位
+            // 用旧文件中的键锚定选择；旧实例迁移时同步换成复合键。
             current_name = versions.keys().nth(index).cloned();
 
             for (name, node) in versions {
-                let path = dir.join(name).join(format!("{name}.json"));
-                if !exists(&path)? {
+                // 旧配置中的 version 只是冗余字段，不能据此把物理版本改为实例。
+                let instance_id = node
+                    .get("instance_id")
+                    .filter(|id| !id.is_null())
+                    .map(|id| id.as_str().ok_or(LauncherError::GameConfigError))
+                    .transpose()?;
+                let physical = if instance_id.is_some() {
+                    node["version"]
+                        .as_str()
+                        .ok_or(LauncherError::GameConfigError)?
+                } else {
+                    name.as_str()
+                };
+                if !MCInstallation::valid_id(physical) {
+                    cleaned = true;
+                    continue;
+                }
+                let path = i_profile_path(&config.path, physical);
+                if !path.is_file() {
                     warn!(
                         "Invalid version {name}: {} not exists, removing it.",
                         path.display()
@@ -237,41 +668,83 @@ impl VersionManager {
                 // null 等非对象值视为留空
                 let node = node.as_object().unwrap_or(&empty_node);
 
+                if let Some(id) = instance_id {
+                    let key = format!("{physical}/{id}");
+                    let target = i_instance_path(&config.path, physical, id)?;
+                    if name == id {
+                        // Legacy instances lived in a flat namespace. Never merge two directories.
+                        let legacy = config.path.join("instances").join(id);
+                        if legacy.is_symlink() {
+                            return Err(LauncherError::GameConfigError);
+                        }
+                        if exists(&legacy)? {
+                            if !legacy.is_dir()
+                                || exists(&target)?
+                                || id.eq_ignore_ascii_case(physical)
+                            {
+                                return Err(LauncherError::Mod(format!(
+                                    "Instance migration conflict: {key}"
+                                )));
+                            }
+                            std::fs::create_dir_all(config.path.join("instances").join(physical))?;
+                            std::fs::rename(legacy, target)?;
+                        }
+                        if current_name.as_ref() == Some(name) {
+                            current_name = Some(key.clone());
+                        }
+                        cleaned = true;
+                    } else if name != &key {
+                        return Err(LauncherError::GameConfigError);
+                    }
+                    child_nodes.insert(key, node.clone());
+                } else {
+                    version_name_set.insert(name.to_ascii_lowercase());
+                }
                 let value = MCInstallation {
+                    loader_profile: i_get_str(node, "loader_profile")?.filter(|id| {
+                        MCInstallation::valid_id(id) && i_profile_path(&config.path, id).is_file()
+                    }),
                     description: i_get_str(node, "description")?.unwrap_or_default(),
                     game_args: i_get_list(node, "game_args")?,
                     game_type: match i_get_str(node, "game_type")? {
                         Some(mc_type) => to_mc_type(&mc_type)?,
+                        // Child type comes from the default after loading; installer profiles may omit it.
+                        None if instance_id.is_some() => mc::MCType::Release,
                         None => i_type_from_json(&path)?,
                     },
                     height: i_get_u32(node, "height")?.unwrap_or(config.height),
                     java_index: i_get_index(node)?,
                     jvm_args: i_get_list(node, "jvm_args")?,
-                    separated: i_get_bool(node, "separated")?,
-                    version: name.clone(),
+                    instance_id: instance_id.map(str::to_owned),
+                    separated: instance_id.is_some() || i_get_bool(node, "separated")?,
+                    version: physical.to_owned(),
                     width: i_get_u32(node, "width")?.unwrap_or(config.width),
                     wrapper: i_get_str(node, "wrapper")?.unwrap_or_else(|| config.wrapper.clone()),
                     xms: i_get_str(node, "xms")?.unwrap_or_else(|| config.xms.clone()),
                     xmx: i_get_str(node, "xmx")?.unwrap_or_else(|| config.xmx.clone()),
                 };
-                version_name_set.insert(name.clone());
                 version_list.push(value);
             }
         }
 
         // Check .minecraft/versions to add other versions
         for version in list_dir(&dir)? {
-            if version_name_set.contains(&version) {
+            if !MCInstallation::valid_id(&version)
+                || version_name_set.contains(&version.to_ascii_lowercase())
+                || dir.join(&version).join(".cemcl-loader").is_file()
+            {
                 continue;
             }
 
-            let path = dir.join(&version).join(format!("{version}.json"));
-            if !exists(&path)? {
+            let path = i_profile_path(&config.path, &version);
+            if !path.is_file() {
                 error!("{} not exists.", path.display());
                 continue;
             }
 
             let value = MCInstallation {
+                instance_id: None,
+                loader_profile: None,
                 description: String::new(),
                 game_args: Vec::new(),
                 height: config.height,
@@ -290,15 +763,37 @@ impl VersionManager {
         }
 
         // 保持有序（add 也按此排序，current 索引依赖该顺序）
-        version_list.sort_by(|a, b| a.version.cmp(&b.version));
+        version_list.sort_by_cached_key(MCInstallation::key);
+        let mut ids = HashSet::new();
+        for entry in &version_list {
+            if !ids.insert(entry.key().to_ascii_lowercase()) {
+                return Err(LauncherError::Mod(format!(
+                    "Duplicate instance: {}",
+                    entry.id()
+                )));
+            }
+        }
 
-        let index = match current_name
-            .and_then(|name| version_list.iter().position(|v| v.version == name))
-        {
-            Some(index) => index as u32,
-            // 当前版本不存在时钳制到列表内
-            None => index.min(version_list.len().saturating_sub(1)) as u32,
-        };
+        let parents: HashMap<_, _> = version_list
+            .iter()
+            .filter(|v| v.instance_id.is_none())
+            .map(|v| (v.version.clone(), v.clone()))
+            .collect();
+        for child in &mut version_list {
+            if child.instance_id.is_some() {
+                let parent = parents
+                    .get(&child.version)
+                    .ok_or(LauncherError::GameConfigError)?;
+                let node = child_nodes.get(&child.key());
+                i_inherit(child, parent, None, node);
+            }
+        }
+        let index =
+            match current_name.and_then(|name| version_list.iter().position(|v| v.key() == name)) {
+                Some(index) => index as u32,
+                // 当前版本不存在时钳制到列表内
+                None => index.min(version_list.len().saturating_sub(1)) as u32,
+            };
 
         Ok((version_list, index, cleaned))
     }
@@ -317,8 +812,15 @@ impl VersionManager {
                 json["versions"]
                     .as_object_mut()
                     .ok_or(LauncherError::GameConfigError)?,
-                version.version.clone(),
-                to_json_value(version, &self.config),
+                version.key(),
+                if version.instance_id.is_some() {
+                    let parent = self
+                        .i_default(&version.version)
+                        .ok_or(LauncherError::GameConfigError)?;
+                    i_child_node(version, &self.version_list[parent])
+                } else {
+                    to_json_value(version, &self.config)
+                },
             );
         }
 
@@ -330,15 +832,24 @@ impl VersionManager {
     /// 保存（官方格式）
     pub fn save_launcher_profiles(&self) -> Result<(), LauncherError> {
         let mut json = json!({"profiles": {}});
-        for version in &self.version_list {
-            let node = serde_json::json!(
+        for (i, version) in self.version_list.iter().enumerate() {
+            if !self.active(i as u32) {
+                continue;
+            }
+            let mut node = serde_json::json!(
                 {
-                    "name": version.version,
+                    "name": version.id(),
                     "type": "custom",
-                    "lastVersionId": version.version,
+                    "lastVersionId": version.profile(),
                 }
             );
-            json["profiles"][&version.version] = node;
+            if version.separated {
+                node["gameDir"] = std::path::absolute(version.game_dir(&self.config.path))?
+                    .to_string_lossy()
+                    .into_owned()
+                    .into();
+            }
+            json["profiles"][version.key()] = node;
         }
 
         write(
@@ -349,9 +860,108 @@ impl VersionManager {
     }
 
     pub fn set_current_index(&mut self, index: u32) -> Result<(), LauncherError> {
+        if !self.active(index) {
+            return Err(LauncherError::OutOfRange);
+        }
         self.current_index = index;
         self.save()
     }
+}
+
+// Children inherit fields absent on disk or equal to the previous default at runtime.
+fn i_inherit(
+    child: &mut MCInstallation,
+    parent: &MCInstallation,
+    old: Option<&MCInstallation>,
+    node: Option<&serde_json::Map<String, serde_json::Value>>,
+) {
+    child.loader_profile.clone_from(&parent.loader_profile);
+    child.game_type = parent.game_type.clone();
+    if child.java_index.is_none() {
+        child.java_index = parent.java_index;
+    }
+    macro_rules! inherit {
+        ($($field:ident),*) => { $(
+            if old.map_or_else(|| node.and_then(|n| n.get(stringify!($field))).is_none_or(serde_json::Value::is_null), |v| child.$field == v.$field) {
+                child.$field.clone_from(&parent.$field);
+            }
+        )* };
+    }
+    inherit!(
+        description,
+        game_args,
+        jvm_args,
+        height,
+        width,
+        java_index,
+        wrapper,
+        xms,
+        xmx
+    );
+}
+
+fn i_child_node(child: &MCInstallation, parent: &MCInstallation) -> serde_json::Value {
+    let mut node = json!({"instance_id": child.id(), "version":child.version, "separated":true});
+    macro_rules! save {
+        ($($field:ident),*) => { $(
+            if child.$field != parent.$field { node[stringify!($field)] = json!(child.$field); }
+        )* };
+    }
+    save!(
+        description,
+        game_args,
+        jvm_args,
+        height,
+        width,
+        java_index,
+        wrapper,
+        xms,
+        xmx
+    );
+    node
+}
+
+fn i_profile_path(root: &Path, version: &str) -> PathBuf {
+    root.join("versions")
+        .join(version)
+        .join(format!("{version}.json"))
+}
+
+struct SaveMoves {
+    global: PathBuf,
+    created_global: bool,
+    entries: Vec<(PathBuf, PathBuf)>,
+}
+
+fn i_free_save_path(saves: &Path, name: &std::ffi::OsStr) -> Result<PathBuf, LauncherError> {
+    for n in 1..=u32::MAX {
+        let mut candidate = name.to_os_string();
+        if n > 1 {
+            candidate.push(format!(" ({n})"));
+        }
+        let path = saves.join(candidate);
+        match std::fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(path),
+            Err(e) => return Err(e.into()),
+            Ok(_) => {}
+        }
+    }
+    Err(LauncherError::FileAlreadyExists)
+}
+
+fn i_instance_path(root: &Path, group: &str, id: &str) -> Result<PathBuf, LauncherError> {
+    let dir = root.join("instances");
+    let parent = dir.join(group);
+    let path = parent.join(id);
+    if !MCInstallation::valid_id(group)
+        || !MCInstallation::valid_id(id)
+        || dir.is_symlink()
+        || parent.is_symlink()
+        || path.is_symlink()
+    {
+        return Err(LauncherError::Mod(format!("Unsafe instance path: {id}")));
+    }
+    Ok(path)
 }
 
 /// 将版本转换为 versions.json 中的节点
@@ -360,6 +970,9 @@ impl VersionManager {
 fn to_json_value(version: &MCInstallation, config: &ConfigMC) -> serde_json::Value {
     let mut node = serde_json::Map::new();
 
+    if let Some(id) = &version.loader_profile {
+        node.insert("loader_profile".into(), id.clone().into());
+    }
     node.insert("version".to_string(), version.version.clone().into());
     node.insert("game_type".to_string(), version.game_type.as_str().into());
 
@@ -544,6 +1157,13 @@ pub fn frontend_mc_type(mc_type: mc::MCType) -> frontend::game::MCType {
 
 pub fn frontend_mc_info(version: MCInstallation) -> MCInfo {
     MCInfo {
+        id: version.key(),
+        instance_name: version.instance_id.clone(),
+        profile: version.profile().to_owned(),
+        loader: crate::resources::loader_from_id(version.profile())
+            .unwrap_or_default()
+            .into(),
+        separated: version.separated,
         description: version.description,
         game_type: frontend_mc_type(version.game_type),
         version: version.version,

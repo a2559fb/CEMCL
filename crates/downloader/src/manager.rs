@@ -152,6 +152,15 @@ impl DownloadManager {
         self.broadcast_sender.subscribe()
     }
 
+    /// 暂停任务也保留目标，避免恢复时覆盖用户刚修改的文件。
+    pub fn writes_under(&self, path: &std::path::Path) -> bool {
+        self.tasks
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .any(|set| set.writes_under(path))
+    }
+
     /// 当前仍保留在管理器中的活跃任务集数量（终态任务集在广播后自动释放）
     pub fn active_taskset_count(&self) -> usize {
         self.tasks.read().unwrap_or_else(|e| e.into_inner()).len()

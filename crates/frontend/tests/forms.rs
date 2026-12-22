@@ -19,6 +19,8 @@ fn window() -> AppWindow {
     })))
     .unwrap();
     let ui = AppWindow::new().unwrap();
+    frontend::game::bind_instances(&ui, tokio::sync::mpsc::unbounded_channel().0);
+    ui.on_instance(|_, _, _| {});
     slint::select_bundled_translation("en").unwrap();
     ui.window().set_size(LogicalSize::new(650., 460.));
     ui.show().unwrap();
@@ -103,7 +105,6 @@ fn settings() -> FormUpdate {
 fn game_navigation_rejects_stale_results_and_recovers_after_failure() {
     let ui = window();
     click(&ui, "Games");
-    assert_eq!(button(&ui, "Edit").accessible_enabled(), Some(false));
     click(&ui, "Add");
     assert_eq!(ui.get_game_step(), GameStep::SelectVersion);
     let first = ui.get_game_request();
@@ -115,24 +116,141 @@ fn game_navigation_rejects_stale_results_and_recovers_after_failure() {
     click(&ui, "Back");
     assert_eq!(ui.get_game_step(), GameStep::List);
     ui.set_game_model(ui_game_list(&vec![MCInfo {
+        id: "test".into(),
+        instance_name: None,
+        profile: "test".into(),
+        loader: String::new(),
+        separated: false,
         version: "test".into(),
         game_type: MCType::Release,
         description: String::new(),
     }]));
     ui.set_game_index(0);
+    click(&ui, "test");
+    assert_eq!(ui.get_game_step(), GameStep::Instances);
+    assert_eq!(button(&ui, "Add").accessible_enabled(), Some(false));
     click(&ui, "Edit");
     assert_eq!(ui.get_edit_version(), "test");
+    assert_eq!(ui.get_edit_name(), "Default");
+    assert!(!ui.get_custom_edit());
     apply(&ui, first, FormUpdate::Saved);
     assert_eq!(ui.get_game_step(), GameStep::Edit);
     apply(&ui, ui.get_game_request(), settings());
     assert!(ui.get_game_ready());
     assert_eq!(ui.get_game_config().java_index, -1);
+    settle(&ui);
+    assert!(
+        !ElementHandle::find_by_accessible_label(&ui, "Delete instance")
+            .any(|e| e.computed_opacity() > 0.9)
+    );
+    ui.invoke_delete_confirmed("test".into());
+    assert_eq!(ui.get_game_request(), 0);
     click(&ui, "Save");
     apply(&ui, ui.get_game_request(), FormUpdate::Failed);
     assert_eq!(ui.get_game_step(), GameStep::Edit);
     click(&ui, "Save");
     apply(&ui, ui.get_game_request(), FormUpdate::Saved);
+    assert_eq!(ui.get_game_step(), GameStep::Instances);
+
+    let token = std::rc::Rc::new(std::cell::Cell::new(0));
+    let captured = token.clone();
+    ui.on_del_version(move |id, group| {
+        assert_eq!(group, "test");
+        captured.set(id);
+    });
+    click(&ui, "Delete version");
+    assert_ne!(token.get(), 0);
+    assert_eq!(ui.get_game_request(), 0);
+    click(&ui, "Back");
+    click(&ui, "test");
+    ui.invoke_version_delete_confirmed(token.get(), "test".into());
+    assert_eq!(ui.get_game_request(), 0);
+    click(&ui, "Delete version");
+    ui.invoke_version_delete_confirmed(token.get(), "test".into());
+    assert_ne!(ui.get_game_request(), 0);
+    ui.set_game_model(Default::default());
+    apply(&ui, ui.get_game_request(), FormUpdate::Saved);
     assert_eq!(ui.get_game_step(), GameStep::List);
+}
+
+#[test]
+fn instance_management_uses_id_and_disables_actions_until_loaded() {
+    let ui = window();
+    let games = [
+        MCInfo {
+            id: "fabric-old/survival".into(),
+            instance_name: Some("survival".into()),
+            profile: "fabric-old".into(),
+            loader: "fabric".into(),
+            separated: true,
+            version: "fabric-old".into(),
+            game_type: MCType::Release,
+            description: String::new(),
+        },
+        MCInfo {
+            id: "fabric-old".into(),
+            instance_name: None,
+            profile: "fabric-old".into(),
+            loader: "fabric".into(),
+            separated: true,
+            version: "fabric-old".into(),
+            game_type: MCType::Release,
+            description: String::new(),
+        },
+    ];
+    use slint::Model;
+    let labels = frontend::game::ui_combo_box_list(&ui, &games);
+    assert_eq!(labels.row_data(0).unwrap(), "survival (fabric-old)");
+    assert_eq!(labels.row_data(1).unwrap(), "fabric-old");
+    ui.set_game_model(ui_game_list(&games));
+    ui.set_game_index(0);
+    click(&ui, "Games");
+    click(&ui, "fabric-old");
+    assert_eq!(button(&ui, "Add").accessible_enabled(), Some(true));
+    ui.on_create_instance(|_, group, pattern| {
+        assert_eq!(group, "fabric-old");
+        assert_eq!(pattern, "Instance {n}");
+    });
+    click(&ui, "Add");
+    assert_ne!(ui.get_game_request(), 0);
+    apply(&ui, ui.get_game_request(), FormUpdate::Saved);
+    ui.on_list_upgrades(|_, group| assert_eq!(group, "fabric-old"));
+    click(&ui, "Switch loader");
+    assert_eq!(ui.get_game_step(), GameStep::SwitchLoader);
+    let request = ui.get_game_request();
+    click(&ui, "Back");
+    apply(&ui, request, FormUpdate::Loaders(vec!["stale".into()]));
+    assert_eq!(ui.get_game_step(), GameStep::Instances);
+    click(&ui, "Manage");
+    assert_eq!(ui.get_game_step(), GameStep::Manage);
+    assert_eq!(ui.get_instance_id(), "fabric-old/survival");
+    assert_eq!(ui.get_instance_name(), "survival");
+    assert!(ui.get_instance_busy());
+    assert_eq!(button(&ui, "Refresh").accessible_enabled(), Some(false));
+    ui.set_instance_busy(false);
+    assert_eq!(button(&ui, "Update").accessible_enabled(), Some(false));
+    click(&ui, "Back");
+    click(&ui, "Edit");
+    assert_eq!(ui.get_edit_version(), "fabric-old/survival");
+    assert!(ui.get_custom_edit());
+    apply(&ui, ui.get_game_request(), settings());
+    assert_eq!(
+        button(&ui, "Delete instance").accessible_enabled(),
+        Some(true)
+    );
+    assert_eq!(ui.get_edit_name(), "survival");
+    ui.set_edit_name("".into());
+    assert_eq!(button(&ui, "Save").accessible_enabled(), Some(false));
+    ui.set_edit_name("Creative".into());
+    ui.on_edit_game(|_, original, name, _| {
+        assert_eq!(original, "fabric-old/survival");
+        assert_eq!(name, "Creative");
+    });
+    click(&ui, "Save");
+    assert_ne!(ui.get_game_request(), 0);
+    apply(&ui, ui.get_game_request(), FormUpdate::Failed);
+    assert_eq!(ui.get_edit_name(), "Creative");
+    assert_eq!(ui.get_edit_version(), "fabric-old/survival");
 }
 
 #[test]

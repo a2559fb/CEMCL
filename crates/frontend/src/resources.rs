@@ -160,10 +160,22 @@ pub fn ui_resource_version_list(list: &[ResourceVersion]) -> ModelRc<ui::Resourc
 }
 
 /// 版本下拉框的显示文本
-pub fn ui_resource_version_model(list: &[ResourceVersion]) -> ModelRc<SharedString> {
+pub fn ui_resource_version_model(
+    ui: &ui::AppWindow,
+    list: &[ResourceVersion],
+) -> ModelRc<SharedString> {
     ModelRc::from(Rc::new(VecModel::from(
         list.iter()
-            .map(|v| SharedString::from(format!("{} · {}", v.name, v.game_versions)))
+            .map(|v| {
+                if v.game_versions.is_empty() {
+                    v.name.as_str().into()
+                } else {
+                    ui.invoke_qualified_label(
+                        v.name.as_str().into(),
+                        v.game_versions.as_str().into(),
+                    )
+                }
+            })
             .collect::<Vec<SharedString>>(),
     )))
 }

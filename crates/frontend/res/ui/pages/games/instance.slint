@@ -1,0 +1,105 @@
+import { Button, StandardTableView, StyleMetrics } from "std-widgets.slint";
+import { PageHeader } from "../../components/components.slint";
+
+export enum InstanceOp { Refresh, Toggle, Delete, Update, Dependencies }
+
+export component InstancePage inherits VerticalLayout {
+    in property <string> instance-name;
+    in property <bool> separated;
+    in property <bool> busy;
+    in property <bool> failed;
+    private property <InstanceOp> last-op;
+    in property <[[StandardListViewItem]]> files;
+    callback action(InstanceOp, string);
+    callback back();
+    private property <bool> selected: !busy && mods.current-row >= 0 && mods.current-row < files.length;
+    private property <string> file: selected ? files[mods.current-row][0].text : "";
+    private property <string> pending-delete;
+    private property <bool> idle: !busy && pending-delete == "";
+
+    function submit(op: InstanceOp, value: string) {
+        root.pending-delete = "";
+        root.last-op = op;
+        mods.current-row = -1;
+        root.action(op, value);
+    }
+
+    spacing: StyleMetrics.layout-spacing;
+    PageHeader {
+        title: root.instance-name;
+        back => { root.back(); }
+    }
+    if !root.separated: Text {
+        text: @tr("These mods are shared. Changes affect all instances using this directory.");
+        wrap: word-wrap;
+    }
+    mods := StandardTableView {
+        min-width: 0px;
+        min-height: 0px;
+        vertical-stretch: 1;
+        current-row: -1;
+        columns: [{ title: @tr("Mod file") }, { title: @tr("Status"), width: 110px }];
+        rows: root.files;
+        current-row-changed(row) => { root.pending-delete = ""; }
+    }
+    Text {
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        text: root.busy ? @tr("Loading...")
+            : root.failed ? @tr("Operation failed. Refresh to check the mod list.")
+            : root.last-op == InstanceOp.Update ? @tr("Update complete for the selected mod and its required dependencies.")
+            : root.last-op == InstanceOp.Dependencies ? @tr("Required dependencies checked and installed.")
+            : root.files.length == 0 ? @tr("No mods. Use Resources to download mods for this instance.")
+            : @tr("Updates and dependencies use Modrinth and send file hashes for identification.");
+    }
+    if root.pending-delete != "": HorizontalLayout {
+        spacing: StyleMetrics.layout-spacing;
+        Text {
+            text: @tr("Delete {}?", root.pending-delete);
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+        Button { text: @tr("Cancel"); clicked => { root.pending-delete = ""; } }
+        Button {
+            text: @tr("Delete");
+            enabled: root.selected && root.file == root.pending-delete;
+            clicked => { root.submit(InstanceOp.Delete, root.pending-delete); }
+        }
+    }
+    if root.pending-delete == "": VerticalLayout {
+        spacing: StyleMetrics.layout-spacing;
+        HorizontalLayout {
+            alignment: end;
+            spacing: StyleMetrics.layout-spacing;
+            Button {
+                text: @tr("Refresh");
+                enabled: root.idle;
+                clicked => { root.submit(InstanceOp.Refresh, ""); }
+            }
+            Button {
+                text: root.selected && root.files[mods.current-row][2].text == "1" ? @tr("Disable") : @tr("Enable");
+                enabled: root.selected;
+                clicked => { root.submit(InstanceOp.Toggle, root.file); }
+            }
+            Button {
+                text: @tr("Delete");
+                enabled: root.selected;
+                clicked => { root.pending-delete = root.file; }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: StyleMetrics.layout-spacing;
+            Button {
+                text: @tr("Update");
+                enabled: root.selected;
+                clicked => { root.submit(InstanceOp.Update, root.file); }
+            }
+            Button {
+                text: @tr("Install dependencies");
+                enabled: root.selected;
+                clicked => { root.submit(InstanceOp.Dependencies, root.file); }
+            }
+        }
+    }
+}

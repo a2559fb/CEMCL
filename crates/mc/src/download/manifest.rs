@@ -176,24 +176,40 @@ pub async fn download_quilt(root: &Path, mc: &str, loader: &str) -> Result<Strin
         return Err(DownloadError::DataInvalid);
     }
     let id = format!("quilt-loader-{loader}-{mc}");
-    let dir = root.join("versions").join(&id);
+    i_download_profile(
+        root,
+        mc,
+        &id,
+        format!("{QUILT_META}/{mc}/{loader}/profile/json"),
+    )
+    .await?;
+    Ok(id)
+}
+
+async fn i_download_profile(
+    root: &Path,
+    mc: &str,
+    id: &str,
+    url: String,
+) -> Result<(), DownloadError> {
+    let dir = root.join("versions").join(id);
     let path = dir.join(format!("{id}.json"));
     if path.try_exists()? {
-        validate_profile(&std::fs::read(path)?, &id, mc)?;
+        validate_profile(&std::fs::read(path)?, id, mc)?;
     } else {
         let data = http_client()
-            .get(format!("{QUILT_META}/{mc}/{loader}/profile/json"))
+            .get(url)
             .timeout(REQUEST_TIMEOUT)
             .send()
             .await?
             .error_for_status()?
             .bytes()
             .await?;
-        validate_profile(&data, &id, mc)?;
+        validate_profile(&data, id, mc)?;
         create_dir_all(&dir)?;
         write(path, data)?;
     }
-    Ok(id)
+    Ok(())
 }
 
 // 1.20.1 沿用 Forge 坐标；1.21 对应 21.0.x，26.1 对应 26.1.0.x。
@@ -403,17 +419,15 @@ pub async fn download_fabric(
         fabric_version = fabric.loader_version,
     );
 
-    let dir = mc_path.join("versions").join(&name);
-    create_dir_all(&dir)?;
+    if !version_token(mc_version) || !version_token(&fabric.loader_version) {
+        return Err(DownloadError::DataInvalid);
+    }
 
     let url = format!(
         "https://meta.fabricmc.net/v2/versions/loader/{mc_version}/{fabric_version}/profile/json",
         fabric_version = fabric.loader_version,
     );
-    let save_path = dir.join(format!("{name}.json"));
-
-    download(url, &save_path, 3, None).await?;
-    Ok(())
+    i_download_profile(mc_path, mc_version, &name, url).await
 }
 
 pub fn download_forge(mcversion: &str, forge: Forge, mirror: &str) -> TaskInfo {

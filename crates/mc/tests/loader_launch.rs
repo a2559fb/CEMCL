@@ -53,6 +53,8 @@ fn client_jar(root: &Path, version: &str) -> PathBuf {
 
 fn installation(version: &str) -> MCInstallation {
     MCInstallation {
+        instance_id: None,
+        loader_profile: None,
         description: String::new(),
         game_args: Vec::new(),
         game_type: MCType::Release,
@@ -66,6 +68,24 @@ fn installation(version: &str) -> MCInstallation {
         xms: "1G".to_owned(),
         xmx: "2G".to_owned(),
     }
+}
+
+#[tokio::test]
+async fn instance_uses_private_game_dir_and_physical_client() {
+    let root = temp_dir("custom-instance");
+    vanilla_fixture(&root, "1.21.1");
+    let jar = client_jar(&root, "1.21.1");
+    let mut game = installation("1.21.1");
+    assert_eq!(game.id(), "1.21.1");
+    game.instance_id = Some("private".into());
+    game.game_args = vec!["--gameDir".into(), "${game_directory}".into()];
+    let (cmd, _) = get_launch_command(&account(), &game, &root).await.unwrap();
+    let dir = root.join("instances/1.21.1/private");
+    assert!(dir.is_dir());
+    assert!(cmd.contains(&dir.to_string_lossy().into_owned()));
+    assert!(cmd.contains(&game.version));
+    assert!(cmd.iter().any(|arg| arg.contains(jar.to_str().unwrap())));
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 fn account() -> Account {
@@ -181,6 +201,25 @@ async fn quilt_launch_merges_parent_profile() {
 
     // 不允许把未替换的占位符交给游戏
     assert!(!cmd.iter().any(|arg| arg.contains("${")));
+
+    // A switched group must resolve the new profile and client without moving instance data.
+    let mut switched = installation("quilt-old");
+    switched.loader_profile = Some(id.into());
+    switched.instance_id = Some("my-world".into());
+    switched.game_args = vec!["--gameDir".into(), "${game_directory}".into()];
+    let (new_cmd, _) = get_launch_command(&account(), &switched, &root)
+        .await
+        .unwrap();
+    assert!(new_cmd.contains(&id.to_owned()));
+    assert!(
+        new_cmd.contains(
+            &root
+                .join("instances/quilt-old/my-world")
+                .to_string_lossy()
+                .into_owned()
+        )
+    );
+    assert!(new_cmd.contains(cp));
 
     // 缺失的 loader 库被安排下载，客户端 jar 已存在则跳过
     assert_eq!(tasks.len(), 2);

@@ -15,6 +15,7 @@ pub enum MsgID {
     FileBusy,
     FileNotFound,
     GameConfig,
+    InstanceError,
     GameExited,
     InitFailed,
     Interrupted,
@@ -46,6 +47,7 @@ fn ui_msg(id: MsgID) -> ui::MsgID {
         MsgID::FileBusy => ui::MsgID::FileBusy,
         MsgID::FileNotFound => ui::MsgID::FileNotFound,
         MsgID::GameConfig => ui::MsgID::GameConfig,
+        MsgID::InstanceError => ui::MsgID::InstanceError,
         MsgID::GameExited => ui::MsgID::GameExited,
         MsgID::InitFailed => ui::MsgID::InitFailed,
         MsgID::Interrupted => ui::MsgID::Interrupted,
@@ -72,14 +74,16 @@ pub(crate) fn set_msg(dialog: &MsgBoxDialog, id: MsgID, detail: impl Into<slint:
 }
 
 pub enum AskID {
-    DelAccConfirm,  // Confirm to delete an account
-    DelGameConfirm, // Confirm to delete a game
+    DelAccConfirm, // Confirm to delete an account
+    DelGameConfirm,
+    DelVersionConfirm(String),
 }
 
 fn ui_ask(id: AskID) -> (ui::AskID, Option<String>) {
     match id {
         AskID::DelAccConfirm => (ui::AskID::DelAccConfirm, None),
         AskID::DelGameConfirm => (ui::AskID::DelGameConfirm, None),
+        AskID::DelVersionConfirm(group) => (ui::AskID::DelVersionConfirm, Some(group)),
     }
 }
 

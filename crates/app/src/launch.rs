@@ -37,16 +37,15 @@ pub struct GameExitEvent {
 /// 等待启动前下载完成的待启动上下文
 struct PendingLaunch {
     id: String,
-    version: String,
-    java_path: PathBuf,
-    wrapper: String,
-    cmd_list: Vec<String>,
+    game_dir: PathBuf,
+    command: Command,
     last_progress: f32,
     close_after_launch: bool,
 }
 
 /// 运行中的游戏进程句柄
 struct RunningGame {
+    game_dir: PathBuf,
     kill_tx: Option<oneshot::Sender<()>>,
 }
 
@@ -72,6 +71,11 @@ impl LaunchManager {
 
     pub fn take_exit_receiver(&mut self) -> Option<UnboundedReceiver<GameExitEvent>> {
         self.exit_rx.take()
+    }
+
+    pub fn uses_dir(&self, dir: &std::path::Path) -> bool {
+        self.pending.as_ref().is_some_and(|p| p.game_dir == dir)
+            || self.running.as_ref().is_some_and(|r| r.game_dir == dir)
     }
 
     pub async fn start(
@@ -103,8 +107,9 @@ impl LaunchManager {
 
         let account = accounts.get(acc_index).clone();
         let version = games.version(ver_index).clone();
-        let game_path = &config.general().game_path;
-        let (cmd_list, dl_list) = get_launch_command(&account, &version, game_path).await?;
+        let game_path = std::path::absolute(&config.general().game_path)?;
+        let game_dir = version.game_dir(&game_path);
+        let (cmd_list, dl_list) = get_launch_command(&account, &version, &game_path).await?;
 
         // 如果未选择 Java，直接使用系统 PATH 中的 java
         let java_path = match version.java_index {
@@ -112,6 +117,27 @@ impl LaunchManager {
             None => PathBuf::from("java"),
         };
 
+        // 有些模组直接使用工作目录而非 --gameDir。切换目录前先解析相对的可执行文件路径，
+        // 单独的命令名仍留给 PATH 查找。
+        let executable = |path: PathBuf| {
+            if path.components().count() > 1 {
+                std::path::absolute(path)
+            } else {
+                Ok(path)
+            }
+        };
+        let java_path = executable(java_path)?;
+        let mut command = if version.wrapper.is_empty() {
+            Command::new(java_path)
+        } else {
+            let mut cmd = Command::new(executable(PathBuf::from(&version.wrapper))?);
+            cmd.arg(java_path);
+            cmd
+        };
+        if version.separated || version.instance_id.is_some() {
+            command.current_dir(&game_dir);
+        }
+        command.args(cmd_list);
         let close_after_launch = config.general().close_after_launch;
 
         if !dl_list.is_empty() {
@@ -137,30 +163,22 @@ impl LaunchManager {
                 })
                 .collect();
 
-            let id = version.version.clone();
+            let id = version.key();
             tasks.downloader().add_taskset(id.clone(), tasks_list);
             tasks.downloader().start_taskset(id.clone())?;
 
             // 下载在后台进行，立即返回主事件循环以保持暂停/取消和页面操作响应
             self.pending = Some(PendingLaunch {
                 id,
-                version: version.version,
-                java_path,
-                wrapper: version.wrapper,
-                cmd_list,
+                game_dir,
+                command,
                 last_progress: 0.0,
                 close_after_launch,
             });
             return Ok(());
         }
 
-        self.spawn_game(
-            version.version,
-            java_path,
-            version.wrapper,
-            cmd_list,
-            close_after_launch,
-        )
+        self.spawn_game(version.key(), game_dir, command, close_after_launch)
     }
 
     /// 处理启动前资源下载任务集的广播更新；下载完成后自动拉起游戏进程
@@ -183,10 +201,9 @@ impl LaunchManager {
                 self.send_home_progress(info.progress, (total, total), mode, &mut last_progress)?;
                 let pending = self.pending.take().ok_or(LauncherError::Unknown)?;
                 self.spawn_game(
-                    pending.version,
-                    pending.java_path,
-                    pending.wrapper,
-                    pending.cmd_list,
+                    pending.id,
+                    pending.game_dir,
+                    pending.command,
                     pending.close_after_launch,
                 )
             }
@@ -258,23 +275,13 @@ impl LaunchManager {
     fn spawn_game(
         &mut self,
         version: String,
-        java_path: PathBuf,
-        wrapper: String,
-        cmd_list: Vec<String>,
+        game_dir: PathBuf,
+        mut cmd: Command,
         close_after_launch: bool,
     ) -> Result<(), LauncherError> {
         self.ui
             .send(UIUpdate::SetHomePageStatus(home::State::Launching))?;
         self.ui.send(UIUpdate::SetHomePageProgress(0.5, 1, 2))?;
-
-        let mut cmd = if wrapper.is_empty() {
-            Command::new(&java_path)
-        } else {
-            let mut cmd = Command::new(&wrapper);
-            cmd.arg(&java_path);
-            cmd
-        };
-        cmd.args(cmd_list);
 
         if close_after_launch {
             // 启动器即将退出，不接管管道以避免子进程写入时触发 SIGPIPE
@@ -292,6 +299,7 @@ impl LaunchManager {
 
         let (kill_tx, mut kill_rx) = oneshot::channel();
         self.running = Some(RunningGame {
+            game_dir,
             kill_tx: Some(kill_tx),
         });
         self.ui.send(UIUpdate::SetHomePageProgress(1.0, 2, 2))?;

@@ -1,9 +1,9 @@
 import { Button, StandardTableView, VerticalBox, HorizontalBox, ProgressIndicator } from "std-widgets.slint";
 import { TitleBar, SideBar, WindowFrame } from "components/components.slint";
-import { AccountsPage, HomePage, GamesPage, GameStep, MCConfig, JavaCheckResult, DownloaderPage, ResourcesPage, ResourceProject, ResourceVersion, ResourceDetails, JavaPage, SettingsPage, State, Config, ConfigGeneral, ConfigDL, ConfigMC, TaskSetInfo } from "pages/pages.slint";
+import { AccountsPage, HomePage, GamesPage, GameStep, GameRows, InstanceOp, MCConfig, JavaCheckResult, DownloaderPage, ResourcesPage, ResourceProject, ResourceVersion, ResourceDetails, JavaPage, SettingsPage, State, Config, ConfigGeneral, ConfigDL, ConfigMC, TaskSetInfo } from "pages/pages.slint";
 import { AccountIconSpec, AccountInner } from "pages/accounts/accounts.slint";
 
-export { Config, ConfigGeneral, ConfigDL, ConfigMC, State, GameStep, MCConfig, JavaCheckResult }
+export { Config, ConfigGeneral, ConfigDL, ConfigMC, State, GameStep, GameRows, InstanceOp, MCConfig, JavaCheckResult }
 export { AskDialog, ForgeDownloadDialog, MsgBoxDialog, MsgID } from "dialogs/dialogs.slint";
 
 export component AppWindow inherits Window {
@@ -61,6 +61,27 @@ export component AppWindow inherits Window {
     in-out property <[[StandardListViewItem]]> game-versions;
     in-out property <[[StandardListViewItem]]> game-loaders;
     in-out property <string> edit-version;
+    in-out property <string> edit-name;
+    in-out property <bool> custom-edit;
+    in-out property <string> instance-id;
+    in-out property <string> instance-name;
+    in-out property <bool> instance-separated;
+    in-out property <bool> instance-busy;
+    in-out property <bool> instance-failed;
+    in-out property <[[StandardListViewItem]]> instance-mods;
+    in-out property <string> group-id;
+    pure callback group-index(string) -> int;
+    callback create-instance(int, string, string);
+    callback list-upgrades(int, string);
+    callback install-upgrade(int, string, int);
+    out property <string> default-instance-text: @tr("Default");
+    public pure function qualified-label(name: string, version: string) -> string {
+        return @tr("{} ({})", name, version);
+    }
+    out property <string> enabled-text: @tr("Enabled");
+    out property <string> disabled-text: @tr("Disabled");
+    pure callback filter-games([[StandardListViewItem]], string, int, int) -> GameRows;
+    callback instance(string, InstanceOp, string);
 
     // Resources page
     out property <string> all-versions: @tr("All versions");
@@ -107,12 +128,25 @@ export component AppWindow inherits Window {
     callback load-loaders(int, string, int);
     callback load-settings(int, string, bool);
     callback add-game(int, string, int, int, MCConfig);
-    callback edit-game(int, string, MCConfig);
+    callback edit-game(int, string, string, MCConfig);
     callback del-game(string);
     callback confirm-delete(int, string);
+    callback del-version(int, string);
+    callback confirm-delete-version(int, string);
+    private property <int> pending-delete;
+    changed game-step => { root.pending-delete = 0; }
+    public function version-delete-confirmed(token: int, group: string) {
+        if token != 0 && token == root.pending-delete && root.serial == token
+            && root.game-step == GameStep.Instances && root.group-id == group
+            && root.game-request == 0 && !root.instance-busy && root.group-index(group) >= 0 {
+            root.pending-delete = 0;
+            root.game-request = root.next-request();
+            root.confirm-delete-version(root.game-request, group);
+        }
+    }
     callback clear-game-cache();
     public function delete-confirmed(version: string) {
-        if root.game-step == GameStep.Edit && root.edit-version == version && root.game-request == 0 {
+        if root.game-step == GameStep.Edit && root.custom-edit && root.edit-version == version && root.game-request == 0 {
             root.game-request = root.next-request();
             root.confirm-delete(root.game-request, version);
         }
@@ -252,6 +286,43 @@ export component AppWindow inherits Window {
                         ready <=> root.game-ready;
                         busy: root.game-request != 0;
                         edit-version <=> root.edit-version;
+                        edit-name <=> root.edit-name;
+                        custom-edit <=> root.custom-edit;
+                        filter-games(model, query, group, selected) => {
+                            return root.filter-games(model, query, group, selected);
+                        }
+                        instance-name: root.instance-name;
+                        instance-separated: root.instance-separated;
+                        instance-busy: root.instance-busy;
+                        instance-failed: root.instance-failed;
+                        instance-mods: root.instance-mods;
+                        group-id <=> root.group-id;
+                        group-index(id) => { return root.group-index(id); }
+                        create-instance(id) => {
+                            root.game-request = root.next-request();
+                            root.create-instance(root.game-request, id, @tr("Instance {}", "{n}"));
+                        }
+                        list-upgrades(id) => {
+                            root.game-request = root.next-request();
+                            root.list-upgrades(root.game-request, id);
+                        }
+                        install-upgrade(id, index) => {
+                            root.game-request = root.next-request();
+                            root.install-upgrade(root.game-request, id, index);
+                        }
+                        manage(id, name, separated) => {
+                            root.instance-id = id;
+                            root.instance-name = name;
+                            root.instance-separated = separated;
+                            root.instance-mods = [];
+                            root.game-step = GameStep.Manage;
+                            root.instance-busy = true;
+                            root.instance(id, InstanceOp.Refresh, "");
+                        }
+                        action(op, value) => {
+                            root.instance-busy = true;
+                            root.instance(root.instance-id, op, value);
+                        }
                         invalidate => { root.game-request = 0; }
                         clear-cache => { root.clear-game-cache(); }
                         load-versions(filter) => {
@@ -270,11 +341,15 @@ export component AppWindow inherits Window {
                             root.game-request = root.next-request();
                             root.add-game(root.game-request, version, loader, index, config);
                         }
-                        edit-game(version, config) => {
+                        edit-game(version, name, config) => {
                             root.game-request = root.next-request();
-                            root.edit-game(root.game-request, version, config);
+                            root.edit-game(root.game-request, version, name, config);
                         }
                         del-game(version) => { root.del-game(version); }
+                        del-version(group) => {
+                            root.pending-delete = root.next-request();
+                            root.del-version(root.pending-delete, group);
+                        }
                         current-index-changed(current-index) => { switch-ver(current-index) }
                     }
 
