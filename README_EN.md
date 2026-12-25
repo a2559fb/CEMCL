@@ -34,7 +34,7 @@ A Minecraft: Java Edition launcher using Rust and Slint.
 [Documents](https://a2559fb.github.io/CEMCL/en/docs)
 
 ## Translating
-Run `crates/frontend/update_tranlations.sh` to update the .po files.
+Run `crates/frontend/update_translations.sh` to update the .po files.
 
 ## Roadmap
 1. Basic functions (v0.1.x and v0.2.x) (completed)

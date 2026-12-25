@@ -34,7 +34,7 @@ a2559fb's Minecraft: Java Edition Launcher
 [文档](https://a2559fb.github.io/CEMCL/docs)
 
 ## 翻译
-运行`crates/frontend/update_tranlations.sh`以更新po文件。
+运行`crates/frontend/update_translations.sh`以更新po文件。
 
 ## 路线图
 1. 基础功能开发（0.1.x及0.2.x已基本完成）

@@ -2,6 +2,16 @@
 
 Language: [简体中文](CHANGELOG.md) | English
 
+## Unreleased
+
+- Added multi-instance and mod management: group multiple isolated instances by version with create, rename, delete, and same-family loader switching; preserve private saves on deletion; enable, disable, remove, install required dependencies for, and update mods per instance via Modrinth
+- Improved game launching and process monitoring: made pre-launch downloads non-blocking, added running state and stop controls, and showed crash logs on abnormal exit
+- Improved Microsoft login and startup resilience: display OAuth device code and URL in-app with background polling and cancel support, cache access tokens with offline fallback, and fall back to defaults with an error dialog on invalid config or initialization failures
+- Improved Java detection and version matching: expanded cross-platform directory and official launcher runtime scanning, preferred exact major version matching while protecting legacy Java 8 versions, and inferred requirements along loader inheritance chains
+- Replaced the application icon with a new vector design
+- Added cross-platform installer packaging and release workflows (Linux deb/rpm/Arch, macOS DMG, Windows installer) plus automated Nightly pre-releases from `main`
+- Standardized error handling across crates and fixed several bugs
+
 ## [v0.4.0](https://github.com/a2559fb/CEMCL/releases/tag/v0.4.0) - 2026-12-19
 
 - Added a resource download page with search, filtering, and downloads for mods, modpacks, and shaders
@@ -58,7 +68,7 @@ Language: [简体中文](CHANGELOG.md) | English
 
 > Warning: This is an alpha release and has not been thoroughly tested.
 
-### Added
+Added
 
 - Added online account login support
 - Added partial multi-language support
@@ -66,12 +76,12 @@ Language: [简体中文](CHANGELOG.md) | English
 - Added a warning dialog when initialization fails
 - Added support for loading the Forge version list (downloading not yet supported)
 
-### Fixed
+Fixed
 
 - Fixed an incorrect index when deleting a game
 - Fixed index-out-of-bounds errors
 
-### Other
+Other
 
 - Bundled required DLLs for Windows releases
 - Improved logging

@@ -1,13 +1,20 @@
 # CEMCL 开发指南
 
-本文件适用于整个 CEMCL 启动器仓库，是项目架构、开发和界面设计规范的统一入口。
-修改行为时同步更新受影响的约定，依赖版本查[工作区清单](Cargo.toml)，任务进度查源码与议题，不在这里维护版本号、文件计数或 TODO 行号。
+本文件适用于 CEMCL 主仓库（`main` 分支），是项目架构、开发、界面与文档规范的统一入口。
+依赖版本查[工作区清单](Cargo.toml)，待办事项见[待办清单](TODO.md)，不在本文和 `docs/` 中维护版本号、文件计数或 TODO 行号。
+保留工作区已有改动，避免顺手重排无关代码。
 
-- 接手任务先看 [模块分工](#模块分工) 和 [开发与测试](#开发与测试)，确认改动归属和验证范围。
-- 改业务逻辑看 [运行时与消息](#运行时与消息)、[数据与业务约定](#数据与业务约定) 和
-  [错误处理规范](docs/errors.md)。
-- 改前端同时看 [界面设计](#界面设计) 和 [文案与翻译](#文案与翻译)。
-- 提交前按 [验证清单](#验证清单) 检查实际差异。保留工作区已有改动，避免顺手重排无关代码。
+### 开发文档与待办索引
+
+主仓库 `docs/` 存放面向开发与维护的**开发文档**，[TODO.md](TODO.md) 记录尚未实现的功能与改进项；两者均与 `docs` 分支面向终端用户的**在线文档站点**（规范另行制定）相互区分。
+
+| 文档 | 内容 |
+| --- | --- |
+| [architecture.md](docs/architecture.md) | 工作目录、配置、版本与多实例、Java、资源/模组/启动、下载校验、账号头像 |
+| [frontend.md](docs/frontend.md) | Slint 页面路由、二级页与表单、视觉控件、无边框窗口与对话框、文案与翻译 |
+| [errors.md](docs/errors.md) | 错误建模、传播、日志、UI 映射与敏感信息约束 |
+| [documentation.md](docs/documentation.md) | 主仓库文档分类、README/CHANGELOG/TODO/开发文档边界与写作维护规范 |
+| [TODO.md](TODO.md) | 尚未实现的功能与工程改进清单 |
 
 ## 模块分工
 
@@ -30,156 +37,60 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
 
 1. [main.rs](crates/app/src/main.rs) 创建窗口，将读配置、探测 Java 等初始化放入
    `spawn_blocking`。Slint 事件循环保持响应，后台任务不直接操作控件。
-2. Slint 回调经 `AppWindow` 发送 `UICommand`。两个方向各用一条 Tokio 无界 MPSC 通道。
-   [AppRuntime::run](crates/app/src/runtime.rs) 用 `tokio::select!` 接收命令、头像更新和任务广播。
-   `handle` 协调各 manager，具体逻辑放进对应模块。
+2. Slint 回调经 `AppWindow` 发送 `UICommand`，两个方向各用一条 Tokio 无界 MPSC 通道。
+   [AppRuntime::run](crates/app/src/runtime.rs) 用 `tokio::select!` 监听命令、头像更新、
+   登录轮询结果、模组异步任务、游戏退出事件与任务广播。`handle` 协调各 manager，具体逻辑放进对应模块。
 3. manager 经 [UiSender](crates/app/src/ui.rs) 发出 `UIUpdate`。
    [AppWindow::handle](crates/frontend/src/app_window.rs) 用 `upgrade_in_event_loop` 回到 UI 线程。
-   允许异步结果到达前窗口已关闭、选择已改变，更新前检查弱引用和请求对应的选择。
+   异步结果到达前窗口可能已关闭、选择可能已改变，更新前检查弱引用与请求对应的选择。
 4. 命令处理失败时，按 [LauncherError::ui_msg](crates/app/src/errors.rs) 映射到
-   `UIUpdate::ShowMsgBox(msgid, detail)`。新增错误类型同步 Rust [MsgID](crates/frontend/src/msg_box.rs)、
-   [Slint 状态与文案](crates/frontend/res/ui/dialogs/msg-box-dialog.slint) 和两者的映射。
-   连续错误复用消息窗口，技术详情与用户提示分开，避免暴露令牌或账号凭据。
-   错误定义、来源保留、转换和安全详情的统一要求见 [错误处理规范](docs/errors.md)。
+   `UIUpdate::ShowMsgBox(msgid, detail)`。新增错误类型须同步 Rust [MsgID](crates/frontend/src/msg_box.rs)、
+   [Slint 状态与文案](crates/frontend/res/ui/dialogs/msg-box-dialog.slint) 及两者映射。
+   连续错误复用消息窗口，技术详情与用户提示分开，避免暴露令牌或账号凭据；细则见 [错误处理规范](docs/errors.md)。
 
 新增交互时，沿“页面回调 → 窗口绑定 → 命令 → manager → 更新 → 展示模型”逐项检查。
 局部悬停、展开等纯展示状态留在 Slint。耗时 I/O、哈希和进程操作不要阻塞 UI 线程。
 
-## 数据与业务约定
+## 数据与业务硬规范
 
-启动时程序尝试切换到用户主目录下的 `.cemcl`。下列启动器文件相对此工作目录解析。
-游戏目录取自配置，实例目录还受隔离设置影响。测试不得读写真实用户数据。
+启动时程序尝试切换到用户主目录下的 `.cemcl`，配置与缓存文件相对该目录解析；游戏目录取自配置，测试不得读写真实用户数据。
+各模块归属：`ConfigManager`（`config.json`）、`VersionManager`（`versions.json` / `launcher_profiles.json`）、
+`JavaManager`（`java.json`）、`GameManager`、`ResourceManager`、`mods.rs` / `mod_updates.rs`、
+`LaunchManager`、`TaskManager`、`AccountManager`、`AvatarManager`。完整细则见 [业务与数据约定](docs/architecture.md)。
 
-### 配置、版本与 Java
+- `VersionManager` 一律用 `MCInstallation::key()` / `id()` 标识实例，不从显示文本反推；默认实例不可单独删除；
+  删除实例或整组版本前将各实例独立 `saves` 移到游戏根目录且不覆盖，配置保存失败时连同目录暂存一起回滚。
+- **Java 索引 `0` 有效**，未选择在 Rust 中为 `None`、在 Slint 中为 `-1`；列表变更须按安装路径重映射引用；
+  要求 Java 8 及以下时缺失对应主版本不得盲目回退到高版本 Java。
+- 模组修改须避开运行中游戏、同目录下载和并发更新；整合包下载不等于完成安装。
+- 已知 SHA-1 不匹配必须判失败并清理坏文件（不得断点续传追加，文件大小不能代替摘要）；进度保持单调且避免除零。
+- 错误文本、日志和 UI 明细严禁包含令牌、设备码、凭据、签名 URL 或查询参数。
 
-- [ConfigManager](crates/app/src/config.rs) 负责 `config.json` 的加载、应用与保存。
-  新增字段检查旧配置缺项时的默认值、读写往返、`From` 双向转换、运行时应用和设置页绑定。
-  游戏默认值还涉及 `version.rs` 中的 `ConfigMC`，镜像和并发设置还涉及 `downloader::Config`。
-- [VersionManager](crates/app/src/version.rs) 管理 `versions.json` 和游戏目录的
-  `launcher_profiles.json`。`MCInstallation::id()` 为列表、命令和配置键，按 ID 排序并恢复当前项。
-  `version` 为稳定版本组名，缺少 `instance_id` 的项为不可改名的默认实例。子实例字段优先继承默认实例，再继承全局配置。
-  关闭默认实例隔离时保留所有配置，仅向界面、资源页和启动入口提供活动实例；注意界面索引与持久化索引不同。
-  `game_dir` 统一计算工作目录；自定义实例隔离在 `instances/<版本>/<实例名>`，每个版本独立编号和去重。
-  命令与持久化用 `key()`，不从显示文本反推标识；首页显示版本号或“实例名（版本号）”，实例列表用“默认”或实例名。
-  自定义实例在编辑页改名，按原复合键定位，同步迁移目录、更新配置键并按新键恢复选择。默认实例不能单独删除。
-  整组删除须在实例列表按版本名二次确认，包含暂停实例；保留共享根目录、其他版本及被引用的物理版本和父版本。
-  删除实例或整组版本前把各实例独立 `saves` 移到游戏根目录 `saves`，重名自动编号且不覆盖；未隔离默认实例的共享存档不搬动。
-  目录暂存和存档搬移在配置保存失败时一起回滚。
-  `profile()` 为实际启动版本，切换加载器时按同一 MC 版本和加载器系列自动安装并验证，成功才更新整组绑定。
-  仅用于切换的 profile 带 `.cemcl-loader` 标志，扫描时不重复生成卡片。
-  可继承的字符串、列表、数值按字段处理缺省、`null` 和空值，保存时省略与默认值相同的覆盖项。
-  **Java 索引 0 有效**，未选择在 Rust 中为 `None`，传给对应的 Slint 选择器时为 `-1`。
-- [JavaManager](crates/app/src/java.rs) 管理 `java.json`、默认项和自动检测。自动检测只取
-  `JAVA_HOME` 和 `PATH` 上的 `java` 报告的 `java.home`。清理、合并、排序或增删后，
-  按安装路径建立新旧索引映射并更新游戏引用。初始化时先重映射，再为未选择的版本匹配兼容 Java。
-  加载器版本要沿 `inheritsFrom` 查父版本要求，保留递归深度限制。
+## 界面与翻译硬规范
 
-### 安装、资源与启动
+完整控件、窗口与翻译细则见 [界面与翻译规范](docs/frontend.md)。
 
-- [GameManager](crates/app/src/game.rs) 管理版本列表、原版及 Fabric、Quilt、Forge、NeoForge 安装。
-  元数据解析放在 [manifest.rs](crates/mc/src/download/manifest.rs)。修改安装器流程同时检查任务完成、
-  失败、取消和隐藏对话框的区别，避免下载结束就提前认定安装成功。
-- [ResourceManager](crates/app/src/resources.rs) 处理 Modrinth 和 CurseForge 资源。
-  区分搜索筛选条件与下载目标实例。按来源、类别、项目查缓存，再匹配文件版本。
-  用 `instance_info` 计算目录，只取远端文件名的末段，分别放入 `mods`、`shaderpacks`、`modpacks`。
-  整合包下载不等于完成安装。携带可用的 SHA-1 和大小，交给现有任务系统。
-- [mods.rs](crates/app/src/mods.rs) 以实例目录的 `.jar` 与 `.jar.disabled` 为准，不跨实例共享副本。
-  [mod_updates.rs](crates/app/src/mod_updates.rs) 通过 SHA-512 向 Modrinth 识别文件，递归解析必需前置，
-  检查固定版本与冲突，暂存校验后再提交。运行游戏、下载到该目录或更新期间避免并发修改。
-- [LaunchManager](crates/app/src/launch.rs) 编排启动前账号刷新、准备、下载进度和进程启动。
-  Minecraft 参数与资源清单由 `mc` 构建。更改加载器时同时核对安装产物、父版本继承与实际启动参数。
+- 新增公共组件、页面、对话框分别从 `components/`、`pages/`、`dialogs/` 入口导出，Rust 需要的类型从
+  [app-window.slint](crates/frontend/res/ui/app-window.slint) 重新导出。
+- 同步维护 `SideBar`、`page-titles`、页面分支和 `index-changed(from, to)`。
+  当前顺序为账号（0）、首页（1，默认）、游戏（2）、下载（3）、资源（4）、Java（5）、设置（6）。
+- 二级页用 `AnimatedPage` 与 `PageHeader`；添加/编辑表单通过 [forms.rs](crates/frontend/src/forms.rs)
+  带请求编号收发并丢弃过期响应，成功才退出。
+- 复用 `Palette`、`StyleMetrics` 与层级文本组件；无边框窗口与 `Dialog` 统一复用 `WindowFrame` / `TitleBar`，
+  绑定 `on_drag_window` 到 [ui::drag_window](crates/frontend/src/ui.rs) 并保留窗口外 `PointerReleased`；
+  对话框后台更新使用弱引用，关闭后不得重开。
+- 所有用户可见文案（含占位符、错误提示、无障碍标签、动态后缀）在 Slint 中用 `@tr("...")` 定义；
+  Rust 需译文时经 `out property` 暴露并在 UI 线程读取。修改文案后在装有 `slint-tr-extractor` 和 GNU gettext
+  的环境中运行并提交 `frontend.pot` 与 `zh_CN/LC_MESSAGES/frontend.po`（POSIX shell）：
 
-### 下载与校验
-
-- [TaskManager](crates/app/src/tasks.rs) 负责暂停、恢复、取消和广播到 UI 的转换。
-  `DownloadManager::add_taskset` 对文件 URL 和 `sha1_url` 同步替换镜像占位符。
-  同一 `TaskSet` 内按 `save_path` 去重，防止并发写同一文件。
-- 清单大小传到 `expected_size`，未开始的任务也计入总量。未知大小暂按每文件 1 MiB 估算，
-  完成后按实际字节修正。启动下载阶段的大小进度保持单调且不超过 1。总量为零时避免除零。
-- 启动准备时检查本地客户端、索引、资源和库等可校验文件。缺失则下载，哈希不符先移除坏文件，
-  避免断点续传追加到错误内容。同步检查 [mc 的复用判断](crates/mc/src/download/mod.rs)、
-  [任务下载](crates/downloader/src/task.rs) 和 [单文件下载](crates/utils/src/lib.rs) 中涉及的路径。
-- 任务校验优先使用清单 `sha1`。只有 `sha1_url` 时读取 Maven 格式摘要，缓存至
-  `<save_path>.sha1` 供离线校验。兼容未提供摘要的镜像，取不到远端摘要时记录警告并跳过校验。
-  已知摘要不匹配时必须判失败并清理坏文件。文件大小只用于进度，不能代替摘要。
-
-### 账号与头像
-
-- [AccountManager](crates/app/src/account.rs) 维护 `account.json`、当前账号和登录刷新。
-  [AvatarManager](crates/app/src/avatar.rs) 先读 `avatar/<uuid>.png` 或使用默认头像，
-  再后台刷新正版账号，按 UUID 回传。网络失败保留已有头像，删除账号时清理缓存。
-- [skin.rs](crates/mc/src/account/skin.rs) 按 UUID 选择默认皮肤。保留 64×32 旧版透明处理和
-  64×64 皮肤支持，内层头部不透明，按 alpha 合成帽子层，输出 8×8 RGBA 正面头像。
-  显示尺寸由 `AccountIconSpec.size` 统一定义，经窗口属性传给 Rust，按窗口缩放因子换算设备像素，
-  在 [account.rs](crates/frontend/src/account.rs) 中最近邻放大后交给 Slint。
-
-## 界面设计
-
-[build.rs](crates/frontend/build.rs) 从 `res/ui/app-window.slint` 编译 Fluent 风格界面并打包翻译。
-以下 Slint 路径相对 [crates/frontend/res/ui/](crates/frontend/res/ui/)。
-
-### 页面与组件
-
-- 新增公共组件、页面、对话框分别通过 `components/components.slint`、`pages/pages.slint`、
-  `dialogs/dialogs.slint` 导出。跨目录从对应入口导入。Rust 需要的类型从主窗口入口重新导出。
-- 主窗口左侧为 `SideBar`，右侧为 `TitleBar` 和页面容器。页面用
-  `if (side-bar.current-index == N)` 切换。同步调整侧栏模型、`page-titles`、页面分支和
-  `index-changed(from, to)`，标题只在标题栏显示。当前顺序为账号、首页、游戏、下载、资源、Java、设置。
-  首页默认索引 1，进入资源页 4 时按需首次搜索，离开设置页 6 时保存配置。
-- 页面属性按需用 `<=>` 双向绑定，回调转发给根窗口。需要跨页面保留的状态放在窗口模型中。
-  二级页用 `AnimatedPage` 切换，复用 `PageHeader` 返回，确保退出的详情层不拦截列表操作。
-  仅消息、确认和安装进度保留独立窗口。
-- 添加账号、添加 Java、添加与编辑游戏通过 [forms.rs](crates/frontend/src/forms.rs) 收发带请求编号的
-  `UICommand::Form` 和 `UIUpdate::Form`。返回或切换选项后丢弃过期响应，成功才退出表单。
-  添加游戏先选版本和加载器，再与编辑页共用配置表单。编辑和确认删除时按实例键定位。游戏先按版本卡片分组，再按实例展示；实例页直接创建实例和切换整组加载器，管理页仅处理模组。
-- 颜色用 `Palette`，常规间距用 `StyleMetrics.layout-spacing`，外边距用 `StyleMetrics.layout-padding`。
-  卡片用 `RoundedBackground` 或 `Palette.control-background` 配 8px 圆角。
-  复用 `Title`、`SubTitle`、`SectionTitle` 区分层级，避免复制字号、字重和主题色。
-- 表单用 `SettingsGroup`、`Row`、`MyText`，整行控件跨两列。按钮行用 `HorizontalSpacing` 或
-  `alignment: end` 右对齐。表格用 `StandardTableView`，自定义行用 `ListView`。
-  Rust 在 `ui_*` 中构造模型，Fluent 的 `ComboBox` 使用字符串列表，Java 选择复用 `JavaVersionSelector`。
-- 用 `states` 表达状态文案和悬停、按下、选中反馈，用 `enabled` 约束操作。互斥内容用条件实例化。
-  加载列表时保留表格占位并覆盖加载提示。切换上游选项时清空依赖列表和旧选中行，
-  丢弃与当前选择不符的返回值。加载中或选择不完整时禁止确认。
-- 首页、下载页、设置页共享 `progress-mode`，0 按大小、1 按数量、2 同时显示。改动时同步检查配置转换。
-
-### 窗口与对话框
-
-1. 主窗口和对话框统一使用 `no-frame: true`、`resize-border-width: 5px`。
-   `WindowFrame` 铺满窗口，最后绘制 1px 的 `Palette.border` 描边。外层布局去掉多余内边距，
-   让标题栏贴边，内容区单独留白。
-2. 复用 40px 高的 `TitleBar` 和 46×40px 窗口按钮。根窗口处理最小化、最大化、还原和关闭。
-   关闭按钮保留红底白图标的悬停反馈。自绘按钮提供 `accessible-role` 和随状态变化的本地化标签。
-3. 拖动区与按钮并列，保留指针坐标边界判断。每个窗口都要绑定 `on_drag_window` 到
-   [ui::drag_window](crates/frontend/src/ui.rs)。winit 拖动成功后保留窗口外的 `PointerReleased`，
-   否则窗口管理器接管指针后，后续点击可能继续触发拖动。
-4. `Dialog` 设置 `padding: 0px`，唯一主子元素为 `WindowFrame`，内层纵向放置标题栏和内容。
-   标题栏只保留关闭按钮，标题与窗口 `title` 共用译文。底部按钮放入内容区自己的右对齐布局，
-   显式声明 Rust 要绑定的回调，嵌套按钮不用 `dialog-button-role`。
-5. Rust 在 UI 线程创建对话框、设置属性、绑定回调后再 `show()`。需要后台更新时沿用弱引用，
-   避免回调强引用窗口自身。关闭后再收到更新不能重新打开已关闭的对话框。
-
-## 文案与翻译
-
-所有新增或修改的用户可见文案，包括占位符、错误提示、无障碍标签和动态后缀，都在 Slint 中用
-`@tr("...")` 定义。用带参数的完整消息表达语序，原始技术明细可保留原文。
-Rust 需要译文时用 `out property <string> xxx-text: @tr("...");` 暴露，
-在 UI 线程读取 getter，参考 [Java 列表](crates/frontend/src/java.rs)。
-
-在装有 `slint-tr-extractor` 和 GNU gettext 的环境中，从仓库根目录执行下列命令。
-[更新脚本](crates/frontend/update_translations.sh) 依赖当前目录和 GNU find 的默认搜索路径行为。
-
-```sh
-(cd crates/frontend && sh update_translations.sh)
-msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/frontend.po
-```
-
-先运行脚本，人工补全中文、核对上下文及占位符，确认译文后移除对应的 `#, fuzzy`，再运行第二条检查。
-同时提交 `frontend.pot` 和 `zh_CN/LC_MESSAGES/frontend.po` 的相关变化。以上示例使用 POSIX shell。
+  ```sh
+  (cd crates/frontend && sh update_translations.sh)
+  msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/frontend.po
+  ```
 
 ## 开发与测试
 
-- Rust 用 `cargo fmt`，按模块现有方式组织导入。私有辅助函数沿用所在模块的 `i_*` 习惯，
+- Rust 用 `cargo fmt`，按模块现有方式组织导入。私有辅助函数沿用 `i_*` 习惯，
   app 到展示类型用 `frontend_*`，前端构造 Slint 模型用 `ui_*`。注释解释兼容条件和设计原因。
 - 按 [错误处理规范](docs/errors.md) 定义错误，用 `thiserror`、`From` 和 `?` 保留来源并传播。
   在能处理或报告错误的边界记录安全上下文；文件、网络、外部进程和用户输入失败应有明确处理路径。
@@ -204,12 +115,21 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 | macOS | [package.sh](packaging/macos/package.sh)，模板 [Info.plist](packaging/macos/Info.plist) | 通用二进制 `CEMCL.app` 与 DMG |
 | Windows | [package.ps1](packaging/windows/package.ps1) 调用 Inno Setup 编译 [cemcl.iss](packaging/windows/cemcl.iss) | `setup.exe` |
 
-- [发布流程](.github/workflows/release.yml) 在推送 `v*` 标签时通过 [package-all.yml](.github/workflows/package-all.yml) 构建三平台安装包与独立 release 二进制，核对标签与工作区版本一致，
-  附 `SHA256SUMS.txt` 创建草稿 Release。手动触发只上传构建产物。
+- [发布流程](.github/workflows/release.yml) 在推送 `v*` 标签时通过 [package-all.yml](.github/workflows/package-all.yml) 构建三平台安装包与独立 release 二进制，核对标签与工作区版本一致，附 `SHA256SUMS.txt` 创建草稿 Release；手动触发只上传构建产物。
+- [docs-release-sync.yml](.github/workflows/docs-release-sync.yml) 在正式/预发布状态变化时触发 `docs` 分支构建在线文档。
 - 新增运行时动态库时同步 `nfpm.yaml` 中三种格式的依赖名。Linux 在 Ubuntu 22.04 构建以兼容较旧的 glibc。
-- 更换图标时同步重新生成 `packaging/windows/cemcl.ico`，它同时用作安装程序图标，并由
-  [app 构建脚本](crates/app/build.rs) 经 `winresource` 嵌入 `cemcl.exe`（含版本信息）。macOS 图标在打包时由 `icon.png` 生成。
-  Windows 安装包的 `AppId` 用于识别升级与卸载，不要修改。macOS 包仅临时签名、未公证。
+- 更换图标时同步重新生成 `packaging/windows/cemcl.ico`（安装程序图标及 [app 构建脚本](crates/app/build.rs) 嵌入 `cemcl.exe`）；macOS 图标在打包时由 `icon.png` 生成。
+- Windows 安装包的 `AppId` 用于识别升级与卸载，不要修改。macOS 包仅临时签名、未公证。
+
+## 文档规范
+
+完整写作与检查细则见 [文档规范](docs/documentation.md)。
+
+- **区分 `docs/` 与 `docs` 分支**：主仓库 `main` 分支 `docs/` 是开发文档；`docs` 分支是用户在线文档站点，规范另行制定，两类文档职责隔离、不混写。
+- **README 保持最小**：[README.md](README.md) 与 [README_EN.md](README_EN.md) 双语同步，仅保留简介、构建打包、在线文档入口、翻译脚本、简短路线图、鸣谢与许可证，正文控制在 70 行左右以内（不超过 80 行），不写入功能教程与开发细节。
+- **CHANGELOG 记录未发布变动**：[CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG_EN.md](CHANGELOG_EN.md) 双语同步，按时间倒序以二级标题列出各版本，存在未发布变动时在顶部维护 `## 未发布` / `## Unreleased`，各版本下使用扁平无序列表且不使用 `###` 及更深层级子标题。
+- **TODO 反映未实现项**：[TODO.md](TODO.md) 按功能域使用无序任务列表记录尚未实现的功能与改进项，以源码实现为准；完成后直接删除对应条目，不保留已勾选历史项或评审编号。
+- **开发文档分层与客观表述**：`AGENTS.md` 保留基础描述与硬规范，展开细节分类写入 `docs/`；开发文档须简洁凝练、只记与代码一致的有效信息，不维护版本号、文件计数、TODO 行号或历史变更过程，行为变更时同步更新或删除过时内容；规范表述采用客观陈述，不以被规定文档的自身现状作为规范依据。
 
 ## 验证清单
 
@@ -217,8 +137,9 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 
 | 改动 | 建议检查 |
 | --- | --- |
-| 文档 | `git diff --check`，检查新增文件、相对链接、命令路径和文档中的行为描述 |
+| 文档 | `git diff --check`，校验相对链接与路径有效性、README 最小章节与 80 行上限及双语同步、CHANGELOG 格式与 `未发布`/`Unreleased` 双语同步且无 `###` 子标题、TODO.md 与代码实现一致且无已完成残留项、规范表述无自引用 |
 | Rust 通用 | `cargo fmt --all -- --check`、`cargo check --workspace`、`cargo test --workspace` |
+| 配置与错误 | `cargo test -p app --test config --test errors`、`cargo test -p downloader --test errors`、`cargo test -p mc --test account` |
 | 版本与 Java | `cargo test -p app --test version --test java_manager --test java_remap --test version_java` |
 | 实例与模组 | `cargo test -p app --test instances --test mods --test mod_updates` |
 | 资源与加载器 | `cargo test -p app --test resources`、`cargo test -p mc --test manifest_loaders --test loader_launch` |
