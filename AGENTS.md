@@ -6,7 +6,7 @@
 
 ### 开发文档与待办索引
 
-主仓库 `docs/` 存放面向开发与维护的**开发文档**，[TODO.md](TODO.md) 记录尚未实现的功能与改进项；两者均与 `docs` 分支面向终端用户的**在线文档站点**（规范另行制定）相互区分。
+主仓库 `docs/` 存放面向开发与维护的**开发文档**，[TODO.md](TODO.md) 记录尚未实现的功能与改进项；两者均与 `docs` 分支面向终端用户的**在线文档站点**（规范见 `docs` 分支 `AGENTS.md`）相互区分。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -116,7 +116,8 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
 | Windows | [package.ps1](packaging/windows/package.ps1) 调用 Inno Setup 编译 [cemcl.iss](packaging/windows/cemcl.iss) | `setup.exe` |
 
 - [发布流程](.github/workflows/release.yml) 在推送 `v*` 标签时通过 [package-all.yml](.github/workflows/package-all.yml) 构建三平台安装包与独立 release 二进制，核对标签与工作区版本一致，附 `SHA256SUMS.txt` 创建草稿 Release；手动触发只上传构建产物。
-- [docs-release-sync.yml](.github/workflows/docs-release-sync.yml) 在正式/预发布状态变化时触发 `docs` 分支构建在线文档。
+- [docs-release-sync.yml](.github/workflows/docs-release-sync.yml) 在正式/预发布状态变化时触发 `docs` 分支构建在线文档（仅重新拉取元数据，不代替文档内容维护）。
+- 每次发布新 Release（推送 `v*` 标签或公开正式 Release）前，开发者或 Agent **必须**检查并更新 `docs` 分支。
 - 新增运行时动态库时同步 `nfpm.yaml` 中三种格式的依赖名。Linux 在 Ubuntu 22.04 构建以兼容较旧的 glibc。
 - 更换图标时同步重新生成 `packaging/windows/cemcl.ico`（安装程序图标及 [app 构建脚本](crates/app/build.rs) 嵌入 `cemcl.exe`）；macOS 图标在打包时由 `icon.png` 生成。
 - Windows 安装包的 `AppId` 用于识别升级与卸载，不要修改。macOS 包仅临时签名、未公证。
@@ -125,7 +126,8 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
 
 完整写作与检查细则见 [文档规范](docs/documentation.md)。
 
-- **区分 `docs/` 与 `docs` 分支**：主仓库 `main` 分支 `docs/` 是开发文档；`docs` 分支是用户在线文档站点，规范另行制定，两类文档职责隔离、不混写。
+- **区分 `docs/` 与 `docs` 分支**：主仓库 `main` 分支 `docs/` 是开发文档；`docs` 分支是用户在线文档站点（规范见 `docs` 分支 `AGENTS.md`），两类文档职责隔离、不混写。
+- **`docs` 分支同步义务**：建议每次修改主仓库涉及用户可见功能、配置格式、构建打包、品牌资源或发布产物命名时同步更新 `docs` 分支；每次发布新 Release 前**必须**检查并更新 `docs` 分支，确保内容、产物分类与回退数据一致。
 - **README 保持最小**：[README.md](README.md) 与 [README_EN.md](README_EN.md) 双语同步，仅保留简介、构建打包、在线文档入口、翻译脚本、简短路线图、鸣谢与许可证，正文控制在 70 行左右以内（不超过 80 行），不写入功能教程与开发细节。
 - **CHANGELOG 记录未发布变动**：[CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG_EN.md](CHANGELOG_EN.md) 双语同步，按时间倒序以二级标题列出各版本，存在未发布变动时在顶部维护 `## 未发布` / `## Unreleased`，各版本下使用扁平无序列表且不使用 `###` 及更深层级子标题。
 - **TODO 反映未实现项**：[TODO.md](TODO.md) 按功能域使用无序任务列表记录尚未实现的功能与改进项，以源码实现为准；完成后直接删除对应条目，不保留已勾选历史项或评审编号。
@@ -137,7 +139,7 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
 
 | 改动 | 建议检查 |
 | --- | --- |
-| 文档 | `git diff --check`，校验相对链接与路径有效性、README 最小章节与 80 行上限及双语同步、CHANGELOG 格式与 `未发布`/`Unreleased` 双语同步且无 `###` 子标题、TODO.md 与代码实现一致且无已完成残留项、规范表述无自引用 |
+| 文档 | `git diff --check`，校验相对链接与路径有效性、README 最小章节与 80 行上限及双语同步、CHANGELOG 格式与 `未发布`/`Unreleased` 双语同步且无 `###` 子标题、TODO.md 与代码实现一致且无已完成残留项、规范表述无自引用；涉及用户侧变更时评估 `docs` 分支同步，发版前确认已完成 `docs` 分支检查与更新 |
 | Rust 通用 | `cargo fmt --all -- --check`、`cargo check --workspace`、`cargo test --workspace` |
 | 配置与错误 | `cargo test -p app --test config --test errors`、`cargo test -p downloader --test errors`、`cargo test -p mc --test account` |
 | 版本与 Java | `cargo test -p app --test version --test java_manager --test java_remap --test version_java` |

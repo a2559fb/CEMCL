@@ -18,7 +18,12 @@
 - 主仓库 `main` 分支的 `docs/` 存放面向开发与维护的**开发文档**。
 - `docs` 分支是面向终端用户的**在线文档站点**（VitePress / GitHub Pages，发布联动见
   [docs-release-sync.yml](../.github/workflows/docs-release-sync.yml)）。
-- 两者职责分离：面向用户的操作教程不写入 `README*` 或 `main` 分支 `docs/`；`docs` 分支的文档规范另行制定。
+- 两者职责分离：面向用户的操作教程不写入 `README*` 或 `main` 分支 `docs/`；`docs` 分支的规范见其根目录的 `AGENTS.md`。
+
+**`docs` 分支同步义务**：
+
+- **常规修改（建议）**：修改主仓库时，若变动影响用户可见功能、操作路径、配置文件格式、构建打包命令、品牌资源或发布产物命名，建议开发者与 Agent 同步更新 `docs` 分支并按其 `AGENTS.md` 完成验证。
+- **发布新 Release 前（必须）**：每次发布新 Release（推送 `v*` 标签或公开正式 Release）前，**必须**检查并更新 `docs` 分支，确保中英文使用指南、配置文件说明、历史更新日志、品牌资源、平台注释、产物分类与离线回退快照与发布内容一致。[docs-release-sync.yml](../.github/workflows/docs-release-sync.yml) 仅自动触发重新构建以拉取 GitHub Releases 元数据，不能替代文档内容与分类规则的更新。
 
 ## 2. README 规范
 
@@ -72,4 +77,5 @@
 - 确认 `CHANGELOG.md` / `CHANGELOG_EN.md` 符合格式约定（时间倒序二级版本标题、双语同步、`未发布` / `Unreleased` 准确、无 `###` 及更深子标题）。
 - 确认 `TODO.md` 仅包含尚未实现条目、与源码实现无冲突且不含已完成残留项。
 - 确认 `AGENTS.md` 与 `docs/*.md` 无大段重复、无过期事实、无自引用规范表述。
+- 涉及用户可见功能、配置格式、构建打包或发布产物命名变更时，评估是否同步更新 `docs` 分支；发布新 Release 前确认已完成 `docs` 分支检查与更新。
 - 运行 `git diff --check`，确认无尾随空白或冲突标记。
