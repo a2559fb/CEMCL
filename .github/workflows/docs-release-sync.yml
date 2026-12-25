@@ -1,0 +1,20 @@
+name: Update Docs on Release
+
+on:
+  release:
+    types: [published, unpublished, edited, deleted, prereleased, released]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  trigger-docs:
+    # Skip drafts and the transient deletion of the rolling nightly tag before recreation.
+    if: ${{ github.event_name == 'workflow_dispatch' || (!github.event.release.draft && !(github.event.action == 'deleted' && github.event.release.tag_name == 'nightly')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger GitHub Pages workflow on docs branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run jekyll-gh-pages.yml --repo "$GITHUB_REPOSITORY" --ref docs

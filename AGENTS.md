@@ -232,6 +232,6 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 按涉及的功能检查中英文、窄窗口和高缩放、空列表与加载失败、快速切换、弹窗关闭后返回结果、
 标题栏拖动后的点击、四角描边和边缘缩放。
 
-[CI](.github/workflows/build.yml) 在 Windows、macOS 和 Ubuntu 构建 debug 与 release，未执行测试。
+[CI](.github/workflows/build.yml) 在 Windows、macOS 和 Ubuntu 构建 debug 与 release，未执行测试。推送至 main 时会将 release 产物发布至 nightly 预发布。
 [发布流程](.github/workflows/release.yml) 只打包，同样不执行测试。
 交付时说明实际运行的检查、结果及未验证的平台或交互，不把编译通过当作手动验收。
