@@ -205,7 +205,7 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 | macOS | [package.sh](packaging/macos/package.sh)，模板 [Info.plist](packaging/macos/Info.plist) | 通用二进制 `CEMCL.app` 与 DMG |
 | Windows | [package.ps1](packaging/windows/package.ps1) 调用 Inno Setup 编译 [cemcl.iss](packaging/windows/cemcl.iss) | `setup.exe` |
 
-- [发布流程](.github/workflows/release.yml) 在推送 `v*` 标签时构建三平台安装包，核对标签与工作区版本一致，
+- [发布流程](.github/workflows/release.yml) 在推送 `v*` 标签时通过 [package-all.yml](.github/workflows/package-all.yml) 构建三平台安装包与独立 release 二进制，核对标签与工作区版本一致，
   附 `SHA256SUMS.txt` 创建草稿 Release。手动触发只上传构建产物。
 - 新增运行时动态库时同步 `nfpm.yaml` 中三种格式的依赖名。Linux 在 Ubuntu 22.04 构建以兼容较旧的 glibc。
 - 更换图标时同步重新生成 `packaging/windows/cemcl.ico`，它同时用作安装程序图标，并由
@@ -232,6 +232,6 @@ msgfmt --check -o /dev/null crates/frontend/res/translation/zh_CN/LC_MESSAGES/fr
 按涉及的功能检查中英文、窄窗口和高缩放、空列表与加载失败、快速切换、弹窗关闭后返回结果、
 标题栏拖动后的点击、四角描边和边缘缩放。
 
-[CI](.github/workflows/build.yml) 在 Windows、macOS 和 Ubuntu 构建 debug 与 release，未执行测试。推送至 main 时会将 release 产物发布至 nightly 预发布。
+[CI](.github/workflows/build.yml) 在 PR 时于 Windows、macOS 和 Ubuntu 构建 debug 与 release；推送至 main（或手动触发）时复用 [package-all.yml](.github/workflows/package-all.yml) 构建三平台安装包与独立 release 二进制并发布至 nightly 预发布，均未执行测试。
 [发布流程](.github/workflows/release.yml) 只打包，同样不执行测试。
 交付时说明实际运行的检查、结果及未验证的平台或交互，不把编译通过当作手动验收。

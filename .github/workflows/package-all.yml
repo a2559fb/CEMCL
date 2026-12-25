@@ -1,0 +1,106 @@
+name: Package All Platforms
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      artifact_prefix:
+        required: false
+        type: string
+        default: packages
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  NFPM_VERSION: 2.49.2
+  NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
+
+jobs:
+  linux:
+    # 使用较旧的 Ubuntu 构建，使二进制兼容更多发行版的 glibc。
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+    - name: Setup Rust
+      run: rustup update stable && rustup default stable
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y pkg-config libfontconfig1-dev libfreetype-dev \
+          libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev
+    - name: Install nFPM
+      run: |
+        archive="nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+        curl -fsSLO "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/${archive}"
+        echo "${NFPM_SHA256}  ${archive}" | sha256sum -c -
+        sudo tar -xzf "$archive" -C /usr/local/bin nfpm
+        nfpm --version
+    - name: Build packages and release binary
+      run: |
+        sh packaging/linux/package.sh
+        cp target/package/linux/cemcl "dist/cemcl-${VERSION}-linux-x86_64"
+        chmod +x "dist/cemcl-${VERSION}-linux-x86_64"
+    - name: Upload packages
+      uses: actions/upload-artifact@v7.0.1
+      with:
+        name: ${{ inputs.artifact_prefix }}-linux
+        path: dist/*
+        if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+    - name: Setup Rust
+      run: |
+        rustup update stable && rustup default stable
+        rustup target add aarch64-apple-darwin x86_64-apple-darwin
+    - name: Build packages and release binary
+      run: |
+        sh packaging/macos/package.sh
+        cp target/package/macos/CEMCL.app/Contents/MacOS/cemcl "dist/cemcl-${VERSION}-macos-universal"
+        chmod +x "dist/cemcl-${VERSION}-macos-universal"
+    - name: Upload packages
+      uses: actions/upload-artifact@v7.0.1
+      with:
+        name: ${{ inputs.artifact_prefix }}-macos
+        path: dist/*
+        if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+    - name: Setup Rust
+      run: rustup update stable; rustup default stable
+    - name: Install Inno Setup
+      shell: pwsh
+      run: |
+        $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue
+        if (-not $iscc) {
+          choco install innosetup -y --no-progress
+        }
+    - name: Build packages and release binary
+      shell: pwsh
+      run: |
+        ./packaging/windows/package.ps1
+        Copy-Item target\release\cemcl.exe "dist\cemcl-$($env:VERSION)-windows-x86_64.exe"
+    - name: Upload packages
+      uses: actions/upload-artifact@v7.0.1
+      with:
+        name: ${{ inputs.artifact_prefix }}-windows
+        path: dist/*
+        if-no-files-found: error

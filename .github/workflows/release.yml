@@ -1,6 +1,6 @@
 name: Release
 
-# 推送 v* 标签时构建全部安装包并创建草稿 Release；手动触发时只上传构建产物。
+# 推送 v* 标签时构建全部安装包与 release 二进制并创建草稿 Release；手动触发时只上传构建产物。
 on:
   push:
     tags: [ "v*" ]
@@ -8,11 +8,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  CARGO_TERM_COLOR: always
-  NFPM_VERSION: 2.49.2
-  NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
 
 jobs:
   version:
@@ -37,89 +32,15 @@ jobs:
         fi
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  linux:
+  package:
     needs: version
-    # 使用较旧的 Ubuntu 构建，使二进制兼容更多发行版的 glibc。
-    runs-on: ubuntu-22.04
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7.0.1
-    - name: Setup Rust
-      run: rustup update stable && rustup default stable
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y pkg-config libfontconfig1-dev libfreetype-dev \
-          libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev
-    - name: Install nFPM
-      run: |
-        archive="nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
-        curl -fsSLO "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/${archive}"
-        echo "${NFPM_SHA256}  ${archive}" | sha256sum -c -
-        sudo tar -xzf "$archive" -C /usr/local/bin nfpm
-        nfpm --version
-    - name: Build packages
-      run: sh packaging/linux/package.sh
-    - name: Upload packages
-      uses: actions/upload-artifact@v7.0.1
-      with:
-        name: packages-linux
-        path: dist/*
-        if-no-files-found: error
-
-  macos:
-    needs: version
-    runs-on: macos-latest
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7.0.1
-    - name: Setup Rust
-      run: |
-        rustup update stable && rustup default stable
-        rustup target add aarch64-apple-darwin x86_64-apple-darwin
-    - name: Build packages
-      run: sh packaging/macos/package.sh
-    - name: Upload packages
-      uses: actions/upload-artifact@v7.0.1
-      with:
-        name: packages-macos
-        path: dist/*
-        if-no-files-found: error
-
-  windows:
-    needs: version
-    runs-on: windows-latest
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v7.0.1
-    - name: Setup Rust
-      run: rustup update stable; rustup default stable
-    - name: Install Inno Setup
-      shell: pwsh
-      run: |
-        $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue
-        if (-not $iscc) {
-          choco install innosetup -y --no-progress
-        }
-    - name: Build packages
-      shell: pwsh
-      run: ./packaging/windows/package.ps1
-    - name: Upload packages
-      uses: actions/upload-artifact@v7.0.1
-      with:
-        name: packages-windows
-        path: dist/*
-        if-no-files-found: error
+    uses: ./.github/workflows/package-all.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   release:
     if: github.ref_type == 'tag'
-    needs: [ version, linux, macos, windows ]
+    needs: [ version, package ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
