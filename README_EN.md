@@ -6,14 +6,6 @@ Language: [简体中文](README.md) | English
 ## Introduction
 A Minecraft: Java Edition launcher using Rust and Slint.
 
-## Instances and mods
-
-1. Open a version card in **Games** and click **Add** to create and select an automatically named instance. To rename a custom instance, open **Edit**, change **Instance name**, and save. Mods and saves move with its directory. Names only need to be unique within a version. Home shows the version alone for the default instance and “Name (Version)” for others. The **Default** entry cannot be renamed. Unmodified settings follow that instance, then the global defaults. Only the default instance can turn isolation off. This temporarily hides the other instances without deleting their data.
-2. Choose the target instance in **Resources** or put jars in `instances/<version>/<name>/mods/` under the game directory. Select the instance and refresh the list under **Manage** to enable, disable or delete files. Legacy non-isolated profiles still share the root `mods/` directory.
-3. Select a jar and use **Install dependencies** to install missing required dependencies recursively, or **Update** to also update the selected mod and its requirements. Both send mod hashes from this instance to Modrinth, not the files. Unrecognized jars can still be managed locally. Resolve conflicts and disabled requirements before retrying.
-4. Click **Switch loader** above the instance list and select another release of the same loader. CEMCL automatically installs it and switches the entire group after verification. Names and instance directories stay unchanged. Back up saves and check mod compatibility first. To run different loader versions side by side, install a separate version via **Games → Add**.
-5. Only custom instances can be deleted individually under **Edit**. To remove a version, click **Delete version** above its instance list, check the version name, then click **Delete version and all instances**. Deleting an instance or version removes mods and settings, but private saves are moved to the global `saves` folder, with number suffixes instead of overwriting name clashes. Shared game data is kept. Back up your files first.
-
 ## Build
 1. Install Rust
 2. Clone this repository
