@@ -1,0 +1,114 @@
+# Changelog
+
+::: tip
+Latest releases and installers are available on the [Download page](/en/download) and [GitHub Releases](https://github.com/a2559fb/CEMCL/releases).
+:::
+
+## [v0.4.0](https://github.com/a2559fb/CEMCL/releases/tag/v0.4.0) - 2026-12-19
+
+- Added a resource download page with search, filtering, and downloads for mods, modpacks, and shaders
+- Added support for Quilt and NeoForge loaders
+- Introduced a new animated UI and page routing, with improved error dialogs, download progress, and performance
+- Improved the Java list and version selection, including per-game Java settings
+- Fixed duplicate download tasks, file verification, and several UI issues
+- Upgraded to the Skia renderer and updated dependencies
+
+## [v0.3.1](https://github.com/a2559fb/CEMCL/releases/tag/v0.3.1) - 2026-10-09
+
+- Added a Java Manager to manage installed Java runtimes, auto-detect system Java on first launch, and check compatibility per Minecraft version
+- Improved the Download Manager with separate unfinished and finished queues, configurable progress display (by size, count, or both), and a Forge download progress dialog
+- Improved the Account Manager to generate, cache, and display skin-head avatars, and default offline usernames to default skin names
+- Replaced the system window frame with a custom-drawn title bar
+- Fixed redundant extraction of native libraries
+- Added SHA-1 hash verification after downloads and before launch
+- Improved version configuration management
+- Fixed minor bugs
+
+## [v0.3.0](https://github.com/a2559fb/CEMCL/releases/tag/v0.3.0) - 2026-08-08
+
+> This is an alpha release and has not been thoroughly tested.
+
+- **Breaking Change**: Redesigned configuration file formats and moved per-version configs under `.cemcl`
+- Built a new paged UI, including a redesigned Accounts page
+- Added launch wrapper support
+- Remembered the last selected account and game version
+- Fixed minor bugs
+
+## [v0.2.3](https://github.com/a2559fb/CEMCL/releases/tag/v0.2.3) - 2025-05-03
+
+> This is an alpha release and has not been thoroughly tested.
+
+- Added support for installing Forge
+- Added partial support for Fabric
+- Fixed multiple issues when launching Forge versions
+- Improved the UI
+- Fixed minor bugs
+
+## [v0.2.2](https://github.com/a2559fb/CEMCL/releases/tag/v0.2.2) - 2025-02-23
+
+> This is an alpha release and has not been thoroughly tested.
+
+- Added a launch progress bar to replace the previous popup window
+- Introduced a new downloader to replace the legacy download implementation (work in progress; GUI not yet functional)
+- Added multi-language support on Windows and bundled locale files for all builds
+- Restored support for custom launch arguments
+- Added partial support for downloading Forge
+- Hid the console window on Windows
+- Switched the UI style to Fluent
+
+## [v0.2.1](https://github.com/a2559fb/CEMCL/releases/tag/v0.2.1) - 2024-11-06
+
+> Warning: This is an alpha release and has not been thoroughly tested.
+
+Added:
+
+- Added online account login support
+- Added partial multi-language support
+- Added configurable download concurrency limits
+- Added a warning dialog when initialization fails
+- Added support for loading the Forge version list (downloading not yet supported)
+
+Fixed:
+
+- Fixed an incorrect index when deleting a game
+- Fixed index-out-of-bounds errors
+
+Other:
+
+- Bundled required DLLs for Windows releases
+- Improved logging
+
+## [v0.2.0](https://github.com/a2559fb/CEMCL/releases/tag/v0.2.0) - 2024-09-28
+
+> Warning: This is an alpha release and has not been thoroughly tested. Qt5 is required as the UI backend.
+
+- Added vanilla Minecraft downloading with mirror support
+- Added a popup window when launching Minecraft
+- Added an application icon
+- Enforced Qt as the UI backend
+- Fixed failures when `.minecraft` does not exist
+- Fixed native library extraction issues for certain versions
+- Fixed `-cp` classpath argument formatting on Windows
+- Fixed custom game configurations not being saved
+- Fixed asset arguments for older Minecraft versions
+- Improved the UI
+- Removed built-in OptiFine download support
+
+## [v0.1.1](https://github.com/a2559fb/CEMCL/releases/tag/v0.1.1) - 2024-08-28
+
+> Warning: This is an alpha release with offline features only and has not been thoroughly tested.
+>
+> This is the final 0.1.x release. Upcoming work focuses on download features and may introduce breaking changes (such as `config.json` schema updates); no further 0.1.x bug-fix releases are planned. v0.1.x is not intended for production use.
+
+- Fixed incomplete default configuration loading when `config.json` does not exist
+- Fixed changes to `config.json` not being saved
+- Fixed out-of-bounds index validation logic
+- Fixed the game list not reloading after changing settings
+
+## [v0.1.0](https://github.com/a2559fb/CEMCL/releases/tag/v0.1.0) - 2024-08-23
+
+> Warning: This is an alpha release with offline features only and has not been thoroughly tested. Prebuilt artifacts from GitHub Actions may have UI rendering issues; building from source is recommended if possible.
+
+- Launch Minecraft (including Forge and other modded installations) from `.minecraft` (automatic dependency downloading is not yet supported)
+- Add and edit accounts (online accounts require manually entering the token and UUID)
+- Edit game configurations (Java path, window size, JVM memory, and custom launch arguments) with version isolation support

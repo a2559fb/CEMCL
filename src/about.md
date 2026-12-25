@@ -1,11 +1,17 @@
 # 关于
 
-## 关于CE Minecraft Launcher
-CE Minecraft Launcher（CEMCL）是一个跨平台Minecraft Java版启动器，使用Rust语言编写，使用Slint进行原生GUI开发。
+## 关于 CE Minecraft Launcher
 
-**GitHub仓库：**[CEMCL](https://github.com/a2559fb/CEMCL)
+CE Minecraft Launcher（CEMCL）是一个跨平台 Minecraft Java 版启动器，遵循 **Apache License 2.0** 协议开源，支持 Windows、macOS 与 Linux。
 
-## 关于此网站
+## 技术栈
 
-### 鸣谢
-[VitePress](https://github.com/vuejs/vitepress)
+- **核心**：Rust、Tokio
+- **界面**：Slint
+- **文档**：VitePress
+
+## 鸣谢
+
+- **框架与工具**：[Slint](https://slint.dev/)、[VitePress](https://github.com/vuejs/vitepress)
+- **数据与镜像服务**：[Modrinth](https://modrinth.com/)、[MCIM](https://www.mcimirror.top/)、[BMCLAPI2](https://bmclapidoc.bangbang93.com/)
+- **Rust 生态**：`tokio`、`reqwest`、`serde_json`、`sha1`、`png`、`zip`、`uuid`、`base64`、`clipboard`、`webbrowser`、`futures`、`log`、`env_logger` 等开源库

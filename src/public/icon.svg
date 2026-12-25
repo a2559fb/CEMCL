@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="512" height="512">
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#A7F3D0"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#273244"/>
+      <stop offset="100%" stop-color="#141C2B"/>
+    </linearGradient>
+  </defs>
+  <polygon points="50,24.75 83.2,43.95 50,63.15 16.8,43.95" fill="url(#core)"/>
+  <polygon points="16.4,39.75 50,59.15 50,90.55 16.4,71.15" fill="#0D1420"/>
+  <polygon points="50,59.15 83.6,39.75 83.6,71.15 50,90.55" fill="#080C14"/>
+  <polygon points="13.6,37.25 50,58.25 50,67.45 23.8,52.35 23.8,67.95 50,83.05 50,92.25 13.6,71.25" fill="url(#left)"/>
+  <polygon points="50,58.25 86.4,37.25 86.4,45.05 59.8,60.35 59.8,65.85 86.4,50.55 86.4,57.95 59.8,73.35 59.8,78.75 86.4,63.45 86.4,71.25 50,92.25" fill="url(#right)"/>
+  <polygon points="50,7.75 86.4,28.75 50,49.75 13.6,28.75" fill="url(#top)"/>
+  <polygon points="50,16.75 70.8,28.75 50,40.75 29.2,28.75" fill="#FFFFFF" fill-opacity="0.16"/>
+  <polygon points="13.6,28.75 50,49.75 50,54.25 13.6,33.25" fill="#059669"/>
+  <polygon points="50,49.75 86.4,28.75 86.4,33.25 50,54.25" fill="#047857"/>
+</svg>
