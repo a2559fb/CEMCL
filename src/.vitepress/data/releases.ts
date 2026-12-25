@@ -222,6 +222,16 @@ export function classifyAsset(asset: ReleaseAsset): ClassifiedAsset {
     }
   }
   if (n.includes('macos') || n.includes('darwin')) {
+    if (n.includes('universal')) {
+      return {
+        ...asset,
+        platform: 'macos',
+        labelZh: '通用二进制',
+        labelEn: 'Universal Binary',
+        badge: 'Universal',
+        priority: 5,
+      }
+    }
     if (n.includes('arm64') || n.includes('aarch64')) {
       return {
         ...asset,
@@ -229,7 +239,7 @@ export function classifyAsset(asset: ReleaseAsset): ClassifiedAsset {
         labelZh: 'Apple Silicon',
         labelEn: 'Apple Silicon',
         badge: 'arm64',
-        priority: 5,
+        priority: 6,
       }
     }
     if (n.includes('x64') || n.includes('x86_64')) {
@@ -239,7 +249,7 @@ export function classifyAsset(asset: ReleaseAsset): ClassifiedAsset {
         labelZh: 'Intel (x64)',
         labelEn: 'Intel (x64)',
         badge: 'x64',
-        priority: 6,
+        priority: 7,
       }
     }
     return {
@@ -248,7 +258,7 @@ export function classifyAsset(asset: ReleaseAsset): ClassifiedAsset {
       labelZh: '可执行文件',
       labelEn: 'Binary',
       badge: 'macOS',
-      priority: 7,
+      priority: 8,
     }
   }
 
@@ -455,7 +465,7 @@ function unescapeHrefEntities(escapedUrl: string): string {
 }
 
 function formatInline(raw: string): string {
-  const escaped = escapeHtml(raw)
+  const escaped = escapeHtml(raw.replace(/\u0000/g, ''))
   const placeholders: string[] = []
   const stash = (html: string): string => {
     const index = placeholders.length
@@ -495,8 +505,11 @@ function formatInline(raw: string): string {
   // 4. Bold and italic emphasis.
   out = formatEmphasis(out)
 
-  // 5. Restore protected placeholders.
-  return out.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => placeholders[Number(index)] ?? '')
+  // 5. Restore protected placeholders iteratively so nested tokens (e.g. code inside links) expand.
+  for (let pass = 0; pass < 4 && /\u0000\d+\u0000/.test(out); pass++) {
+    out = out.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => placeholders[Number(index)] ?? '')
+  }
+  return out
 }
 
 function formatEmphasis(text: string): string {
