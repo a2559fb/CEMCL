@@ -55,14 +55,15 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
 
 启动时程序尝试切换到用户主目录下的 `.cemcl`，配置与缓存文件相对该目录解析；游戏目录取自配置，测试不得读写真实用户数据。
 各模块归属：`ConfigManager`（`config.json`）、`VersionManager`（`versions.json` / `launcher_profiles.json`）、
-`JavaManager`（`java.json`）、`GameManager`、`ResourceManager`、`mods.rs` / `mod_updates.rs`、
+`JavaManager`（`java.json`）、`java_download.rs`、`GameManager`、`ResourceManager`、`modpack.rs`、
+`mods.rs` / `mod_updates.rs`、`memory.rs`、`updater.rs`、`dialogs.rs`、`credentials.rs`、
 `LaunchManager`、`TaskManager`、`AccountManager`、`AvatarManager`。完整细则见 [业务与数据约定](docs/architecture.md)。
 
 - `VersionManager` 一律用 `MCInstallation::key()` / `id()` 标识实例，不从显示文本反推；默认实例不可单独删除；
   删除实例或整组版本前将各实例独立 `saves` 移到游戏根目录且不覆盖，配置保存失败时连同目录暂存一起回滚。
 - **Java 索引 `0` 有效**，未选择在 Rust 中为 `None`、在 Slint 中为 `-1`；列表变更须按安装路径重映射引用；
   要求 Java 8 及以下时缺失对应主版本不得盲目回退到高版本 Java。
-- 模组修改须避开运行中游戏、同目录下载和并发更新；整合包下载不等于完成安装。
+- 模组、光影包与资源包修改须避开运行中游戏、同目录下载和并发更新；整合包下载或本地导入后经 `modpack.rs` 自动创建隔离实例、安装加载器、安全释放覆盖文件并拉取文件，下载完成不等于安装完成。
 - 已知 SHA-1 不匹配必须判失败并清理坏文件（不得断点续传追加，文件大小不能代替摘要）；进度保持单调且避免除零。
 - 错误文本、日志和 UI 明细严禁包含令牌、设备码、凭据、签名 URL 或查询参数。
 
@@ -141,19 +142,19 @@ CEMCL 是 Rust 2024 + Tokio + Slint 的 Minecraft 启动器。工作区内 `app`
 | --- | --- |
 | 文档 | `git diff --check`，校验相对链接与路径有效性、README 最小章节与 80 行上限及双语同步、CHANGELOG 格式与 `未发布`/`Unreleased` 双语同步且无 `###` 子标题、TODO.md 与代码实现一致且无已完成残留项、规范表述无自引用；涉及用户侧变更时评估 `docs` 分支同步，发版前确认已完成 `docs` 分支检查与更新 |
 | Rust 通用 | `cargo fmt --all -- --check`、`cargo check --workspace`、`cargo test --workspace` |
-| 配置与错误 | `cargo test -p app --test config --test errors`、`cargo test -p downloader --test errors`、`cargo test -p mc --test account` |
-| 版本与 Java | `cargo test -p app --test version --test java_manager --test java_remap --test version_java` |
-| 实例与模组 | `cargo test -p app --test instances --test mods --test mod_updates` |
-| 资源与加载器 | `cargo test -p app --test resources`、`cargo test -p mc --test manifest_loaders --test loader_launch` |
-| 下载与校验 | `cargo test -p downloader -p utils`、`cargo test -p mc --test download` |
+| 配置与错误 | `cargo test -p app --test config --test errors --test credentials --test memory --test updater`、`cargo test -p downloader --test errors`、`cargo test -p mc --test account --test yggdrasil` |
+| 版本与 Java | `cargo test -p app --test version --test java_manager --test java_remap --test version_java --test java_download` |
+| 实例与模组 | `cargo test -p app --test instances --test instance_extras --test mods --test mod_updates --test modpack` |
+| 资源与加载器 | `cargo test -p app --test resources --test resource_deps`、`cargo test -p mc --test manifest_loaders --test loader_launch --test mirrors` |
+| 下载与校验 | `cargo test -p downloader -p utils`（含 `retry_fallback`、`proxy`）、`cargo test -p mc --test download` |
 | 账号皮肤 | `cargo test -p mc --test skin`，检查缓存命中、离线回退和高缩放显示 |
-| Slint 与翻译 | `cargo check -p frontend`，涉及消息或类型时再运行 `cargo check -p app`，二级页交互用 `cargo test -p frontend --test forms`，文案按上节检查 |
+| Slint 与翻译 | `cargo check -p frontend`，涉及消息或类型时再运行 `cargo check -p app`，二级页与日志交互用 `cargo test -p frontend --test forms --test game_log`，文案按上节检查 |
 | 打包 | `sh -n` 检查脚本，Linux 上 `SKIP_BUILD=1 sh packaging/linux/package.sh` 并查看包内文件与依赖，其余平台在对应系统或手动触发发布流程验证 |
 
 界面改动用隔离的测试用户环境运行 `cargo run -p app --bin cemcl`，避免影响真实配置。
 按涉及的功能检查中英文、窄窗口和高缩放、空列表与加载失败、快速切换、弹窗关闭后返回结果、
 标题栏拖动后的点击、四角描边和边缘缩放。
 
-[CI](.github/workflows/build.yml) 在 PR 时于 Windows、macOS 和 Ubuntu 构建 debug 与 release；推送至 main（或手动触发）时复用 [package-all.yml](.github/workflows/package-all.yml) 构建三平台安装包与独立 release 二进制并发布至 nightly 预发布，均未执行测试。
-[发布流程](.github/workflows/release.yml) 只打包，同样不执行测试。
+[CI](.github/workflows/build.yml) 的 `check` 任务执行 `cargo fmt --all -- --check` 与 `cargo test --workspace`；PR 时于 Windows、macOS 和 Ubuntu 构建 debug 与 release，推送至 main（或手动触发）时在 `check` 通过后复用 [package-all.yml](.github/workflows/package-all.yml) 构建三平台安装包与独立 release 二进制并发布至 nightly 预发布。
+[发布流程](.github/workflows/release.yml) 只打包，不执行测试。
 交付时说明实际运行的检查、结果及未验证的平台或交互，不把编译通过当作手动验收。

@@ -1,4 +1,4 @@
-import { Switch, LineEdit, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { Button, Switch, LineEdit, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
 import { SettingsGroup, MyText, MySpinBox, JavaVersionSelector } from "../../components/components.slint";
 import { MCConfig } from "game-config.slint";
 
@@ -6,6 +6,9 @@ export component GameSettings inherits ScrollView {
     in-out property <MCConfig> game-config;
     in property <bool> force-separated;
     in-out property <[string]> java-combo-model;
+    in property <int> memory-error: 0;
+    in property <image> icon-image;
+    callback browse-icon();
 
     VerticalBox {
         alignment: start;
@@ -13,6 +16,26 @@ export component GameSettings inherits ScrollView {
         padding-right: StyleMetrics.layout-spacing;
         SettingsGroup {
             title: @tr("Customize");
+            Row {
+                MyText { text: @tr("Icon"); }
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+                    if root.icon-image.width > 0: Image {
+                        width: 32px;
+                        height: 32px;
+                        source: root.icon-image;
+                        image-fit: cover;
+                    }
+                    Button {
+                        text: @tr("Choose Icon");
+                        clicked => { root.browse-icon(); }
+                    }
+                    if game-config.icon != "": Button {
+                        text: @tr("Reset");
+                        clicked => { game-config.icon = ""; }
+                    }
+                }
+            }
             Row {
                 MyText { text: @tr("Window height"); }
                 MySpinBox {
@@ -74,6 +97,16 @@ export component GameSettings inherits ScrollView {
                 MyText { text: @tr("Maximum memory"); }
                 LineEdit {
                     text <=> game-config.xmx;
+                }
+            }
+
+            if root.memory-error != 0: Row {
+                Text {
+                    colspan: 2;
+                    wrap: word-wrap;
+                    text: root.memory-error == 1 ? @tr("Invalid minimum memory format (use e.g. 512M or 1G).")
+                        : root.memory-error == 2 ? @tr("Invalid maximum memory format (use e.g. 2G or 4096M).")
+                        : @tr("Minimum memory must not exceed maximum memory.");
                 }
             }
 

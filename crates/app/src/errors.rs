@@ -12,8 +12,16 @@ use mc::{DownloadError, launch::LaunchError};
 pub enum LauncherError {
     #[error("Account config is invalid")]
     AccountConfigError,
+    #[error("Invalid authentication username or password")]
+    AuthInvalidCredentials,
+    #[error("No Minecraft character profile found on this account")]
+    AuthNoProfile,
+    #[error("Authentication server rejected the request: {0}")]
+    AuthServerRejected(String),
     #[error("Authentication session is not available")]
     AuthSessionNotFound,
+    #[error("Invalid authentication server URL")]
+    InvalidAuthServer,
     #[error("Runtime channel is closed")]
     ChannelClosed,
     #[error("Runtime channel receiver was already taken")]
@@ -36,6 +44,8 @@ pub enum LauncherError {
     GameConfigError,
     #[error("Operation interrupted")]
     Interrupted,
+    #[error("Invalid proxy configuration")]
+    InvalidProxy,
     #[error("Java config is invalid")]
     JavaConfigError,
     #[error("Java executable not found")]
@@ -72,14 +82,24 @@ pub enum LauncherError {
     Unknown,
 }
 
+impl From<utils::ProxyError> for LauncherError {
+    fn from(_value: utils::ProxyError) -> Self {
+        Self::InvalidProxy
+    }
+}
+
 impl From<AuthError> for LauncherError {
     fn from(value: AuthError) -> Self {
         match value {
             AuthError::AuthorizationPending => Self::LoginInvalid("authorization_pending"),
             AuthError::DeserializationError(err) => Self::Json(err),
             AuthError::ExpiredToken => Self::LoginInvalid("expired_token"),
+            AuthError::InvalidCredentials => Self::AuthInvalidCredentials,
+            AuthError::InvalidServerUrl => Self::InvalidAuthServer,
             AuthError::MissingField(field) => Self::LoginInvalid(field),
+            AuthError::NoProfile => Self::AuthNoProfile,
             AuthError::ReqwestError(err) => err.into(),
+            AuthError::ServerRejected(msg) => Self::AuthServerRejected(msg),
             AuthError::SlowDown => Self::LoginInvalid("slow_down"),
         }
     }
@@ -182,7 +202,11 @@ impl LauncherError {
     pub fn ui_msg(&self) -> (MsgID, String) {
         match self {
             Self::AccountConfigError => (MsgID::AccountConfig, String::new()),
+            Self::AuthInvalidCredentials => (MsgID::AuthInvalidCredentials, String::new()),
+            Self::AuthNoProfile => (MsgID::AuthNoProfile, String::new()),
+            Self::AuthServerRejected(detail) => (MsgID::AuthServerRejected, detail.clone()),
             Self::AuthSessionNotFound => (MsgID::AuthSession, String::new()),
+            Self::InvalidAuthServer => (MsgID::InvalidAuthServer, String::new()),
             Self::ChannelClosed | Self::ChannelNotFound | Self::SendError | Self::RecvError => {
                 (MsgID::InternalChannel, String::new())
             }
@@ -196,6 +220,7 @@ impl LauncherError {
             Self::GameConfigError => (MsgID::GameConfig, String::new()),
             Self::Mod(detail) => (MsgID::InstanceError, detail.clone()),
             Self::Interrupted => (MsgID::Interrupted, String::new()),
+            Self::InvalidProxy => (MsgID::InvalidProxy, String::new()),
             Self::JavaConfigError => (MsgID::JavaConfig, String::new()),
             Self::JavaExecutableNotFound => (MsgID::JavaNotFound, String::new()),
             Self::JavaReleaseFileInvalid => (MsgID::JavaReleaseInvalid, String::new()),

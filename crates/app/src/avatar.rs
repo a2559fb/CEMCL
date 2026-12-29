@@ -62,7 +62,16 @@ impl AvatarManager {
     pub fn load_account(&mut self, account: &Account) {
         let avatar = if account.account_type == AccountType::MSA {
             // 正版账号先用缓存（没有缓存就先用默认头像），后台再更新皮肤
-            self.refresh(&account.uuid);
+            self.refresh(&account.uuid, None);
+            read_cache(&account.uuid).unwrap_or_else(skin::fallback_avatar)
+        } else if account.account_type == AccountType::AuthlibInjector
+            && !account.auth_server.is_empty()
+        {
+            let session_base = format!(
+                "{}/sessionserver",
+                account.auth_server.trim_end_matches('/')
+            );
+            self.refresh(&account.uuid, Some(session_base));
             read_cache(&account.uuid).unwrap_or_else(skin::fallback_avatar)
         } else {
             default_avatar(account)
@@ -70,12 +79,16 @@ impl AvatarManager {
         self.avatars.insert(account.uuid.clone(), avatar);
     }
 
-    /// 后台更新正版账号的皮肤，不影响其他功能
-    fn refresh(&self, uuid: &str) {
+    /// 后台更新正版或外置登录账号的皮肤，不影响其他功能
+    fn refresh(&self, uuid: &str, session_base: Option<String>) {
         let update_sender = self.update_sender.clone();
         let uuid = String::from(uuid);
         tokio::spawn(async move {
-            let avatar = match skin::request_skin(&uuid).await {
+            let result = match session_base {
+                Some(base) => skin::request_skin_from_server(&base, &uuid).await,
+                None => skin::request_skin(&uuid).await,
+            };
+            let avatar = match result {
                 // 没有自定义皮肤时游戏会退回按 uuid 选的默认皮肤
                 Ok(None) => skin::default_avatar(&uuid),
                 Ok(Some(skin)) => match skin::avatar_from_skin(&skin) {
@@ -123,7 +136,9 @@ fn default_avatar(account: &Account) -> Avatar {
     match account.account_type {
         // 离线账号没有皮肤，头像与游戏内一致：按 uuid 选默认皮肤
         AccountType::Legacy => skin::default_avatar(&account.uuid),
-        AccountType::MSA | AccountType::Other => skin::fallback_avatar(),
+        AccountType::MSA | AccountType::AuthlibInjector | AccountType::Other => {
+            skin::fallback_avatar()
+        }
     }
 }
 

@@ -4,6 +4,9 @@ import { TitleBar, WindowFrame } from "../components/components.slint";
 // User-facing error categories; the detail is passed separately as raw text
 export enum MsgID {
     AccountConfig,
+    AuthInvalidCredentials,
+    AuthNoProfile,
+    AuthServerRejected,
     AuthSession,
     Client,
     Connection,
@@ -17,6 +20,8 @@ export enum MsgID {
     GameExited,
     InitFailed,
     Interrupted,
+    InvalidAuthServer,
+    InvalidProxy,
     JavaConfig,
     JavaNotFound,
     JavaReleaseInvalid,
@@ -100,6 +105,15 @@ export component MsgBoxDialog inherits Dialog {
         AccountConfig when msgid == MsgID.AccountConfig: {
             description.text: @tr("Failed to load the account list: the account configuration file is invalid. Check account.json or add the account again.");
         }
+        AuthInvalidCredentials when msgid == MsgID.AuthInvalidCredentials: {
+            description.text: @tr("Invalid username or password for the authentication server.");
+        }
+        AuthNoProfile when msgid == MsgID.AuthNoProfile: {
+            description.text: @tr("No Minecraft character profile was found on this account.");
+        }
+        AuthServerRejected when msgid == MsgID.AuthServerRejected: {
+            description.text: @tr("The authentication server rejected the request. See details below.");
+        }
         AuthSession when msgid == MsgID.AuthSession: {
             description.text: @tr("No login session was found. Please log in again.");
         }
@@ -138,6 +152,12 @@ export component MsgBoxDialog inherits Dialog {
         }
         Interrupted when msgid == MsgID.Interrupted: {
             description.text: @tr("The operation was interrupted.");
+        }
+        InvalidAuthServer when msgid == MsgID.InvalidAuthServer: {
+            description.text: @tr("The authentication server URL is invalid. Use an http:// or https:// address.");
+        }
+        InvalidProxy when msgid == MsgID.InvalidProxy: {
+            description.text: @tr("The proxy address is invalid. Use http://, https://, socks5://, or socks5h:// with a valid host.");
         }
         JavaConfig when msgid == MsgID.JavaConfig: {
             description.text: @tr("The Java path configuration is invalid. Check the configured Java installation path.");

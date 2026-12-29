@@ -9,6 +9,7 @@ use crate::ui;
 pub enum AccountType {
     Legacy,
     MSA,
+    AuthlibInjector,
     Other,
 }
 
@@ -17,6 +18,7 @@ impl From<ui::AccountType> for AccountType {
         match value {
             ui::AccountType::Legacy => AccountType::Legacy,
             ui::AccountType::MSA => AccountType::MSA,
+            ui::AccountType::AuthlibInjector => AccountType::AuthlibInjector,
             ui::AccountType::Other => AccountType::Other,
         }
     }
@@ -27,6 +29,7 @@ impl From<AccountType> for ui::AccountType {
         match value {
             AccountType::Legacy => ui::AccountType::Legacy,
             AccountType::MSA => ui::AccountType::MSA,
+            AccountType::AuthlibInjector => ui::AccountType::AuthlibInjector,
             AccountType::Other => ui::AccountType::Other,
         }
     }
@@ -71,6 +74,7 @@ impl Avatar {
 #[derive(Clone)]
 pub struct Account {
     pub account_type: AccountType,
+    pub auth_server: String,
     pub avatar: Option<Avatar>,
     pub token: String,
     pub user_name: String,
@@ -81,6 +85,7 @@ impl From<ui::AccountInner> for Account {
     fn from(value: ui::AccountInner) -> Self {
         Self {
             account_type: value.account_type.into(),
+            auth_server: value.auth_server.into(),
             // 头像由 App 侧维护，UI 传来的账号不带头像
             avatar: None,
             token: value.token.into(),
@@ -129,6 +134,7 @@ pub fn update_account_avatar(
 fn ui_account(account: &Account, icon_size: u32) -> ui::AccountInner {
     ui::AccountInner {
         account_type: account.account_type.clone().into(),
+        auth_server: account.auth_server.clone().into(),
         avatar: account
             .avatar
             .as_ref()

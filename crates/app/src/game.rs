@@ -9,10 +9,12 @@ use frontend::{
 use log::error;
 use mc::{
     MCInstallation,
-    download::TaskInfo as LoaderTaskInfo,
+    download::{MirrorConfig, TaskInfo as LoaderTaskInfo},
     manifest::{
-        Fabric, Forge, MCDL, download_fabric, download_forge, download_mc, download_quilt,
-        installed_profile, list_neoforge, list_quilt, neoforge_installer,
+        Fabric, Forge, MCDL, download_fabric_with_mirrors, download_forge,
+        download_mc_with_mirrors, download_quilt_with_mirrors, installed_profile,
+        list_fabric_with_mirrors, list_game_with_mirrors, list_neoforge_with_mirrors,
+        list_quilt_with_mirrors, neoforge_installer,
     },
 };
 use std::{
@@ -101,6 +103,51 @@ struct PendingInstaller {
     game_path: PathBuf,
 }
 
+/// 整合包加载器安装结果：目标 profile 已就绪，或已启动后台安装任务集等待完成。
+pub enum ModpackLoaderInstall {
+    Ready(String),
+    Pending(String),
+}
+
+/// 解析实例下常用子目录路径
+pub fn resolve_instance_folder(game_dir: &Path, folder: frontend::game::InstanceFolder) -> PathBuf {
+    use frontend::game::InstanceFolder;
+    match folder {
+        InstanceFolder::GameDir => game_dir.to_path_buf(),
+        InstanceFolder::Mods => game_dir.join("mods"),
+        InstanceFolder::Shaderpacks => game_dir.join("shaderpacks"),
+        InstanceFolder::Resourcepacks => game_dir.join("resourcepacks"),
+        InstanceFolder::Logs => game_dir.join("logs"),
+        InstanceFolder::CrashReports => game_dir.join("crash-reports"),
+    }
+}
+
+/// 确保目标目录存在（拒绝软链接）并调用系统文件管理器打开。
+pub fn open_instance_folder(
+    game_dir: &Path,
+    folder: frontend::game::InstanceFolder,
+) -> Result<PathBuf, LauncherError> {
+    let dir = resolve_instance_folder(game_dir, folder);
+    if let Ok(meta) = std::fs::symlink_metadata(&dir)
+        && meta.file_type().is_symlink()
+    {
+        return Err(LauncherError::Mod(format!(
+            "Refusing to open symlink directory: {}",
+            dir.display()
+        )));
+    }
+    create_dir_all(&dir)?;
+    let abs = std::path::absolute(&dir)?;
+    #[cfg(target_os = "windows")]
+    let status = Command::new("explorer").arg(&abs).spawn();
+    #[cfg(target_os = "macos")]
+    let status = Command::new("open").arg(&abs).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = Command::new("xdg-open").arg(&abs).spawn();
+    status?;
+    Ok(abs)
+}
+
 /// 由界面配置构造要加入版本列表的安装项
 fn i_installation(
     config: &frontend::game::MCConfig,
@@ -110,6 +157,7 @@ fn i_installation(
     MCInstallation {
         instance_id: None,
         loader_profile: None,
+        icon: (!config.icon.trim().is_empty()).then(|| config.icon.trim().to_string()),
         description: config.description.clone(),
         game_args: config.game_args.clone(),
         game_type,
@@ -153,6 +201,15 @@ impl GameManager {
 
     pub fn resolve_java_indices(&mut self, java: &JavaManager) {
         self.versions.resolve_java_indices(java);
+    }
+
+    /// 游戏目录变更后重新扫描版本列表、重新匹配 Java 并刷新界面
+    pub fn reload_for_config(&mut self, java: &JavaManager) -> Result<(), LauncherError> {
+        let cfg = self.versions.get_config().clone();
+        self.versions.reload_path(cfg)?;
+        self.resolve_java_indices(java);
+        self.clear_cache();
+        self.refresh_ui_version_list()
     }
 
     /// Java 列表变更后，按旧索引到新索引的映射修正所有版本引用的 Java
@@ -231,23 +288,40 @@ impl GameManager {
         self.refresh_ui_version_list()
     }
 
+    pub fn duplicate_instance(&mut self, source: &str, pattern: &str) -> Result<(), LauncherError> {
+        let index = self.i_version_index(source)?;
+        self.versions.duplicate_instance(index, pattern)?;
+        self.refresh_ui_version_list()
+    }
+
     pub fn manage_instance(
         &mut self,
         id: &str,
         action: InstanceAction,
     ) -> Result<(), LauncherError> {
         let info = self.instance(id)?;
-        match action {
-            InstanceAction::Toggle(file) => mods::change(&info.game_dir, &file, false)?,
-            InstanceAction::Delete(file) => mods::change(&info.game_dir, &file, true)?,
-            InstanceAction::Refresh => (),
+        let kind = match action {
+            InstanceAction::Toggle(kind, file) => {
+                mods::change_content(&info.game_dir, kind, &file, false)?;
+                kind
+            }
+            InstanceAction::Delete(kind, file) => {
+                mods::change_content(&info.game_dir, kind, &file, true)?;
+                kind
+            }
+            InstanceAction::Refresh(kind) => kind,
+            InstanceAction::OpenFolder(folder) => {
+                open_instance_folder(&info.game_dir, folder)?;
+                return Ok(());
+            }
             InstanceAction::Update(_) | InstanceAction::Dependencies(_) => {
                 return Err(LauncherError::OutOfRange);
             }
-        }
+        };
         self.ui.send(UIUpdate::Instance(
             id.to_owned(),
-            mods::list(&info.game_dir)?,
+            kind,
+            mods::list_content(&info.game_dir, kind)?,
         ))
     }
 
@@ -281,6 +355,8 @@ impl GameManager {
         if version.instance_id.is_some() {
             version.instance_id = Some(new_name);
         }
+        version.icon =
+            (!installation.icon.trim().is_empty()).then(|| installation.icon.trim().to_string());
         version.description = installation.description;
         version.game_args = installation.game_args;
         version.height = installation.height;
@@ -314,6 +390,7 @@ impl GameManager {
         } else {
             let defaults = self.versions.get_config();
             frontend::game::MCConfig {
+                icon: String::new(),
                 description: String::new(),
                 game_args: Vec::new(),
                 height: defaults.height,
@@ -336,13 +413,14 @@ impl GameManager {
         &mut self,
         filter: Option<frontend::game::MCType>,
         game_path: &Path,
+        mirrors: &MirrorConfig,
     ) -> Result<FormUpdate, LauncherError> {
         let list = match &self.cache.dl_mc_list {
             Some(list) => list,
             None => self
                 .cache
                 .dl_mc_list
-                .insert(mc::manifest::list_game(game_path).await?),
+                .insert(list_game_with_mirrors(game_path, mirrors).await?),
         };
         let versions = list
             .iter()
@@ -361,13 +439,14 @@ impl GameManager {
         &mut self,
         version: String,
         kind: ModType,
+        mirrors: &MirrorConfig,
     ) -> Result<FormUpdate, LauncherError> {
         match kind {
             ModType::Fabric => {
                 let list = match &self.cache.dl_fabric_list {
                     Some((cached, list)) if cached == &version && !list.is_empty() => list.clone(),
                     _ => {
-                        let list = mc::manifest::list_fabric(&version).await?;
+                        let list = list_fabric_with_mirrors(&version, mirrors).await?;
                         self.cache.dl_fabric_list = Some((version, list.clone()));
                         list
                     }
@@ -393,7 +472,7 @@ impl GameManager {
                 let list = match &self.cache.dl_quilt_list {
                     Some((cached, list)) if cached == &version && !list.is_empty() => list.clone(),
                     _ => {
-                        let list = list_quilt(&version).await?;
+                        let list = list_quilt_with_mirrors(&version, mirrors).await?;
                         self.cache.dl_quilt_list = Some((version, list.clone()));
                         list
                     }
@@ -404,7 +483,7 @@ impl GameManager {
                 let list = match &self.cache.dl_neoforge_list {
                     Some((cached, list)) if cached == &version && !list.is_empty() => list.clone(),
                     _ => {
-                        let list = list_neoforge(&version).await?;
+                        let list = list_neoforge_with_mirrors(&version, mirrors).await?;
                         self.cache.dl_neoforge_list = Some((version, list.clone()));
                         list
                     }
@@ -543,12 +622,17 @@ impl GameManager {
         ))
     }
 
-    pub async fn list_upgrades(&mut self, group: &str) -> Result<FormUpdate, LauncherError> {
+    pub async fn list_upgrades(
+        &mut self,
+        group: &str,
+        mirrors: &MirrorConfig,
+    ) -> Result<FormUpdate, LauncherError> {
         let (mc, kind) = self.i_upgrade_source(group)?;
         self.cache.clear();
-        self.add_mod_list(mc, kind).await
+        self.add_mod_list(mc, kind, mirrors).await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn install_upgrade(
         &mut self,
         group: &str,
@@ -556,6 +640,7 @@ impl GameManager {
         game_path: &Path,
         java: &JavaManager,
         tasks: &TaskManager,
+        mirrors: &MirrorConfig,
     ) -> Result<(), LauncherError> {
         let (mc, kind) = self.i_upgrade_source(group)?;
         let default = self.version(self.i_version_index(group)?).clone();
@@ -570,10 +655,12 @@ impl GameManager {
             java,
             tasks,
             Some(group),
+            mirrors,
         )
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn add_game(
         &mut self,
         name: &str,
@@ -583,6 +670,7 @@ impl GameManager {
         game_path: &Path,
         java: &JavaManager,
         tasks: &TaskManager,
+        mirrors: &MirrorConfig,
     ) -> Result<(), LauncherError> {
         let version = self
             .cache
@@ -599,7 +687,7 @@ impl GameManager {
             .join(&version.version)
             .join(format!("{}.json", version.version));
         if !exists(&mc_json_path)? {
-            download_mc(game_path, version.clone()).await?;
+            download_mc_with_mirrors(game_path, version.clone(), mirrors).await?;
         }
 
         let vanilla = i_installation(&config, version.version.clone(), ver_type.clone());
@@ -608,7 +696,7 @@ impl GameManager {
         self.refresh_ui_version_list()?;
         if let Some(filter) = mod_type {
             self.i_install_loader(
-                vanilla, filter, mod_index, config, game_path, java, tasks, None,
+                vanilla, filter, mod_index, config, game_path, java, tasks, None, mirrors,
             )
             .await?;
         }
@@ -627,6 +715,7 @@ impl GameManager {
         java: &JavaManager,
         tasks: &TaskManager,
         upgrade: Option<&str>,
+        mirrors: &MirrorConfig,
     ) -> Result<(), LauncherError> {
         let name = version.version.as_str();
         let ver_type = version.game_type.clone();
@@ -640,14 +729,15 @@ impl GameManager {
                     mc_version = version.version,
                 );
 
-                download_fabric(game_path, name, fabric.clone()).await?;
+                download_fabric_with_mirrors(game_path, name, fabric.clone(), mirrors).await?;
                 self.i_finish_loader(upgrade, i_installation(&config, mod_version, ver_type))?;
             }
             ModType::Quilt => {
                 let loader = i_selected_loader(&self.cache.dl_quilt_list, name, mod_index)?;
 
                 // Quilt 无独立安装环节，profile json 就是安装结果
-                let mod_version = download_quilt(game_path, name, loader).await?;
+                let mod_version =
+                    download_quilt_with_mirrors(game_path, name, loader, mirrors).await?;
                 self.i_finish_loader(upgrade, i_installation(&config, mod_version, ver_type))?;
             }
             ModType::Forge => {
@@ -722,18 +812,149 @@ impl GameManager {
         Ok(())
     }
 
-    /// 处理 mod loader 安装任务集的进度与结果
+    /// 确保指定基础版本组已在版本列表中登记并开启版本隔离（缺失时自动匹配最佳 Java）。
+    pub fn ensure_version_registered(
+        &mut self,
+        group: &str,
+        game_type: mc::MCType,
+        java: &JavaManager,
+    ) -> Result<(), LauncherError> {
+        if !self.versions.contains(group) {
+            let defaults = self.versions.get_config();
+            let java_index = java.find_best_java_index(
+                crate::java::min_java_version_for_mc(group, &defaults.path).as_ref(),
+            );
+            let installation = MCInstallation {
+                instance_id: None,
+                loader_profile: None,
+                icon: None,
+                description: String::new(),
+                game_args: Vec::new(),
+                game_type,
+                height: defaults.height,
+                java_index,
+                jvm_args: Vec::new(),
+                separated: true,
+                version: group.to_owned(),
+                width: defaults.width,
+                wrapper: defaults.wrapper.clone(),
+                xms: defaults.xms.clone(),
+                xmx: defaults.xmx.clone(),
+            };
+            self.versions.add(&installation)?;
+        } else {
+            self.versions.ensure_isolated_default(group)?;
+        }
+        self.refresh_ui_version_list()
+    }
+
+    /// 为整合包启动 Forge / NeoForge 安装器；若目标 profile 已存在则直接登记并返回 Ready(id)。
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_modpack_installer(
+        &mut self,
+        mc_version: &str,
+        loader: &crate::modpack::ModpackLoader,
+        game_type: mc::MCType,
+        game_path: &Path,
+        java: &JavaManager,
+        tasks: &TaskManager,
+    ) -> Result<ModpackLoaderInstall, LauncherError> {
+        use crate::modpack::ModpackLoader;
+        let (taskset, candidates, task_info) = match loader {
+            ModpackLoader::Forge(ver) => {
+                if !MCInstallation::valid_id(ver) {
+                    return Err(LauncherError::GameConfigError);
+                }
+                let forge = Forge {
+                    version: ver.clone(),
+                    branch: String::new(),
+                    modified: String::new(),
+                };
+                let task_info = download_forge(mc_version, forge, "{forge_source}");
+                let candidates = vec![
+                    format!("{mc_version}-forge-{ver}"),
+                    format!("{mc_version}-Forge{ver}-{mc_version}"),
+                    format!("{mc_version}-forge{ver}-{mc_version}"),
+                ];
+                let taskset = format!("modpack-{mc_version}-forge-{ver}");
+                (taskset, candidates, task_info)
+            }
+            ModpackLoader::NeoForge(ver) => {
+                let (mod_version, task_info) = neoforge_installer(mc_version, ver)?;
+                let taskset = format!("modpack-{mc_version}-{mod_version}");
+                (taskset, vec![mod_version], task_info)
+            }
+            _ => return Err(LauncherError::GameConfigError),
+        };
+
+        if let Some(id) = installed_profile(game_path, &candidates, mc_version) {
+            self.ensure_version_registered(&id, game_type, java)?;
+            return Ok(ModpackLoaderInstall::Ready(id));
+        }
+
+        let defaults = self.versions.get_config();
+        let java_index = java
+            .find_best_java_index(
+                crate::java::min_java_version_for_mc(mc_version, game_path).as_ref(),
+            )
+            .map(|i| i as i32)
+            .unwrap_or(-1);
+        let config = frontend::game::MCConfig {
+            icon: String::new(),
+            description: String::new(),
+            game_args: Vec::new(),
+            height: defaults.height,
+            java_index,
+            jvm_args: Vec::new(),
+            separated: true,
+            width: defaults.width,
+            wrapper: defaults.wrapper.clone(),
+            xms: defaults.xms.clone(),
+            xmx: defaults.xmx.clone(),
+        };
+        self.start_installer(
+            taskset.clone(),
+            candidates,
+            mc_version,
+            task_info,
+            None,
+            &config,
+            game_type,
+            game_path,
+            java,
+            tasks,
+        )?;
+        Ok(ModpackLoaderInstall::Pending(taskset))
+    }
+
+    /// 在指定基础版本组下创建具名隔离实例，返回 `(key, game_dir)`。
+    pub fn create_modpack_instance(
+        &mut self,
+        group: &str,
+        base_name: &str,
+        description: &str,
+    ) -> Result<(String, PathBuf), LauncherError> {
+        let key = self
+            .versions
+            .create_named_instance(group, base_name, description)?;
+        self.refresh_ui_version_list()?;
+        let info = self.instance(&key)?;
+        Ok((key, info.game_dir))
+    }
+
+    /// 处理 mod loader 安装任务集的进度与结果；成功登记新版本时返回其 id。
     pub fn handle_download_status(
         &mut self,
         info: &TaskSetStatusInfo,
-    ) -> Result<(), LauncherError> {
+    ) -> Result<Option<String>, LauncherError> {
         let Some(pending) = &self.pending_installer else {
-            return Ok(());
+            return Ok(None);
         };
         if pending.id != info.id {
-            return Ok(());
+            return Ok(None);
         }
 
+        let mut installed_id = None;
         match info.status {
             TaskSetStatus::Downloading(downloaded, total) => {
                 let progress = if total != 0 {
@@ -770,9 +991,10 @@ impl GameManager {
                 }) {
                     Some(id) => {
                         let mut installation = pending.installation;
-                        installation.version = id;
+                        installation.version = id.clone();
                         self.ui.send(UIUpdate::QuitForgeDownloadDialog)?;
                         self.i_finish_loader(pending.upgrade.as_deref(), installation)?;
+                        installed_id = Some(id);
                     }
                     None => {
                         self.ui.send(UIUpdate::QuitForgeDownloadDialog)?;
@@ -802,7 +1024,7 @@ impl GameManager {
                 self.ui.send(UIUpdate::SetForgeDownloadProgress(progress))?;
             }
         }
-        Ok(())
+        Ok(installed_id)
     }
 
     pub fn cancel_forge_download(&mut self, tasks: &TaskManager) -> Result<(), LauncherError> {

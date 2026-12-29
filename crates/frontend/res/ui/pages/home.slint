@@ -19,9 +19,11 @@ export component HomePage inherits VerticalBox {
     in-out property <int> progress-current;
     in-out property <int> progress-total;
 
+    in property <bool> has-game-logs: false;
     callback current-index-changed(index: int);
     callback start(index: int);
     callback stop();
+    callback open-game-logs();
 
     function progress-text() -> string {
         if progress-mode == 1 {
@@ -95,6 +97,12 @@ export component HomePage inherits VerticalBox {
             vertical-alignment: center;
             horizontal-alignment: right;
             text: @tr("Game is running");
+        }
+
+        Button {
+            text: @tr("Logs");
+            enabled: state == State.Running || root.has-game-logs;
+            clicked => { root.open-game-logs(); }
         }
 
         start-btn := Button {

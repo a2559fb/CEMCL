@@ -20,7 +20,7 @@ fn window() -> AppWindow {
     .unwrap();
     let ui = AppWindow::new().unwrap();
     frontend::game::bind_instances(&ui, tokio::sync::mpsc::unbounded_channel().0);
-    ui.on_instance(|_, _, _| {});
+    ui.on_instance(|_, _, _, _| {});
     slint::select_bundled_translation("en").unwrap();
     ui.window().set_size(LogicalSize::new(650., 460.));
     ui.show().unwrap();
@@ -89,6 +89,7 @@ fn settings() -> FormUpdate {
             description: "original".into(),
             game_args: vec![],
             height: 480,
+            icon: String::new(),
             java_index: -1,
             jvm_args: vec![],
             separated: false,
@@ -124,6 +125,7 @@ fn game_navigation_rejects_stale_results_and_recovers_after_failure() {
         version: "test".into(),
         game_type: MCType::Release,
         description: String::new(),
+        icon: String::new(),
     }]));
     ui.set_game_index(0);
     click(&ui, "test");
@@ -186,6 +188,7 @@ fn instance_management_uses_id_and_disables_actions_until_loaded() {
             version: "fabric-old".into(),
             game_type: MCType::Release,
             description: String::new(),
+            icon: String::new(),
         },
         MCInfo {
             id: "fabric-old".into(),
@@ -196,6 +199,7 @@ fn instance_management_uses_id_and_disables_actions_until_loaded() {
             version: "fabric-old".into(),
             game_type: MCType::Release,
             description: String::new(),
+            icon: String::new(),
         },
     ];
     use slint::Model;
@@ -378,6 +382,7 @@ fn account_actions_stay_stacked_and_add_is_under_switch() {
     ui.set_acc_list(ui_acc_list(
         &vec![Account {
             account_type: AccountType::Legacy,
+            auth_server: String::new(),
             avatar: None,
             token: String::new(),
             user_name: "Example".into(),
@@ -403,4 +408,160 @@ fn account_actions_stay_stacked_and_add_is_under_switch() {
     assert!(!ui.get_adding_account());
     click(&ui, "Add");
     assert!(ui.get_adding_account());
+}
+
+#[test]
+fn game_settings_memory_validation_allows_empty_and_blocks_invalid() {
+    let ui = window();
+    ui.on_validate_memory(|xms, xmx, allow_empty| {
+        frontend::validate_memory_code(&xms, &xmx, allow_empty)
+    });
+    let games = [MCInfo {
+        id: "1.21".into(),
+        instance_name: None,
+        profile: "1.21".into(),
+        loader: String::new(),
+        separated: true,
+        version: "1.21".into(),
+        game_type: MCType::Release,
+        description: String::new(),
+        icon: String::new(),
+    }];
+    ui.set_game_model(ui_game_list(&games));
+    ui.set_game_index(0);
+    click(&ui, "Games");
+    click(&ui, "1.21");
+    click(&ui, "Edit");
+    apply(&ui, ui.get_game_request(), settings());
+
+    // Empty xms/xmx is allowed in GameSettings
+    assert_eq!(button(&ui, "Save").accessible_enabled(), Some(true));
+
+    // Invalid unit disables Save
+    let mut bad_unit = ui.get_game_config();
+    bad_unit.xmx = "2TB".into();
+    ui.set_game_config(bad_unit);
+    settle(&ui);
+    assert_eq!(button(&ui, "Save").accessible_enabled(), Some(false));
+
+    // xms > xmx disables Save
+    let mut reversed = ui.get_game_config();
+    reversed.xms = "4G".into();
+    reversed.xmx = "2G".into();
+    ui.set_game_config(reversed);
+    settle(&ui);
+    assert_eq!(button(&ui, "Save").accessible_enabled(), Some(false));
+
+    // Valid pair re-enables Save
+    let mut valid = ui.get_game_config();
+    valid.xms = "1G".into();
+    valid.xmx = "4G".into();
+    ui.set_game_config(valid);
+    settle(&ui);
+    assert_eq!(button(&ui, "Save").accessible_enabled(), Some(true));
+}
+
+#[test]
+fn account_token_masking_hides_show_toggle_for_msa_and_authlib_injector() {
+    use frontend::account::{Account, AccountType, ui_acc_list};
+
+    let ui = window();
+    click(&ui, "Account");
+    for (acc_type, expect_toggle) in [
+        (AccountType::MSA, false),
+        (AccountType::AuthlibInjector, false),
+        (AccountType::Other, true),
+    ] {
+        let auth_server = if matches!(acc_type, AccountType::AuthlibInjector) {
+            "https://auth.example".into()
+        } else {
+            String::new()
+        };
+        ui.set_acc_list(ui_acc_list(
+            &vec![Account {
+                account_type: acc_type,
+                auth_server,
+                avatar: None,
+                token: "secret-token".into(),
+                user_name: "Player".into(),
+                uuid: "uuid".into(),
+            }],
+            48,
+        ));
+        ui.set_acc_index(0);
+        click(&ui, "Edit");
+        settle(&ui);
+        let show = ElementHandle::find_by_accessible_label(&ui, "Show").next();
+        assert_eq!(show.is_some(), expect_toggle);
+        if expect_toggle {
+            click(&ui, "Show");
+            assert!(
+                ElementHandle::find_by_accessible_label(&ui, "Hide")
+                    .next()
+                    .is_some()
+            );
+        }
+        click(&ui, "Edit");
+    }
+}
+
+#[test]
+fn instance_category_switch_hides_mod_only_actions() {
+    let ui = window();
+    let games = [MCInfo {
+        id: "fabric-1.21".into(),
+        instance_name: None,
+        profile: "fabric-1.21".into(),
+        loader: "fabric".into(),
+        separated: true,
+        version: "fabric-1.21".into(),
+        game_type: MCType::Release,
+        description: String::new(),
+        icon: String::new(),
+    }];
+    ui.set_game_model(ui_game_list(&games));
+    ui.set_game_index(0);
+    click(&ui, "Games");
+    click(&ui, "fabric-1.21");
+    click(&ui, "Manage");
+    ui.set_instance_busy(false);
+    settle(&ui);
+
+    // Mods category shows Update and Install dependencies
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Update")
+            .next()
+            .is_some()
+    );
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Install dependencies")
+            .next()
+            .is_some()
+    );
+
+    // Shaderpacks (1) and Resourcepacks (2) hide mod-only buttons while keeping Refresh and Open Folder
+    for kind in [1, 2] {
+        ui.set_instance_content_kind(kind);
+        settle(&ui);
+        assert!(
+            ElementHandle::find_by_accessible_label(&ui, "Update")
+                .next()
+                .is_none()
+        );
+        assert!(
+            ElementHandle::find_by_accessible_label(&ui, "Install dependencies")
+                .next()
+                .is_none()
+        );
+        assert!(
+            ElementHandle::find_by_accessible_label(&ui, "Refresh")
+                .next()
+                .is_some()
+        );
+        assert!(
+            ElementHandle::find_by_accessible_label(&ui, "Open Folder")
+                .next()
+                .is_some()
+        );
+    }
 }

@@ -20,7 +20,7 @@ pub struct ConfigGeneral {
     pub progress_mode: frontend::ProgressMode,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConfigDL {
     /// assets下载源
     pub assets_source: String,
@@ -36,6 +36,68 @@ pub struct ConfigDL {
     pub game_source: String,
     /// libraries下载源
     pub libraries_source: String,
+    /// 全局网络代理（支持 http/https/socks5/socks5h，空串表示直连）
+    pub proxy: String,
+}
+
+impl ConfigDL {
+    pub fn official() -> Self {
+        Self::default()
+    }
+
+    pub fn bmclapi() -> Self {
+        Self {
+            assets_source: String::from("https://bmclapi2.bangbang93.com/assets"),
+            concurrency: 10,
+            fabric_source: String::from("https://bmclapi2.bangbang93.com/maven"),
+            forge_source: String::from("https://bmclapi2.bangbang93.com"),
+            neoforge_source: String::from("https://bmclapi2.bangbang93.com/maven"),
+            game_source: String::from("https://bmclapi2.bangbang93.com"),
+            libraries_source: String::from("https://bmclapi2.bangbang93.com/maven"),
+            proxy: String::new(),
+        }
+    }
+
+    pub fn to_mc_mirrors(&self) -> mc::download::MirrorConfig {
+        mc::download::MirrorConfig {
+            game_source: self.game_source.clone(),
+            assets_source: self.assets_source.clone(),
+            libraries_source: self.libraries_source.clone(),
+            fabric_source: self.fabric_source.clone(),
+            forge_source: self.forge_source.clone(),
+            neoforge_source: self.neoforge_source.clone(),
+        }
+    }
+
+    pub fn mirrors_from_downloader(cfg: &DownloaderConfig) -> mc::download::MirrorConfig {
+        let def = ConfigDL::default();
+        let get = |k: &str, fallback: &str| {
+            cfg.mirrors
+                .get(k)
+                .cloned()
+                .unwrap_or_else(|| fallback.to_string())
+        };
+        mc::download::MirrorConfig {
+            game_source: get("game_source", &def.game_source),
+            assets_source: get("assets_source", &def.assets_source),
+            libraries_source: get("libraries_source", &def.libraries_source),
+            fabric_source: get("fabric_source", &def.fabric_source),
+            forge_source: get("forge_source", &def.forge_source),
+            neoforge_source: get("neoforge_source", &def.neoforge_source),
+        }
+    }
+}
+
+fn official_mirrors_map() -> HashMap<String, String> {
+    let official = ConfigDL::official();
+    let mut map = HashMap::new();
+    map.insert("assets_source".to_string(), official.assets_source);
+    map.insert("fabric_source".to_string(), official.fabric_source);
+    map.insert("forge_source".to_string(), official.forge_source);
+    map.insert("neoforge_source".to_string(), official.neoforge_source);
+    map.insert("game_source".to_string(), official.game_source);
+    map.insert("libraries_source".to_string(), official.libraries_source);
+    map
 }
 
 impl From<ConfigDL> for DownloaderConfig {
@@ -50,20 +112,24 @@ impl From<ConfigDL> for DownloaderConfig {
         Self {
             concurrency: value.concurrency,
             mirrors: map,
+            fallback_mirrors: official_mirrors_map(),
         }
     }
 }
 
 impl From<DownloaderConfig> for ConfigDL {
     fn from(value: DownloaderConfig) -> Self {
+        let def = ConfigDL::default();
+        let get = |k: &str, fallback: String| value.mirrors.get(k).cloned().unwrap_or(fallback);
         Self {
             concurrency: value.concurrency,
-            assets_source: value.mirrors["assets_source"].clone(),
-            fabric_source: value.mirrors["fabric_source"].clone(),
-            forge_source: value.mirrors["forge_source"].clone(),
-            neoforge_source: value.mirrors["neoforge_source"].clone(),
-            game_source: value.mirrors["game_source"].clone(),
-            libraries_source: value.mirrors["libraries_source"].clone(),
+            assets_source: get("assets_source", def.assets_source),
+            fabric_source: get("fabric_source", def.fabric_source),
+            forge_source: get("forge_source", def.forge_source),
+            neoforge_source: get("neoforge_source", def.neoforge_source),
+            game_source: get("game_source", def.game_source),
+            libraries_source: get("libraries_source", def.libraries_source),
+            proxy: String::new(),
         }
     }
 }
@@ -78,6 +144,7 @@ impl From<frontend::ConfigDL> for ConfigDL {
             neoforge_source: value.neoforge_source,
             game_source: value.game_source,
             libraries_source: value.libraries_source,
+            proxy: value.proxy,
         }
     }
 }
@@ -115,6 +182,7 @@ impl From<ConfigDL> for frontend::ConfigDL {
             neoforge_source: value.neoforge_source,
             game_source: value.game_source,
             libraries_source: value.libraries_source,
+            proxy: value.proxy,
         }
     }
 }
@@ -155,13 +223,14 @@ impl Default for ConfigGeneral {
 impl Default for ConfigDL {
     fn default() -> Self {
         ConfigDL {
-            assets_source: String::from("https://resources.download.minecraft.net"),
+            assets_source: String::from(mc::download::OFFICIAL_ASSETS_SOURCE),
             concurrency: 10,
-            fabric_source: String::from("https://maven.fabricmc.net"),
-            forge_source: String::from("https://files.minecraftforge.net"),
-            neoforge_source: String::from("https://maven.neoforged.net/releases"),
-            game_source: String::from("https://piston-meta.mojang.com"),
-            libraries_source: String::from("https://libraries.minecraft.net"),
+            fabric_source: String::from(mc::download::OFFICIAL_FABRIC_SOURCE),
+            forge_source: String::from(mc::download::OFFICIAL_FORGE_SOURCE),
+            neoforge_source: String::from(mc::download::OFFICIAL_NEOFORGE_SOURCE),
+            game_source: String::from(mc::download::OFFICIAL_GAME_SOURCE),
+            libraries_source: String::from(mc::download::OFFICIAL_LIBRARIES_SOURCE),
+            proxy: String::new(),
         }
     }
 }
@@ -169,6 +238,7 @@ impl Default for ConfigDL {
 /// 全局配置（config.json），并把修改应用到下载器/版本管理器
 pub struct ConfigManager {
     general: ConfigGeneral,
+    proxy: String,
 }
 
 impl ConfigManager {
@@ -183,6 +253,7 @@ impl ConfigManager {
             return Ok((
                 Self {
                     general: ConfigGeneral::default(),
+                    proxy: String::new(),
                 },
                 ConfigDL::default(),
                 ConfigMC::default(),
@@ -203,6 +274,12 @@ impl ConfigManager {
                     default
                 }
             }
+        };
+        let read_optional_str = |key: &str| -> String {
+            json.get(key)
+                .and_then(|v| v.as_str())
+                .unwrap_or_default()
+                .to_string()
         };
         let read_u32 = |key: &str, default: u32| -> u32 {
             match json[key].as_u64() {
@@ -230,6 +307,7 @@ impl ConfigManager {
         config_dl.fabric_source = read_str("fabric_source", config_dl.fabric_source);
         config_dl.forge_source = read_str("forge_source", config_dl.forge_source);
         config_dl.neoforge_source = read_str("neoforge_source", config_dl.neoforge_source);
+        config_dl.proxy = read_optional_str("proxy");
         config_general.game_path = PathBuf::from(read_str(
             "game_path",
             config_general.game_path.to_string_lossy().into_owned(),
@@ -251,6 +329,7 @@ impl ConfigManager {
         Ok((
             Self {
                 general: config_general,
+                proxy: config_dl.proxy.clone(),
             },
             config_dl,
             config_mc,
@@ -261,6 +340,10 @@ impl ConfigManager {
         &self.general
     }
 
+    pub fn proxy(&self) -> &str {
+        &self.proxy
+    }
+
     /// 应用设置页的修改，并写回 config.json
     pub fn apply(
         &mut self,
@@ -268,12 +351,27 @@ impl ConfigManager {
         downloader: &mut DownloadManager,
         versions: &mut VersionManager,
     ) -> Result<(), LauncherError> {
+        let dl = ConfigDL::from(config.dl);
+        // 校验代理格式，非法时拒绝保存以避免写入损坏配置；错误不泄露代理 URL 或凭据
+        if !dl.proxy.trim().is_empty() {
+            utils::validate_proxy_url(&dl.proxy)?;
+        }
         self.general = config.general.into();
-        downloader.set_config(ConfigDL::from(config.dl).into());
+        self.proxy = dl.proxy.trim().to_string();
+        downloader.set_config(dl.into());
         // The settings page edits general.game_path. Instance management must use the
         // same root as resource downloads and launching, even before a restart.
         let mut mc = ConfigMC::from(config.mc);
         mc.path.clone_from(&self.general.game_path);
+        // 输入过程中（如清空准备重填）保留上一个有效的 xms/xmx，不把非法值写入配置
+        if crate::memory::validate_memory_pair(&mc.xms, &mc.xmx, false).is_err() {
+            let prev = versions.get_config();
+            mc.xms.clone_from(&prev.xms);
+            mc.xmx.clone_from(&prev.xmx);
+        } else {
+            mc.xms = mc.xms.trim().to_string();
+            mc.xmx = mc.xmx.trim().to_string();
+        }
         versions.set_config(mc);
         self.save(downloader, versions)
     }
@@ -283,11 +381,9 @@ impl ConfigManager {
         downloader: &DownloadManager,
         versions: &VersionManager,
     ) -> Result<(), LauncherError> {
-        ConfigManager::i_save_config(
-            self.general.clone(),
-            downloader.get_config().clone().into(),
-            versions.get_config().clone(),
-        )
+        let mut dl: ConfigDL = downloader.get_config().clone().into();
+        dl.proxy = self.proxy.clone();
+        ConfigManager::i_save_config(self.general.clone(), dl, versions.get_config().clone())
     }
 
     fn i_save_config(
@@ -307,6 +403,7 @@ impl ConfigManager {
                 "game_source": config_dl.game_source,
                 "height": config_mc.height,
                 "libraries_source": config_dl.libraries_source,
+                "proxy": config_dl.proxy,
                 "progress_mode": match config.progress_mode {
                     frontend::ProgressMode::BySize => "BySize",
                     frontend::ProgressMode::ByNumber => "ByNumber",

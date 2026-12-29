@@ -16,17 +16,23 @@ java = { path = "../java" }
 mc = { path = "../mc" }
 utils = { path = "../utils" }
 
+base64 = "0.23.1"
 env_logger = "0.11.13"
+flate2 = "1.2"
 log = { workspace = true }
 reqwest = { workspace = true }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "tokio"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha1 = "0.11"
 sha2 = "0.11"
+tar = "0.4"
 tempfile = "3"
 thiserror = { workspace = true }
 tokio = { workspace = true }
 webbrowser = "1.2.8"
 clipboard = "0.5.0"
+zip = "9.10.0"
 
 [build-dependencies]
 # 为 Windows 可执行文件嵌入图标和版本信息，字段在 build.rs 中显式设置。

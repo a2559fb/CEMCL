@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet, VecDeque},
     fs::{File, create_dir_all},
     hash::Hash,
     io::BufReader,
@@ -25,13 +25,15 @@ use utils::http_client;
 use crate::{LauncherError, tasks::TaskManager, ui::UiSender};
 
 const MODRINTH_API: &str = "https://api.modrinth.com/v2";
-const MCIM_API: &str = "https://mod.mcimirror.top";
+pub(crate) const MCIM_API: &str = "https://mod.mcimirror.top";
 const CURSEFORGE_GAME_ID: &str = "432";
 const CURSEFORGE_MOD_CLASS: &str = "6";
 const CURSEFORGE_MODPACK_CLASS: &str = "4471";
 const CURSEFORGE_SHADER_CLASS: &str = "6552";
 /// 每次最多展示的版本数量
 const MAX_VERSIONS: usize = 30;
+/// 下载模组时自动补齐的必需依赖数量上限
+const MAX_AUTO_DEPS: usize = 32;
 /// 项目详情与版本缓存条目上限（按最近使用淘汰，避免长会话内存无限增长）
 const MAX_CACHE_ENTRIES: usize = 64;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -92,16 +94,25 @@ impl<K: Eq + Hash + Clone, V> BoundedCache<K, V> {
     }
 }
 
+/// 资源必需前置依赖引用
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResourceDep {
+    pub project_id: Option<String>,
+    pub version_id: Option<String>,
+}
+
 /// 版本下的一个可下载文件
 #[derive(Clone)]
 struct ResourceFile {
     id: String,
+    project_id: String,
     name: String,
     game_versions: String,
     filename: String,
     url: String,
     sha1: Option<String>,
     size: Option<u64>,
+    dependencies: Vec<ResourceDep>,
 }
 
 type CacheKey = (ResourceSource, ResourceKind, String);
@@ -245,6 +256,16 @@ struct ModrinthVersionFile {
 }
 
 #[derive(Deserialize)]
+struct ModrinthDependency {
+    #[serde(default)]
+    dependency_type: String,
+    #[serde(default)]
+    project_id: Option<String>,
+    #[serde(default)]
+    version_id: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct ModrinthVersionItem {
     id: String,
     project_id: String,
@@ -258,6 +279,8 @@ struct ModrinthVersionItem {
     loaders: Vec<String>,
     #[serde(default)]
     files: Vec<ModrinthVersionFile>,
+    #[serde(default)]
+    dependencies: Vec<ModrinthDependency>,
 }
 
 #[derive(Deserialize)]
@@ -274,8 +297,18 @@ struct CurseForgeHash {
 }
 
 #[derive(Deserialize)]
+struct CurseForgeDependency {
+    #[serde(rename = "modId")]
+    mod_id: u64,
+    #[serde(rename = "relationType")]
+    relation_type: u64,
+}
+
+#[derive(Deserialize)]
 struct CurseForgeFileItem {
     id: u64,
+    #[serde(default, rename = "modId")]
+    mod_id: Option<u64>,
     #[serde(rename = "fileName")]
     file_name: String,
     #[serde(rename = "displayName", default)]
@@ -288,6 +321,8 @@ struct CurseForgeFileItem {
     hashes: Vec<CurseForgeHash>,
     #[serde(rename = "fileLength", default)]
     file_length: Option<u64>,
+    #[serde(default)]
+    dependencies: Vec<CurseForgeDependency>,
 }
 
 #[derive(Deserialize)]
@@ -308,6 +343,8 @@ pub struct ResourceManager {
     files: BoundedCache<CacheKey, Vec<ResourceFile>>,
     /// 按 (来源, 类型, 项目 id) 缓存项目详情
     details: BoundedCache<CacheKey, ResourceDetails>,
+    modrinth_api: String,
+    mcim_api: String,
     ui: UiSender,
 }
 
@@ -316,8 +353,31 @@ impl ResourceManager {
         Ok(Self {
             files: BoundedCache::new(MAX_CACHE_ENTRIES),
             details: BoundedCache::new(MAX_CACHE_ENTRIES),
+            modrinth_api: MODRINTH_API.to_owned(),
+            mcim_api: MCIM_API.to_owned(),
             ui,
         })
+    }
+
+    pub fn new_with_endpoints(
+        ui: tokio::sync::mpsc::UnboundedSender<UIUpdate>,
+        modrinth_api: String,
+        mcim_api: String,
+    ) -> Self {
+        Self {
+            files: BoundedCache::new(MAX_CACHE_ENTRIES),
+            details: BoundedCache::new(MAX_CACHE_ENTRIES),
+            modrinth_api,
+            mcim_api,
+            ui: UiSender::new(ui),
+        }
+    }
+
+    fn modrinth_base(&self, source: ResourceSource) -> String {
+        match source {
+            ResourceSource::ModrinthMirror => format!("{}/modrinth/v2", self.mcim_api),
+            _ => self.modrinth_api.clone(),
+        }
     }
 
     /// 搜索项目并更新 Resources 页
@@ -387,7 +447,7 @@ impl ResourceManager {
             ResourceSource::Modrinth | ResourceSource::ModrinthMirror => {
                 let data: ModrinthProjectDetails = self
                     .get_json(
-                        &format!("{}/project/{project}", i_modrinth_base(source)),
+                        &format!("{}/project/{project}", self.modrinth_base(source)),
                         &[],
                     )
                     .await?;
@@ -395,24 +455,212 @@ impl ResourceManager {
             }
             ResourceSource::CurseForge => {
                 let wrapper: CurseForgeDetailsWrapper = self
-                    .get_json(&format!("{MCIM_API}/curseforge/v1/mods/{project}"), &[])
+                    .get_json(
+                        &format!("{}/curseforge/v1/mods/{project}", self.mcim_api),
+                        &[],
+                    )
                     .await?;
                 Ok(i_curseforge_details(wrapper.data))
             }
         }
     }
 
-    /// 将选中的版本加入下载队列
-    pub fn download(
+    /// 递归解析模组下载阶段缺失的必需前置依赖（按项目与版本去重并限制总数，避免环路与失效元数据阻塞主下载）。
+    async fn resolve_mod_dependencies(
+        &self,
+        source: ResourceSource,
+        root_project: &str,
+        root: &ResourceFile,
+        instance: &InstanceInfo,
+    ) -> Vec<ResourceFile> {
+        if root.dependencies.is_empty() {
+            return Vec::new();
+        }
+        let mut known_names: HashSet<String> = crate::mods::list(&instance.game_dir)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(name, _)| {
+                name.strip_suffix(".disabled")
+                    .unwrap_or(&name)
+                    .to_ascii_lowercase()
+            })
+            .collect();
+        known_names.insert(root.filename.to_ascii_lowercase());
+
+        let mut visited_projects = HashSet::new();
+        let mut visited_versions = HashSet::new();
+        visited_projects.insert(root_project.to_owned());
+        visited_versions.insert(root.id.clone());
+
+        let candidate = vec![(
+            0,
+            InstanceInfo {
+                mc_version: instance.mc_version.clone(),
+                loader: instance.loader.clone(),
+                game_dir: instance.game_dir.clone(),
+            },
+        )];
+        let mut queue: VecDeque<ResourceDep> = root.dependencies.iter().cloned().collect();
+        let mut resolved = Vec::new();
+
+        while let Some(dep) = queue.pop_front() {
+            if resolved.len() >= MAX_AUTO_DEPS {
+                log::warn!("Reached automatic dependency limit ({MAX_AUTO_DEPS})");
+                break;
+            }
+            if dep
+                .project_id
+                .as_deref()
+                .is_some_and(|id| visited_projects.contains(id))
+                || dep
+                    .version_id
+                    .as_deref()
+                    .is_some_and(|id| visited_versions.contains(id))
+            {
+                continue;
+            }
+            let fetched = match source {
+                ResourceSource::Modrinth | ResourceSource::ModrinthMirror => {
+                    let base = self.modrinth_base(source);
+                    if let Some(vid) = dep.version_id.as_deref() {
+                        if !valid_modrinth_id(vid) {
+                            continue;
+                        }
+                        visited_versions.insert(vid.to_owned());
+                        match self
+                            .get_json::<ModrinthVersionItem>(&format!("{base}/version/{vid}"), &[])
+                            .await
+                        {
+                            Ok(item) if modrinth_version_compatible(&item, instance) => {
+                                i_modrinth_file_at(source, &item, &self.mcim_api)
+                            }
+                            Ok(_) => {
+                                log::warn!("Skipping incompatible required Modrinth version {vid}");
+                                None
+                            }
+                            Err(e) => {
+                                log::warn!("Failed to fetch required Modrinth version {vid}: {e}");
+                                None
+                            }
+                        }
+                    } else if let Some(pid) = dep.project_id.as_deref() {
+                        if !valid_modrinth_id(pid) {
+                            continue;
+                        }
+                        visited_projects.insert(pid.to_owned());
+                        let mut params = Vec::new();
+                        if let Some(mc) = instance.mc_version.as_deref() {
+                            params.push(("game_versions", serde_json::json!([mc]).to_string()));
+                        }
+                        if let Some(loader) = instance.loader.as_deref() {
+                            params.push(("loaders", serde_json::json!([loader]).to_string()));
+                        }
+                        match self
+                            .get_json::<Vec<ModrinthVersionItem>>(
+                                &format!("{base}/project/{pid}/version"),
+                                &params,
+                            )
+                            .await
+                        {
+                            Ok(items) => {
+                                let raw: Vec<_> =
+                                    items.into_iter().map(RawVersion::Modrinth).collect();
+                                select_files_at(
+                                    source,
+                                    ResourceKind::Mod,
+                                    &raw,
+                                    &candidate,
+                                    &self.mcim_api,
+                                )
+                                .1
+                                .into_iter()
+                                .next()
+                            }
+                            Err(e) => {
+                                log::warn!("Failed to fetch required Modrinth project {pid}: {e}");
+                                None
+                            }
+                        }
+                    } else {
+                        None
+                    }
+                }
+                ResourceSource::CurseForge => {
+                    let Some(pid) = dep.project_id.as_deref() else {
+                        continue;
+                    };
+                    if !valid_curseforge_id(pid) {
+                        continue;
+                    }
+                    visited_projects.insert(pid.to_owned());
+                    match self
+                        .get_json::<CurseForgeFilesResponse>(
+                            &format!("{}/curseforge/v1/mods/{pid}/files", self.mcim_api),
+                            &[],
+                        )
+                        .await
+                    {
+                        Ok(res) => {
+                            let raw: Vec<_> =
+                                res.data.into_iter().map(RawVersion::CurseForge).collect();
+                            select_files_at(
+                                source,
+                                ResourceKind::Mod,
+                                &raw,
+                                &candidate,
+                                &self.mcim_api,
+                            )
+                            .1
+                            .into_iter()
+                            .next()
+                        }
+                        Err(e) => {
+                            log::warn!("Failed to fetch required CurseForge project {pid}: {e}");
+                            None
+                        }
+                    }
+                }
+            };
+            let Some(file) = fetched else {
+                continue;
+            };
+            if !file.project_id.is_empty() {
+                visited_projects.insert(file.project_id.clone());
+            }
+            visited_versions.insert(file.id.clone());
+            // 即使本地已有同名 jar，仍继续展开其前置依赖以补齐传递缺失项。
+            queue.extend(file.dependencies.iter().cloned());
+            let valid_jar = Path::new(&file.filename)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n == file.filename && n.to_ascii_lowercase().ends_with(".jar"));
+            if !valid_jar {
+                log::warn!(
+                    "Skipping dependency with unsafe filename: {}",
+                    file.filename
+                );
+                continue;
+            }
+            let norm = file.filename.to_ascii_lowercase();
+            if known_names.insert(norm) {
+                resolved.push(file);
+            }
+        }
+        resolved
+    }
+
+    /// 构造主资源与自动补齐前置依赖的下载任务列表（不启动任务集）。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn prepare_download_tasks(
         &self,
         source: ResourceSource,
         kind: ResourceKind,
         project: &str,
         version: &str,
-        installation: &MCInstallation,
+        installation: Option<&MCInstallation>,
         game_path: &Path,
-        tasks: &TaskManager,
-    ) -> Result<(), LauncherError> {
+        downloader: &downloader::DownloadManager,
+    ) -> Result<(String, PathBuf, Vec<TaskInfo>), LauncherError> {
         let key = (source, kind, project.to_string());
         let file = self
             .files
@@ -422,19 +670,36 @@ impl ResourceManager {
                 LauncherError::ClientError(format!(
                     "version {version} of {project} is not in the cached list"
                 ))
-            })?;
+            })?
+            .clone();
 
-        let instance = instance_info(installation, game_path);
-        let dir = instance.game_dir.join(match kind {
-            ResourceKind::Mod => "mods",
-            ResourceKind::Shader => "shaderpacks",
-            ResourceKind::Modpack => "modpacks",
-        });
+        let (dir, taskset_id, instance_opt) = match kind {
+            ResourceKind::Modpack => (
+                game_path.join("modpacks"),
+                format!("modpack-{project}-{version}"),
+                None,
+            ),
+            ResourceKind::Mod | ResourceKind::Shader => {
+                let installation = installation.ok_or(LauncherError::OutOfRange)?;
+                let instance = instance_info(installation, game_path);
+                let subdir = match kind {
+                    ResourceKind::Mod => "mods",
+                    ResourceKind::Shader => "shaderpacks",
+                    ResourceKind::Modpack => unreachable!(),
+                };
+                (
+                    instance.game_dir.join(subdir),
+                    format!("resource-{}-{project}-{version}", installation.key()),
+                    Some(instance),
+                )
+            }
+        };
+
         let filename = Path::new(&file.filename)
             .file_name()
             .ok_or(LauncherError::FileNotFound)?;
         let save_path = dir.join(filename);
-        if tasks.downloader().writes_under(&save_path) {
+        if downloader.writes_under(&save_path) {
             return Err(LauncherError::FileBusy);
         }
         if kind == ResourceKind::Mod {
@@ -451,9 +716,10 @@ impl ResourceManager {
         }
         create_dir_all(&dir)?;
 
-        let mut task = TaskInfo::new(
+        let mut tasks = Vec::new();
+        let mut primary = TaskInfo::new(
             file.url.clone(),
-            save_path,
+            save_path.clone(),
             file.sha1.clone(),
             None,
             None,
@@ -461,12 +727,68 @@ impl ResourceManager {
             None,
             None,
         );
-        task.expected_size = file.size;
+        primary.expected_size = file.size;
+        tasks.push(primary);
 
-        let id = format!("resource-{}-{project}-{version}", installation.key());
-        tasks.downloader().add_taskset(id.clone(), vec![task]);
-        tasks.downloader().start_taskset(id)?;
-        Ok(())
+        if kind == ResourceKind::Mod
+            && let Some(instance) = instance_opt.as_ref()
+        {
+            for dep in self
+                .resolve_mod_dependencies(source, project, &file, instance)
+                .await
+            {
+                let Some(dep_name) = Path::new(&dep.filename).file_name() else {
+                    continue;
+                };
+                let dep_path = dir.join(dep_name);
+                if downloader.writes_under(&dep_path) || dep_path.is_symlink() {
+                    log::warn!("Skipping dependency conflict: {}", dep.filename);
+                    continue;
+                }
+                let mut disabled = dep_path.clone().into_os_string();
+                disabled.push(".disabled");
+                if dep_path.try_exists().unwrap_or(false)
+                    || Path::new(&disabled).try_exists().unwrap_or(false)
+                {
+                    log::warn!("Skipping already present dependency: {}", dep.filename);
+                    continue;
+                }
+                let mut task =
+                    TaskInfo::new(dep.url, dep_path, dep.sha1, None, None, None, None, None);
+                task.expected_size = dep.size;
+                tasks.push(task);
+            }
+        }
+
+        Ok((taskset_id, save_path, tasks))
+    }
+
+    /// 将选中的版本（及模组缺失的必需前置依赖）加入下载队列，返回任务集 id 与主文件保存路径。
+    #[allow(clippy::too_many_arguments)]
+    pub async fn download(
+        &self,
+        source: ResourceSource,
+        kind: ResourceKind,
+        project: &str,
+        version: &str,
+        installation: Option<&MCInstallation>,
+        game_path: &Path,
+        tasks: &TaskManager,
+    ) -> Result<(String, PathBuf), LauncherError> {
+        let (id, save_path, task_list) = self
+            .prepare_download_tasks(
+                source,
+                kind,
+                project,
+                version,
+                installation,
+                game_path,
+                tasks.downloader(),
+            )
+            .await?;
+        tasks.downloader().add_taskset(id.clone(), task_list);
+        tasks.downloader().start_taskset(id.clone())?;
+        Ok((id, save_path))
     }
 
     async fn search_modrinth(
@@ -495,7 +817,7 @@ impl ResourceManager {
         let facets = serde_json::json!(facets).to_string();
         let response: ModrinthSearchResponse = self
             .get_json(
-                &format!("{}/search", i_modrinth_base(source)),
+                &format!("{}/search", self.modrinth_base(source)),
                 &[
                     ("query", query.to_string()),
                     ("limit", "20".to_string()),
@@ -546,7 +868,10 @@ impl ResourceManager {
             params.push(("searchFilter", query.to_string()));
         }
         let response: CurseForgeSearchResponse = self
-            .get_json(&format!("{MCIM_API}/curseforge/v1/mods/search"), &params)
+            .get_json(
+                &format!("{}/curseforge/v1/mods/search", self.mcim_api),
+                &params,
+            )
             .await?;
 
         Ok(response
@@ -580,7 +905,7 @@ impl ResourceManager {
                 // MCIM 的文件接口带查询参数时会返回 502。
                 let res: CurseForgeFilesResponse = self
                     .get_json(
-                        &format!("{MCIM_API}/curseforge/v1/mods/{project}/files"),
+                        &format!("{}/curseforge/v1/mods/{project}/files", self.mcim_api),
                         &[],
                     )
                     .await?;
@@ -597,14 +922,20 @@ impl ResourceManager {
                 }
                 let res: Vec<ModrinthVersionItem> = self
                     .get_json(
-                        &format!("{}/project/{project}/version", i_modrinth_base(source)),
+                        &format!("{}/project/{project}/version", self.modrinth_base(source)),
                         &params,
                     )
                     .await?;
                 res.into_iter().map(RawVersion::Modrinth).collect()
             }
         };
-        Ok(select_files(source, kind, &versions, candidates))
+        Ok(select_files_at(
+            source,
+            kind,
+            &versions,
+            candidates,
+            &self.mcim_api,
+        ))
     }
 
     async fn get_json<T: DeserializeOwned>(
@@ -612,7 +943,12 @@ impl ResourceManager {
         url: &str,
         params: &[(&str, String)],
     ) -> Result<T, LauncherError> {
-        let mut request = http_client()
+        let client = if url.starts_with("http://127.0.0.1") {
+            reqwest::Client::builder().no_proxy().build()?
+        } else {
+            http_client()
+        };
+        let mut request = client
             .get(url)
             .header(reqwest::header::USER_AGENT, USER_AGENT)
             .timeout(REQUEST_TIMEOUT);
@@ -629,11 +965,29 @@ impl ResourceManager {
     }
 }
 
-fn i_modrinth_base(source: ResourceSource) -> &'static str {
-    match source {
-        ResourceSource::ModrinthMirror => "https://mod.mcimirror.top/modrinth/v2",
-        _ => MODRINTH_API,
+fn valid_modrinth_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn valid_curseforge_id(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn modrinth_version_compatible(item: &ModrinthVersionItem, instance: &InstanceInfo) -> bool {
+    if let Some(mc) = instance.mc_version.as_deref()
+        && !item.game_versions.iter().any(|v| v == mc)
+    {
+        return false;
     }
+    if let Some(loader) = instance.loader.as_deref()
+        && !item.loaders.iter().any(|v| v == loader)
+    {
+        return false;
+    }
+    true
 }
 
 fn i_modrinth_details(data: ModrinthProjectDetails) -> ResourceDetails {
@@ -774,7 +1128,11 @@ fn i_skip_link_target(chars: &mut std::iter::Peekable<std::str::Chars>) {
     }
 }
 
-fn i_modrinth_file(source: ResourceSource, version: &ModrinthVersionItem) -> Option<ResourceFile> {
+fn i_modrinth_file_at(
+    source: ResourceSource,
+    version: &ModrinthVersionItem,
+    mcim_api: &str,
+) -> Option<ResourceFile> {
     let file = version
         .files
         .iter()
@@ -782,7 +1140,7 @@ fn i_modrinth_file(source: ResourceSource, version: &ModrinthVersionItem) -> Opt
         .or_else(|| version.files.first())?;
     let url = if source == ResourceSource::ModrinthMirror {
         format!(
-            "{MCIM_API}/data/{}/versions/{}/{}",
+            "{mcim_api}/data/{}/versions/{}/{}",
             version.project_id,
             version.id,
             encode_path_segment(&file.filename)
@@ -793,8 +1151,18 @@ fn i_modrinth_file(source: ResourceSource, version: &ModrinthVersionItem) -> Opt
         }
         file.url.clone()
     };
+    let dependencies = version
+        .dependencies
+        .iter()
+        .filter(|dep| dep.dependency_type == "required")
+        .map(|dep| ResourceDep {
+            project_id: dep.project_id.clone(),
+            version_id: dep.version_id.clone(),
+        })
+        .collect();
     Some(ResourceFile {
         id: version.id.clone(),
+        project_id: version.project_id.clone(),
         name: version
             .version_number
             .as_deref()
@@ -806,14 +1174,27 @@ fn i_modrinth_file(source: ResourceSource, version: &ModrinthVersionItem) -> Opt
         url,
         sha1: file.hashes.sha1.clone(),
         size: file.size,
+        dependencies,
     })
 }
 
+// Retained for pre-existing inline tests below.
+#[allow(dead_code)]
 fn select_files(
     source: ResourceSource,
     kind: ResourceKind,
     versions: &[RawVersion],
     candidates: &[(i32, InstanceInfo)],
+) -> (i32, Vec<ResourceFile>) {
+    select_files_at(source, kind, versions, candidates, MCIM_API)
+}
+
+fn select_files_at(
+    source: ResourceSource,
+    kind: ResourceKind,
+    versions: &[RawVersion],
+    candidates: &[(i32, InstanceInfo)],
+    mcim_api: &str,
 ) -> (i32, Vec<ResourceFile>) {
     let files_for = |info: Option<&InstanceInfo>| {
         versions
@@ -842,8 +1223,8 @@ fn select_files(
                     }
                 }
                 match item {
-                    RawVersion::Modrinth(v) => i_modrinth_file(source, v),
-                    RawVersion::CurseForge(f) => i_curseforge_file(f),
+                    RawVersion::Modrinth(v) => i_modrinth_file_at(source, v, mcim_api),
+                    RawVersion::CurseForge(f) => i_curseforge_file_at(f, mcim_api),
                 }
             })
             .take(MAX_VERSIONS)
@@ -871,20 +1252,30 @@ fn select_files(
     fallback.unwrap_or((*first, Vec::new()))
 }
 
-fn i_curseforge_file(file: &CurseForgeFileItem) -> Option<ResourceFile> {
+fn i_curseforge_file_at(file: &CurseForgeFileItem, mcim_api: &str) -> Option<ResourceFile> {
     let id = file.id;
     let url = match file.download_url.as_deref().filter(|url| !url.is_empty()) {
         Some(url) => url.to_string(),
         // 作者禁止第三方分发时官方接口不给 downloadUrl，改用 MCIM 文件 CDN
         None => format!(
-            "{MCIM_API}/files/{}/{}/{}",
+            "{mcim_api}/files/{}/{}/{}",
             id / 1000,
             id % 1000,
             encode_path_segment(&file.file_name)
         ),
     };
+    let dependencies = file
+        .dependencies
+        .iter()
+        .filter(|dep| dep.relation_type == 3)
+        .map(|dep| ResourceDep {
+            project_id: Some(dep.mod_id.to_string()),
+            version_id: None,
+        })
+        .collect();
     Some(ResourceFile {
         id: id.to_string(),
+        project_id: file.mod_id.map(|m| m.to_string()).unwrap_or_default(),
         name: file
             .display_name
             .as_deref()
@@ -899,6 +1290,7 @@ fn i_curseforge_file(file: &CurseForgeFileItem) -> Option<ResourceFile> {
             .find(|hash| hash.algo == 1 && !hash.value.is_empty())
             .map(|hash| hash.value.clone()),
         size: file.file_length,
+        dependencies,
     })
 }
 

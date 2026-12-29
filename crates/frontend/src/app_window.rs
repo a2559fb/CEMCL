@@ -50,6 +50,10 @@ pub enum UICommand {
         String,
     ),
     OpenResourcePage(String),
+    Browse(crate::settings::BrowseTarget),
+    CheckUpdate,
+    DownloadJava(crate::java::JavaProvider, u32),
+    ExportGameLogs(String),
     SetConfig(Box<Config>),
     SetDefaultJava(i32),
     Start(u32, String),
@@ -69,11 +73,22 @@ pub enum UIUpdate {
     Form(i32, FormUpdate),
     SetAuthors(String),
     SetConfig(Box<Config>),
+    SetMemoryInfo {
+        total_mb: u32,
+        rec_xms: String,
+        rec_xmx: String,
+    },
+    SetUpdateStatus(crate::settings::UpdateStatus),
+    BrowseResult(crate::settings::BrowseTarget, String),
+    ClearGameLog(String),
+    AppendGameLog(Vec<(String, bool)>),
+    JavaDownloadProgress(bool, f32, String),
+    PromptDownloadJava(u32),
     SetHomePageProgress(f32, u32, u32),
     SetHomePageStatus(home::State),
     SetGameIndex(u32),
     SetGameList(Vec<MCInfo>),
-    Instance(String, Vec<(String, bool)>),
+    Instance(String, game::ContentKind, Vec<(String, bool)>),
     InstanceFailed(String),
     SetJavaIndex(i32),
     SetJavaList(Vec<JavaInfo>),
@@ -141,6 +156,25 @@ fn i_instance_id(ui: &slint::Weak<ui::AppWindow>, index: i32) -> Option<String> 
     )
 }
 
+fn refresh_game_log_dialog(dialog: &ui::GameLogDialog, buf: &crate::game_log::GameLogBuffer) {
+    let query = dialog.get_query();
+    let level = dialog.get_level_filter();
+    let entries = buf.filtered(&query, level);
+    let rows: Vec<ui::GameLogRow> = entries
+        .into_iter()
+        .map(|entry| ui::GameLogRow {
+            text: entry.text.into(),
+            level: entry.level.as_code(),
+        })
+        .collect();
+    dialog.set_version_name(buf.version().into());
+    dialog.set_shown_count(rows.len() as i32);
+    dialog.set_total_count(buf.len() as i32);
+    dialog.set_rows(slint::ModelRc::from(std::rc::Rc::new(
+        slint::VecModel::from(rows),
+    )));
+}
+
 pub struct AppWindow {
     ui: crate::ui::AppWindow,
     update_sender: tokio::sync::mpsc::UnboundedSender<UIUpdate>,
@@ -155,6 +189,9 @@ impl AppWindow {
         game::bind_instances(&ui, cmd_tx.clone());
         let forge_download_dialog = Arc::new(Mutex::new(None));
         let msg_box_dialog = Arc::new(Mutex::new(None));
+        let game_log_buffer = Arc::new(Mutex::new(crate::game_log::GameLogBuffer::new()));
+        let game_log_dialog: Arc<Mutex<Option<slint::Weak<ui::GameLogDialog>>>> =
+            Arc::new(Mutex::new(None));
 
         let ui_weak = ui.as_weak();
 
@@ -327,18 +364,194 @@ impl AppWindow {
             }
         });
 
+        ui.on_validate_memory(|xms, xmx, allow_empty| {
+            crate::settings::validate_memory_code(&xms, &xmx, allow_empty)
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_browse_game_path(move || {
+            if let Err(e) = tx.send(UICommand::Browse(crate::settings::BrowseTarget::GamePath)) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_browse_java(move || {
+            if let Err(e) = tx.send(UICommand::Browse(crate::settings::BrowseTarget::JavaHome)) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_check_update(move || {
+            if let Err(e) = tx.send(UICommand::CheckUpdate) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_download_java(move |provider, major| {
+            if let Err(e) = tx.send(UICommand::DownloadJava(
+                crate::java::JavaProvider::from_index(provider),
+                major as u32,
+            )) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_browse_icon(move |id| {
+            if let Err(e) = tx.send(UICommand::Browse(
+                crate::settings::BrowseTarget::InstanceIcon(id.into()),
+            )) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_import_modpack(move || {
+            if let Err(e) = tx.send(UICommand::Browse(
+                crate::settings::BrowseTarget::ImportModpack,
+            )) {
+                error!("{e}");
+            }
+        });
+
+        let tx = cmd_tx.clone();
+        ui.on_open_folder(move |id, folder| {
+            if let Err(e) = tx.send(UICommand::Instance(
+                id.into(),
+                game::InstanceAction::OpenFolder(game::InstanceFolder::from_index(folder)),
+            )) {
+                error!("{e}");
+            }
+        });
+
+        let icon_cache: std::rc::Rc<
+            std::cell::RefCell<std::collections::HashMap<String, slint::Image>>,
+        > = Default::default();
+        ui.on_load_icon(move |path| {
+            let key = path.as_str();
+            if key.is_empty() {
+                return slint::Image::default();
+            }
+            if let Some(img) = icon_cache.borrow().get(key) {
+                return img.clone();
+            }
+            let img = slint::Image::load_from_path(std::path::Path::new(key)).unwrap_or_default();
+            if icon_cache.borrow().len() >= 128 {
+                icon_cache.borrow_mut().clear();
+            }
+            icon_cache.borrow_mut().insert(key.to_string(), img.clone());
+            img
+        });
+
+        {
+            let log_buffer = game_log_buffer.clone();
+            let log_dialog = game_log_dialog.clone();
+            let tx = cmd_tx.clone();
+            let main_weak = ui.as_weak();
+            ui.on_open_game_logs(move || {
+                let Ok(mut slot) = log_dialog.lock() else {
+                    return;
+                };
+                if let Some(dialog) = slot.as_ref().and_then(|w| w.upgrade()) {
+                    if let Ok(buf) = log_buffer.lock() {
+                        refresh_game_log_dialog(&dialog, &buf);
+                    }
+                    if let Err(e) = dialog.show() {
+                        error!("{e}");
+                    }
+                    return;
+                }
+                let dialog = match ui::GameLogDialog::new() {
+                    Ok(d) => d,
+                    Err(e) => {
+                        error!("{e}");
+                        return;
+                    }
+                };
+                if let Ok(buf) = log_buffer.lock() {
+                    refresh_game_log_dialog(&dialog, &buf);
+                }
+                {
+                    let dialog_weak = dialog.as_weak();
+                    let buf = log_buffer.clone();
+                    dialog.on_filter_changed(move |_query, _level| {
+                        if let Some(d) = dialog_weak.upgrade()
+                            && let Ok(guard) = buf.lock()
+                        {
+                            refresh_game_log_dialog(&d, &guard);
+                        }
+                    });
+                }
+                {
+                    let dialog_weak = dialog.as_weak();
+                    let buf = log_buffer.clone();
+                    let main_weak = main_weak.clone();
+                    dialog.on_clear_clicked(move || {
+                        if let Ok(mut guard) = buf.lock() {
+                            guard.clear();
+                            if let Some(d) = dialog_weak.upgrade() {
+                                refresh_game_log_dialog(&d, &guard);
+                            }
+                        }
+                        if let Some(main) = main_weak.upgrade() {
+                            main.set_has_game_logs(false);
+                        }
+                    });
+                }
+                {
+                    let dialog_weak = dialog.as_weak();
+                    let buf = log_buffer.clone();
+                    let tx = tx.clone();
+                    dialog.on_export_clicked(move || {
+                        let (query, level) = dialog_weak
+                            .upgrade()
+                            .map(|d| (d.get_query().to_string(), d.get_level_filter()))
+                            .unwrap_or_default();
+                        let text = buf
+                            .lock()
+                            .map(|guard| guard.export_text(&query, level))
+                            .unwrap_or_default();
+                        if let Err(e) = tx.send(UICommand::ExportGameLogs(text)) {
+                            error!("{e}");
+                        }
+                    });
+                }
+                {
+                    let dialog_weak = dialog.as_weak();
+                    dialog.on_drag_window(move || {
+                        if let Some(d) = dialog_weak.upgrade() {
+                            ui::drag_window(&d);
+                        }
+                    });
+                }
+                if let Err(e) = dialog.show() {
+                    error!("{e}");
+                    return;
+                }
+                *slot = Some(dialog.as_weak());
+            });
+        }
+
         let tx = cmd_tx.clone();
         let weak = ui.as_weak();
         ui.on_download_resource(move |source, kind, project, version, instance| {
-            let Some(instance) = i_instance_id(&weak, instance) else {
-                return;
-            };
             let (Some(source), Some(kind)) = (
                 crate::resources::ResourceSource::from_index(source),
                 crate::resources::ResourceKind::from_index(kind),
             ) else {
                 error!("Invalid resource source or kind");
                 return;
+            };
+            let instance = if kind == crate::resources::ResourceKind::Modpack {
+                String::new()
+            } else {
+                let Some(id) = i_instance_id(&weak, instance) else {
+                    return;
+                };
+                id
             };
             if let Err(e) = tx.send(UICommand::DownloadResource(
                 source,
@@ -359,6 +572,8 @@ impl AppWindow {
                     ui_weak.clone(),
                     forge_download_dialog.clone(),
                     msg_box_dialog.clone(),
+                    game_log_buffer.clone(),
+                    game_log_dialog.clone(),
                     cmd_tx.clone(),
                     &mut last_finished,
                 )
@@ -373,11 +588,14 @@ impl AppWindow {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn handle(
         update: UIUpdate,
         ui_weak: slint::Weak<ui::AppWindow>,
         forge_download_dialog: Arc<Mutex<Option<slint::Weak<ForgeDownloadDialog>>>>,
         msg_box_dialog: Arc<Mutex<Option<slint::Weak<MsgBoxDialog>>>>,
+        game_log_buffer: Arc<Mutex<crate::game_log::GameLogBuffer>>,
+        game_log_dialog: Arc<Mutex<Option<slint::Weak<ui::GameLogDialog>>>>,
         cmd_sender: tokio::sync::mpsc::UnboundedSender<UICommand>,
         last_finished: &mut Vec<crate::downloader::TaskSetInfo>,
     ) {
@@ -444,6 +662,155 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
+            UIUpdate::SetMemoryInfo {
+                total_mb,
+                rec_xms,
+                rec_xmx,
+            } => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    ui.set_system_memory_mb(total_mb as i32);
+                    ui.set_recommended_xms(rec_xms.into());
+                    ui.set_recommended_xmx(rec_xmx.into());
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::SetUpdateStatus(status) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| match status {
+                    crate::settings::UpdateStatus::Idle => {
+                        ui.set_update_status(0);
+                        ui.set_update_version("".into());
+                        ui.set_update_url("".into());
+                    }
+                    crate::settings::UpdateStatus::Checking => {
+                        ui.set_update_status(1);
+                    }
+                    crate::settings::UpdateStatus::UpToDate => {
+                        ui.set_update_status(2);
+                        ui.set_update_version("".into());
+                        ui.set_update_url("".into());
+                    }
+                    crate::settings::UpdateStatus::Available { version, url } => {
+                        ui.set_update_status(3);
+                        ui.set_update_version(version.into());
+                        ui.set_update_url(url.into());
+                    }
+                    crate::settings::UpdateStatus::Failed => {
+                        ui.set_update_status(4);
+                    }
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::BrowseResult(target, path) => {
+                let cmd_sender = cmd_sender.clone();
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| match target {
+                    crate::settings::BrowseTarget::GamePath => {
+                        let mut cfg = ui.get_config();
+                        cfg.general.game_path = path.into();
+                        ui.set_config(cfg.clone());
+                        if let Err(e) = cmd_sender.send(UICommand::SetConfig(Box::new(cfg.into())))
+                        {
+                            error!("{e}");
+                        }
+                    }
+                    crate::settings::BrowseTarget::JavaHome => {
+                        ui.invoke_trigger_check_java(path.into());
+                    }
+                    crate::settings::BrowseTarget::InstanceIcon(target_id) => {
+                        let editing_same = (ui.get_game_step() == ui::GameStep::Edit
+                            && ui.get_edit_version() == target_id.as_str())
+                            || (ui.get_game_step() == ui::GameStep::Customize
+                                && target_id.is_empty());
+                        if editing_same {
+                            let mut cfg = ui.get_game_config();
+                            cfg.icon = path.into();
+                            ui.set_game_config(cfg);
+                        }
+                    }
+                    _ => {}
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::ClearGameLog(version) => {
+                if let Ok(mut buf) = game_log_buffer.lock() {
+                    buf.clear();
+                    buf.set_version(version);
+                }
+                let log_dialog = game_log_dialog.clone();
+                let log_buffer = game_log_buffer.clone();
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    ui.set_has_game_logs(false);
+                    if let Ok(slot) = log_dialog.lock()
+                        && let Some(dialog) = slot.as_ref().and_then(|w| w.upgrade())
+                        && let Ok(buf) = log_buffer.lock()
+                    {
+                        refresh_game_log_dialog(&dialog, &buf);
+                    }
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::AppendGameLog(batch) => {
+                if batch.is_empty() {
+                    return;
+                }
+                let has_logs = if let Ok(mut buf) = game_log_buffer.lock() {
+                    buf.push_batch(batch);
+                    !buf.is_empty()
+                } else {
+                    false
+                };
+                let log_dialog = game_log_dialog.clone();
+                let log_buffer = game_log_buffer.clone();
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    ui.set_has_game_logs(has_logs);
+                    if let Ok(slot) = log_dialog.lock()
+                        && let Some(dialog) = slot.as_ref().and_then(|w| w.upgrade())
+                        && let Ok(buf) = log_buffer.lock()
+                    {
+                        refresh_game_log_dialog(&dialog, &buf);
+                    }
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::JavaDownloadProgress(busy, progress, status) => {
+                if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
+                    ui.set_java_download_busy(busy);
+                    ui.set_java_download_progress(progress);
+                    ui.set_java_download_status(status.into());
+                    if !busy && progress >= 1.0 {
+                        ui.set_downloading_java(false);
+                    }
+                }) {
+                    error!("{e}")
+                }
+            }
+            UIUpdate::PromptDownloadJava(major) => {
+                let cmd_sender = cmd_sender.clone();
+                let ui_weak = ui_weak.clone();
+                if let Err(e) = slint::invoke_from_event_loop(move || {
+                    if let Err(e) =
+                        msg_box::ask_box(msg_box::AskID::DownloadJavaConfirm(major), move || {
+                            if let Some(ui) = ui_weak.upgrade() {
+                                ui.invoke_open_java_download();
+                            }
+                            if let Err(e) = cmd_sender.send(UICommand::DownloadJava(
+                                crate::java::JavaProvider::Adoptium,
+                                major,
+                            )) {
+                                error!("{e}");
+                            }
+                        })
+                    {
+                        error!("{e}");
+                    }
+                }) {
+                    error!("{e}");
+                }
+            }
             UIUpdate::SetHomePageProgress(progress, current, total) => {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
                     ui.set_progress(progress);
@@ -467,9 +834,11 @@ impl AppWindow {
                     error!("{e}")
                 }
             }
-            UIUpdate::Instance(id, files) => {
+            UIUpdate::Instance(id, kind, files) => {
                 if let Err(e) = ui_weak.upgrade_in_event_loop(move |ui| {
-                    if ui.get_instance_id() != id.as_str() {
+                    if ui.get_instance_id() != id.as_str()
+                        || ui.get_instance_content_kind() != kind.index()
+                    {
                         return;
                     }
                     ui.set_instance_mods(game::ui_mods(&ui, files));

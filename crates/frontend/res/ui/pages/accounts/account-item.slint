@@ -19,6 +19,8 @@ export component Account inherits HorizontalLayout {
             return @tr("Offline");
         } else if type == AccountType.MSA {
             return @tr("Microsoft");
+        } else if type == AccountType.AuthlibInjector {
+            return @tr("External (Yggdrasil)");
         } else {
             return @tr("Other");
         }

@@ -1,4 +1,4 @@
-import { Button, LineEdit, Palette, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, Palette, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
 import { AnimatedPage, HorizontalSpacing, MyText, PageHeader, RoundedBackground, SettingsGroup, SubTitle } from "../../components/components.slint";
 import { Account } from "account-item.slint";
 import { AccountInner, AccountType } from "account-inner.slint";
@@ -17,19 +17,29 @@ export component AccountsPage inherits VerticalBox {
     in property <bool> busy;
     in-out property <string> user-name: "";
     in-out property <string> uuid: "";
+    in-out property <string> ygg-server: "";
+    in-out property <string> ygg-user: "";
+    in-out property <string> ygg-password: "";
+    in-out property <[string]> ygg-profiles: [];
 
     callback begin-add();
     callback request-login();
     callback finish-login();
     callback cancel-login();
     callback add-offline(string, string);
+    callback add-yggdrasil(string, string, string);
+    callback select-ygg-profile(int);
     callback del-acc(int);
     callback edit-acc(int, AccountInner);
     callback switch-acc(int);
 
     property <bool> edit: false;
     property <bool> switch: false;
+    property <bool> show-token: false;
+    property <int> ygg-profile-index: 0;
     property <bool> has-current: root.current-index >= 0 && root.current-index < root.accounts.length;
+    changed current-index => { root.show-token = false; }
+    changed ygg-profiles => { root.ygg-profile-index = 0; }
 
     Rectangle {
         clip: true;
@@ -63,7 +73,7 @@ export component AccountsPage inherits VerticalBox {
                                 }
 
                                 Text {
-                                    text: @tr("Add an offline or Microsoft account to get started.");
+                                    text: @tr("Add an offline, Microsoft, or external account to get started.");
                                     wrap: word-wrap;
                                     opacity: 0.7;
                                 }
@@ -76,6 +86,7 @@ export component AccountsPage inherits VerticalBox {
                                         clicked => {
                                             root.edit = false;
                                             root.switch = false;
+                                            root.show-token = false;
                                             root.login-ready = false;
                                             root.begin-add();
                                         }
@@ -101,6 +112,7 @@ export component AccountsPage inherits VerticalBox {
                                             clicked => {
                                                 edit = !edit;
                                                 switch = false;
+                                                root.show-token = false;
                                             }
                                         }
 
@@ -109,6 +121,7 @@ export component AccountsPage inherits VerticalBox {
                                             clicked => {
                                                 edit = false;
                                                 switch = !switch;
+                                                root.show-token = false;
                                             }
                                         }
                                     }
@@ -119,14 +132,24 @@ export component AccountsPage inherits VerticalBox {
 
                                     SettingsGroup {
                                         title: @tr("Edit {}", accounts[current-index].user-name);
+                                        if accounts[current-index].account-type == AccountType.AuthlibInjector: Row {
+                                            MyText {
+                                                text: @tr("Auth Server");
+                                            }
+                                            LineEdit {
+                                                text: accounts[current-index].auth-server;
+                                                read-only: true;
+                                            }
+                                        }
                                         Row {
                                             MyText {
                                                 text: @tr("Name");
                                             }
                                             LineEdit {
                                                 text: accounts[current-index].user-name;
-                                                // 在线账户（MSA）账号信息不能修改
-                                                read-only: accounts[current-index].account-type == AccountType.MSA;
+                                                // 在线与外置账户账号信息不能修改
+                                                read-only: accounts[current-index].account-type == AccountType.MSA
+                                                    || accounts[current-index].account-type == AccountType.AuthlibInjector;
                                                 edited(text) => {
                                                     accounts[current-index].user-name = text;
                                                     edit-acc(current-index, accounts[current-index])
@@ -139,7 +162,8 @@ export component AccountsPage inherits VerticalBox {
                                             }
                                             LineEdit {
                                                 text: accounts[current-index].uuid;
-                                                read-only: accounts[current-index].account-type == AccountType.MSA;
+                                                read-only: accounts[current-index].account-type == AccountType.MSA
+                                                    || accounts[current-index].account-type == AccountType.AuthlibInjector;
                                                 edited(text) => {
                                                     accounts[current-index].uuid = text;
                                                     edit-acc(current-index, accounts[current-index])
@@ -150,15 +174,36 @@ export component AccountsPage inherits VerticalBox {
                                             MyText {
                                                 text: @tr("Token");
                                             }
-                                            LineEdit {
-                                                text: accounts[current-index].token;
-                                                read-only: accounts[current-index].account-type == AccountType.MSA;
-                                                // 离线账户的 token 不可编辑
-                                                enabled: accounts[current-index].account-type != AccountType.Legacy;
-                                                edited(text) => {
-                                                    accounts[current-index].token = text;
-                                                    edit-acc(current-index, accounts[current-index])
+                                            if accounts[current-index].account-type == AccountType.MSA
+                                                || accounts[current-index].account-type == AccountType.AuthlibInjector: LineEdit {
+                                                text: "••••••••";
+                                                input-type: InputType.password;
+                                                read-only: true;
+                                                enabled: false;
+                                                accessible-label: @tr("Token");
+                                            }
+                                            if accounts[current-index].account-type == AccountType.Other: HorizontalLayout {
+                                                spacing: 6px;
+                                                LineEdit {
+                                                    min-width: 0px;
+                                                    horizontal-stretch: 1;
+                                                    text: accounts[current-index].token;
+                                                    input-type: root.show-token ? InputType.text : InputType.password;
+                                                    accessible-label: @tr("Token");
+                                                    edited(text) => {
+                                                        accounts[current-index].token = text;
+                                                        edit-acc(current-index, accounts[current-index])
+                                                    }
                                                 }
+                                                Button {
+                                                    text: root.show-token ? @tr("Hide") : @tr("Show");
+                                                    clicked => { root.show-token = !root.show-token; }
+                                                }
+                                            }
+                                            if accounts[current-index].account-type == AccountType.Legacy: LineEdit {
+                                                text: "";
+                                                enabled: false;
+                                                accessible-label: @tr("Token");
                                             }
                                         }
                                     }
@@ -196,7 +241,7 @@ export component AccountsPage inherits VerticalBox {
             }
         }
 
-        // 添加页：离线账号与 Microsoft 登录
+        // 添加页：离线账号、Microsoft 登录与外置登录
         AnimatedPage {
             background: Palette.background;
             active: root.adding;
@@ -212,6 +257,8 @@ export component AccountsPage inherits VerticalBox {
                         root.login-ready = false;
                         root.login-code = "";
                         root.login-url = "";
+                        root.ygg-password = "";
+                        root.ygg-profiles = [];
                         root.cancel-login();
                     }
                 }
@@ -334,6 +381,79 @@ export component AccountsPage inherits VerticalBox {
                                         text: @tr("Waiting for sign-in to complete in your browser...");
                                         wrap: word-wrap;
                                         opacity: 0.7;
+                                    }
+                                }
+                            }
+                        }
+
+                        RoundedBackground {
+                            VerticalLayout {
+                                padding: StyleMetrics.layout-padding;
+                                spacing: StyleMetrics.layout-spacing;
+
+                                SettingsGroup {
+                                    title: @tr("External Account (authlib-injector)");
+
+                                    Row {
+                                        MyText {
+                                            text: @tr("Server URL");
+                                        }
+                                        LineEdit {
+                                            text <=> root.ygg-server;
+                                            placeholder-text: @tr("https://example.com/api/yggdrasil");
+                                            enabled: !root.busy;
+                                        }
+                                    }
+
+                                    Row {
+                                        MyText {
+                                            text: @tr("Username");
+                                        }
+                                        LineEdit {
+                                            text <=> root.ygg-user;
+                                            enabled: !root.busy;
+                                        }
+                                    }
+
+                                    Row {
+                                        MyText {
+                                            text: @tr("Password");
+                                        }
+                                        LineEdit {
+                                            text <=> root.ygg-password;
+                                            input-type: InputType.password;
+                                            enabled: !root.busy;
+                                        }
+                                    }
+
+                                    if root.ygg-profiles.length > 0: Row {
+                                        MyText {
+                                            text: @tr("Character");
+                                        }
+                                        ComboBox {
+                                            model: root.ygg-profiles;
+                                            current-index <=> root.ygg-profile-index;
+                                            enabled: !root.busy;
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: StyleMetrics.layout-spacing;
+                                    HorizontalSpacing {}
+
+                                    if root.ygg-profiles.length > 0: Button {
+                                        text: @tr("Confirm Profile");
+                                        primary: true;
+                                        enabled: !root.busy && root.ygg-profile-index >= 0;
+                                        clicked => root.select-ygg-profile(root.ygg-profile-index);
+                                    }
+
+                                    Button {
+                                        text: @tr("Sign In");
+                                        primary: root.ygg-profiles.length == 0;
+                                        enabled: !root.busy && root.ygg-server != "" && root.ygg-user != "" && root.ygg-password != "";
+                                        clicked => root.add-yggdrasil(root.ygg-server, root.ygg-user, root.ygg-password);
                                     }
                                 }
                             }

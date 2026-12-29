@@ -55,6 +55,7 @@ fn installation(version: &str) -> MCInstallation {
     MCInstallation {
         instance_id: None,
         loader_profile: None,
+        icon: None,
         description: String::new(),
         game_args: Vec::new(),
         game_type: MCType::Release,
@@ -92,7 +93,10 @@ fn account() -> Account {
     Account {
         access_token: "token".to_owned(),
         account_type: AccountType::Legacy,
+        auth_server: String::new(),
+        client_token: String::new(),
         expires_at: 0,
+        prefetched_metadata: String::new(),
         refresh_token: String::new(),
         uuid: "00000000-0000-0000-0000-000000000000".to_owned(),
         user_name: "Steve".to_owned(),

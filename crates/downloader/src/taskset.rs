@@ -78,6 +78,8 @@ impl TaskSet {
                 task.expected_size = info.expected_size;
                 task.sha1 = info.sha1;
                 task.sha1_url = info.sha1_url;
+                task.fallback_url = info.fallback_url;
+                task.fallback_sha1_url = info.fallback_sha1_url;
                 if let Some(f) = info.on_cancel {
                     task.set_on_cancel(f);
                 }

@@ -12,11 +12,19 @@ use std::path::{Path, PathBuf};
 use utils::{check_rules, download};
 
 use crate::MCInstallation;
-use crate::account::Account;
+use crate::account::{Account, AccountType};
 use crate::download::{
-    DownloadError, DownloadTask, download_assets, download_libraries, maven_relative_path,
-    needs_redownload, remove_file_if_exists,
+    DownloadError, DownloadTask, MirrorConfig, download_assets, download_libraries,
+    maven_relative_path, needs_redownload, remove_file_if_exists,
 };
+
+/// 启动参数与下载镜像选项
+#[derive(Clone, Debug, Default)]
+pub struct LaunchOptions {
+    pub mirrors: MirrorConfig,
+    pub authlib_injector: Option<PathBuf>,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum LaunchError {
     #[error("Invalid version metadata")]
@@ -183,6 +191,15 @@ pub async fn get_launch_command(
     game: &MCInstallation,
     game_path: &Path,
 ) -> Result<(Vec<String>, Vec<DownloadTask>), LaunchError> {
+    get_launch_command_with_options(account, game, game_path, &LaunchOptions::default()).await
+}
+
+pub async fn get_launch_command_with_options(
+    account: &Account,
+    game: &MCInstallation,
+    game_path: &Path,
+    options: &LaunchOptions,
+) -> Result<(Vec<String>, Vec<DownloadTask>), LaunchError> {
     let mut result: Vec<String> = Vec::new();
     if !MCInstallation::valid_id(game.id())
         || !MCInstallation::valid_id(&game.version)
@@ -310,8 +327,28 @@ pub async fn get_launch_command(
     }
 
     // 设置额外参数
+    if account.account_type == AccountType::AuthlibInjector {
+        let jar_path = options
+            .authlib_injector
+            .as_ref()
+            .ok_or(LaunchError::NotFound)?;
+        if account.auth_server.trim().is_empty() {
+            return Err(LaunchError::DataInvalid);
+        }
+        let mut agent_args = vec![
+            format!("-javaagent:{}={}", jar_path.display(), account.auth_server),
+            "-Dauthlibinjector.side=client".to_string(),
+        ];
+        if !account.prefetched_metadata.is_empty() {
+            agent_args.push(format!(
+                "-Dauthlibinjector.yggdrasil.prefetched={}",
+                account.prefetched_metadata
+            ));
+        }
+        agent_args.append(&mut jvm_args);
+        jvm_args = agent_args;
+    }
     jvm_args.append(&mut vec![
-        /*"${authlib_injector_param}".into(), */
         "-Xms".to_string() + game.xms.as_str(),
         "-Xmx".to_string() + game.xmx.as_str(),
     ]);
@@ -349,15 +386,17 @@ pub async fn get_launch_command(
         .to_string_lossy()
         .into_owned();
     let game_dir = game_dir.to_string_lossy().into_owned();
-    // 替换模板
-    for item in result.iter_mut() {
-        *item = item
+    // 替换模板；仅包含 ${authlib_injector_param} 的占位参数在替换后为空则移除
+    let mut expanded = Vec::with_capacity(result.len());
+    for item in result {
+        let was_placeholder = item.trim() == "${authlib_injector_param}";
+        let value = item
             .replace("${assets_index_name}", &asset_index)
             .replace("${assets_root}", &assets_root)
             .replace("${auth_access_token}", &account.access_token)
             .replace("${auth_player_name}", &account.user_name)
             .replace("${auth_uuid}", &account.uuid)
-            // .replace("${authlib_injector_param}", "") // 暂不支持
+            .replace("${authlib_injector_param}", "")
             .replace("${classpath}", &cp)
             .replace("${classpath_separator}", &sep.to_string())
             .replace("${game_assets}", &assets_root) // support old versions
@@ -370,7 +409,11 @@ pub async fn get_launch_command(
             .replace("${user_type}", &String::from(account.account_type.clone()))
             .replace("${version_name}", game.profile())
             .replace("${version_type}", game.game_type.as_str());
+        if !(was_placeholder && value.is_empty()) {
+            expanded.push(value);
+        }
     }
+    let result = expanded;
 
     // 处理依赖：先确保资源索引存在，再并行校验本体、资源和依赖库
     let index_dir = game_path.join("assets").join("indexes");
@@ -378,13 +421,27 @@ pub async fn get_launch_command(
     if needs_redownload(&index_path, asset_index_sha1.as_deref()).await? {
         remove_file_if_exists(&index_path)?;
         fs::create_dir_all(&index_dir)?;
-        download(
-            asset_index_url.clone(),
-            &index_path,
-            3,
-            asset_index_sha1.as_deref(),
-        )
-        .await?;
+        let mut fetched_from_mirror = false;
+        if let Some(mirror_url) = options.mirrors.rewrite_game_url(&asset_index_url) {
+            match download(mirror_url, &index_path, 2, asset_index_sha1.as_deref()).await {
+                Ok(()) => fetched_from_mirror = true,
+                Err(e) => {
+                    log::warn!(
+                        "Mirrored asset index download failed ({e}), falling back to official source"
+                    );
+                    let _ = remove_file_if_exists(&index_path);
+                }
+            }
+        }
+        if !fetched_from_mirror {
+            download(
+                asset_index_url.clone(),
+                &index_path,
+                3,
+                asset_index_sha1.as_deref(),
+            )
+            .await?;
+        }
     }
 
     let jar_path = dir.join(format!("{}.jar", game.profile()));
@@ -403,10 +460,12 @@ pub async fn get_launch_command(
     let mut tasks = Vec::new();
     if jar_needs? {
         remove_file_if_exists(&jar_path)?;
-        // 本体
+        // 本体（覆盖旧版 launcher.mojang.com 与新版 piston-data/piston-meta）
         let url = mc_url
             .clone()
-            .replace("https://piston-meta.mojang.com", "{game_source}");
+            .replace("https://piston-meta.mojang.com", "{game_source}")
+            .replace("https://piston-data.mojang.com", "{game_source}")
+            .replace("https://launcher.mojang.com", "{game_source}");
         let mut task = DownloadTask::new(url, jar_path, mc_sha1.clone(), None, None);
         task.size = mc_size;
         tasks.push(task);

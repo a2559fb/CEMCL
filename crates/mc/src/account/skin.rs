@@ -163,10 +163,16 @@ pub fn avatar_from_skin(png: &[u8]) -> Result<Avatar, SkinError> {
 
 /// 查询玩家的皮肤贴图，`Ok(None)` 表示该玩家没有自定义皮肤（游戏内会退回默认皮肤）
 pub async fn request_skin(uuid: &str) -> Result<Option<Vec<u8>>, SkinError> {
-    let url = format!(
-        "https://sessionserver.mojang.com/session/minecraft/profile/{}",
-        uuid.replace('-', "")
-    );
+    request_skin_from_server("https://sessionserver.mojang.com", uuid).await
+}
+
+/// 从指定 Yggdrasil sessionserver 根地址查询玩家皮肤贴图。
+pub async fn request_skin_from_server(
+    session_base: &str,
+    uuid: &str,
+) -> Result<Option<Vec<u8>>, SkinError> {
+    let base = session_base.trim_end_matches('/');
+    let url = format!("{base}/session/minecraft/profile/{}", uuid.replace('-', ""));
 
     debug!("Request skin of {uuid}");
     let client = http_client();
@@ -193,8 +199,12 @@ pub async fn request_skin(uuid: &str) -> Result<Option<Vec<u8>>, SkinError> {
     let Some(url) = textures["textures"]["SKIN"]["url"].as_str() else {
         return Ok(None);
     };
-    // 皮肤服务给出的地址是 http
-    let url = url.replacen("http://", "https://", 1);
+    // Mojang 皮肤服务返回 http 地址时升级为 https；自定义皮肤站保留原协议以兼容本地测试服务
+    let url = if url.starts_with("http://textures.minecraft.net/") {
+        url.replacen("http://", "https://", 1)
+    } else {
+        url.to_string()
+    };
 
     let texture = client
         .get(url)

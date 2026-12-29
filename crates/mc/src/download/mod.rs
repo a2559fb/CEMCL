@@ -12,6 +12,86 @@ pub mod manifest;
 pub use assets::download_assets;
 pub use libraries::{download_libraries, extract_lib};
 
+pub const OFFICIAL_GAME_SOURCE: &str = "https://piston-meta.mojang.com";
+pub const OFFICIAL_ASSETS_SOURCE: &str = "https://resources.download.minecraft.net";
+pub const OFFICIAL_LIBRARIES_SOURCE: &str = "https://libraries.minecraft.net";
+pub const OFFICIAL_FABRIC_SOURCE: &str = "https://maven.fabricmc.net";
+pub const OFFICIAL_FORGE_SOURCE: &str = "https://files.minecraftforge.net";
+pub const OFFICIAL_NEOFORGE_SOURCE: &str = "https://maven.neoforged.net/releases";
+
+/// 下载源与元数据镜像配置
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MirrorConfig {
+    pub game_source: String,
+    pub assets_source: String,
+    pub libraries_source: String,
+    pub fabric_source: String,
+    pub forge_source: String,
+    pub neoforge_source: String,
+}
+
+impl Default for MirrorConfig {
+    fn default() -> Self {
+        Self {
+            game_source: OFFICIAL_GAME_SOURCE.to_string(),
+            assets_source: OFFICIAL_ASSETS_SOURCE.to_string(),
+            libraries_source: OFFICIAL_LIBRARIES_SOURCE.to_string(),
+            fabric_source: OFFICIAL_FABRIC_SOURCE.to_string(),
+            forge_source: OFFICIAL_FORGE_SOURCE.to_string(),
+            neoforge_source: OFFICIAL_NEOFORGE_SOURCE.to_string(),
+        }
+    }
+}
+
+impl MirrorConfig {
+    /// 按 `game_source` 重写 Mojang 版本清单、版本 JSON、资源索引或客户端地址
+    pub fn rewrite_game_url(&self, official: &str) -> Option<String> {
+        let base = self.game_source.trim().trim_end_matches('/');
+        if base.is_empty() {
+            return None;
+        }
+        for host in [
+            "https://launchermeta.mojang.com",
+            "https://piston-meta.mojang.com",
+            "https://piston-data.mojang.com",
+            "https://launcher.mojang.com",
+        ] {
+            if let Some(rest) = official.strip_prefix(host) {
+                let candidate = format!("{base}{rest}");
+                return (candidate != official).then_some(candidate);
+            }
+        }
+        None
+    }
+
+    /// 当 Fabric 源指向 BMCLAPI 时改写 Fabric Meta API 地址
+    pub fn rewrite_fabric_meta(&self, official: &str) -> Option<String> {
+        let source = self.fabric_source.trim().trim_end_matches('/');
+        if source.contains("bmclapi2.bangbang93.com")
+            && let Some(rest) = official.strip_prefix("https://meta.fabricmc.net")
+        {
+            return Some(format!("https://bmclapi2.bangbang93.com/fabric-meta{rest}"));
+        }
+        None
+    }
+
+    /// 当 Fabric 或游戏源指向 BMCLAPI 时改写 Quilt Meta API 地址
+    pub fn rewrite_quilt_meta(&self, official: &str) -> Option<String> {
+        if (self.fabric_source.contains("bmclapi2.bangbang93.com")
+            || self.game_source.contains("bmclapi2.bangbang93.com"))
+            && let Some(rest) = official.strip_prefix("https://meta.quiltmc.org")
+        {
+            return Some(format!("https://bmclapi2.bangbang93.com/quilt-meta{rest}"));
+        }
+        None
+    }
+
+    /// 是否将 NeoForge 元数据查询路由至 BMCLAPI 列表接口
+    pub fn uses_bmclapi_neoforge(&self) -> bool {
+        self.neoforge_source.contains("bmclapi2.bangbang93.com")
+    }
+}
+
 pub struct TaskInfo {
     pub url: String,
     pub save_path: PathBuf,

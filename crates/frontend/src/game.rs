@@ -53,6 +53,7 @@ pub struct MCConfig {
     pub description: String,
     pub game_args: Vec<String>,
     pub height: u32,
+    pub icon: String,
     /// java 列表中的索引，-1 表示未选择
     pub java_index: i32,
     pub jvm_args: Vec<String>,
@@ -72,17 +73,69 @@ pub struct MCInfo {
     pub loader: String,
     pub separated: bool,
     pub description: String,
+    pub icon: String,
     pub game_type: MCType,
     pub version: String,
 }
 
+/// 实例管理页的本地内容分类
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContentKind {
+    Mods,
+    Shaderpacks,
+    Resourcepacks,
+}
+
+impl ContentKind {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Shaderpacks,
+            2 => Self::Resourcepacks,
+            _ => Self::Mods,
+        }
+    }
+
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Mods => 0,
+            Self::Shaderpacks => 1,
+            Self::Resourcepacks => 2,
+        }
+    }
+}
+
+/// 实例常用目录快捷打开目标
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InstanceFolder {
+    GameDir,
+    Mods,
+    Shaderpacks,
+    Resourcepacks,
+    Logs,
+    CrashReports,
+}
+
+impl InstanceFolder {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Mods,
+            2 => Self::Shaderpacks,
+            3 => Self::Resourcepacks,
+            4 => Self::Logs,
+            5 => Self::CrashReports,
+            _ => Self::GameDir,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstanceAction {
-    Refresh,
-    Toggle(String),
-    Delete(String),
+    Refresh(ContentKind),
+    Toggle(ContentKind, String),
+    Delete(ContentKind, String),
     Update(String),
     Dependencies(String),
+    OpenFolder(InstanceFolder),
 }
 
 impl MCType {
@@ -114,6 +167,7 @@ impl From<ui::MCConfig> for MCConfig {
             description: value.description.into(),
             game_args,
             height: value.height as u32,
+            icon: value.icon.into(),
             java_index: value.java_index,
             jvm_args,
             separated: value.separated,
@@ -145,6 +199,7 @@ impl From<MCConfig> for ui::MCConfig {
             description: value.description.into(),
             game_args: game_args.into(),
             height: value.height as i32,
+            icon: value.icon.into(),
             java_index: value.java_index,
             jvm_args: jvm_args.into(),
             separated: value.separated,
@@ -262,6 +317,7 @@ pub fn ui_game_list(game_list: &[MCInfo]) -> ModelRc<ModelRc<StandardListViewIte
                 }),
                 SharedString::from(counts[&game.version].to_string()),
                 SharedString::from(game.instance_name.as_deref().unwrap_or_default()),
+                SharedString::from(game.icon.as_str()),
             ]
         })
         .collect();
@@ -357,14 +413,19 @@ pub fn bind_instances(ui: &ui::AppWindow, tx: UnboundedSender<UICommand>) {
         }
     });
     let weak = ui.as_weak();
-    ui.on_instance(move |id, op, value| {
+    ui.on_instance(move |id, kind, op, value| {
         use ui::InstanceOp;
+        let kind = ContentKind::from_index(kind);
         let action = match op {
-            InstanceOp::Refresh => InstanceAction::Refresh,
-            InstanceOp::Toggle => InstanceAction::Toggle(value.into()),
-            InstanceOp::Delete => InstanceAction::Delete(value.into()),
+            InstanceOp::Refresh => InstanceAction::Refresh(kind),
+            InstanceOp::Toggle => InstanceAction::Toggle(kind, value.into()),
+            InstanceOp::Delete => InstanceAction::Delete(kind, value.into()),
             InstanceOp::Update => InstanceAction::Update(value.into()),
             InstanceOp::Dependencies => InstanceAction::Dependencies(value.into()),
+            InstanceOp::OpenFolder => {
+                let idx = value.parse::<i32>().unwrap_or(0);
+                InstanceAction::OpenFolder(InstanceFolder::from_index(idx))
+            }
         };
         if let Err(e) = tx.send(UICommand::Instance(id.into(), action)) {
             error!("{e}");

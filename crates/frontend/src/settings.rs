@@ -1,8 +1,82 @@
 //! Settings Page
 
 use crate::ui;
-use slint::ModelRc;
-use std::rc;
+
+/// 原生文件/目录选择器的用途
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BrowseTarget {
+    GamePath,
+    JavaHome,
+    InstanceIcon(String),
+    ImportModpack,
+    ExportGameLog,
+}
+
+/// 启动器更新检查状态
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateStatus {
+    Idle,
+    Checking,
+    UpToDate,
+    Available { version: String, url: String },
+    Failed,
+}
+
+/// 校验 JVM 内存参数并返回错误码（0=正常，1=xms 非法，2=xmx 非法，3=xms>xmx）
+pub fn validate_memory_code(xms: &str, xmx: &str, allow_empty: bool) -> i32 {
+    fn parse_mb(raw: &str) -> Option<u64> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let last = trimmed.as_bytes().last().copied()?;
+        let (digits, unit) = if last.is_ascii_alphabetic() {
+            (&trimmed[..trimmed.len() - 1], last.to_ascii_uppercase())
+        } else {
+            (trimmed, b'B')
+        };
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let value: u64 = digits.parse().ok()?;
+        if value == 0 {
+            return None;
+        }
+        let mb = match unit {
+            b'G' => value.checked_mul(1024)?,
+            b'M' => value,
+            b'K' => value.div_ceil(1024),
+            b'B' => value.div_ceil(1024 * 1024),
+            _ => return None,
+        };
+        (mb > 0).then_some(mb)
+    }
+
+    let xms = xms.trim();
+    let xmx = xmx.trim();
+    let xms_mb = if xms.is_empty() && allow_empty {
+        None
+    } else {
+        match parse_mb(xms) {
+            Some(v) => Some(v),
+            None => return 1,
+        }
+    };
+    let xmx_mb = if xmx.is_empty() && allow_empty {
+        None
+    } else {
+        match parse_mb(xmx) {
+            Some(v) => Some(v),
+            None => return 2,
+        }
+    };
+    if let (Some(min), Some(max)) = (xms_mb, xmx_mb)
+        && min > max
+    {
+        return 3;
+    }
+    0
+}
 
 /// 进度显示方式
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,6 +115,8 @@ pub struct ConfigDL {
     pub game_source: String,
     /// libraries下载源
     pub libraries_source: String,
+    /// 全局网络代理
+    pub proxy: String,
 }
 
 #[derive(Clone)]
@@ -80,6 +156,7 @@ impl From<ui::ConfigDL> for ConfigDL {
             game_source: value.game_source.into(),
             neoforge_source: value.neoforge_source.into(),
             libraries_source: value.libraries_source.into(),
+            proxy: value.proxy.into(),
         }
     }
 }
@@ -131,6 +208,7 @@ impl From<ConfigDL> for ui::ConfigDL {
             game_source: value.game_source.into(),
             neoforge_source: value.neoforge_source.into(),
             libraries_source: value.libraries_source.into(),
+            proxy: value.proxy.into(),
         }
     }
 }

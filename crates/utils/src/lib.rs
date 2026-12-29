@@ -56,19 +56,82 @@ pub enum DLError {
     ReqwestError(#[from] reqwest::Error),
 }
 
+/// 代理配置错误；诊断文本不包含原始代理地址或凭据
+#[derive(Debug, thiserror::Error)]
+pub enum ProxyError {
+    #[error("Invalid proxy URL format")]
+    InvalidFormat,
+    #[error("Failed to build HTTP client")]
+    BuildFailed(#[source] reqwest::Error),
+}
+
+static PROXY_URL: std::sync::LazyLock<std::sync::RwLock<Option<String>>> =
+    std::sync::LazyLock::new(|| std::sync::RwLock::new(None));
+
 /// 全局共享的 HTTP 客户端：复用同一套 TLS 根证书库与连接池，避免多处重复初始化。
 /// 整体超时按请求单独设置，以免影响大文件下载。
-static CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
-    reqwest::Client::builder()
+static CLIENT: std::sync::LazyLock<std::sync::RwLock<reqwest::Client>> =
+    std::sync::LazyLock::new(|| {
+        std::sync::RwLock::new(build_http_client(None).unwrap_or_default())
+    });
+
+/// 校验代理地址；空串表示禁用代理。仅允许 http/https/socks5/socks5h 且必须含主机名。
+pub fn validate_proxy_url(raw: &str) -> Result<Option<String>, ProxyError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let url = reqwest::Url::parse(trimmed).map_err(|_| ProxyError::InvalidFormat)?;
+    if !matches!(url.scheme(), "http" | "https" | "socks5" | "socks5h")
+        || url.host_str().is_none_or(str::is_empty)
+    {
+        return Err(ProxyError::InvalidFormat);
+    }
+    Ok(Some(trimmed.to_owned()))
+}
+
+/// 构造带默认超时的 HTTP 客户端，可选应用全局代理
+pub fn build_http_client(proxy: Option<&str>) -> Result<reqwest::Client, ProxyError> {
+    let mut builder = reqwest::Client::builder()
         .connect_timeout(std::time::Duration::from_secs(10))
-        .read_timeout(std::time::Duration::from_secs(30))
+        .read_timeout(std::time::Duration::from_secs(30));
+    if let Some(url) = proxy {
+        let proxy = reqwest::Proxy::all(url).map_err(|_| ProxyError::InvalidFormat)?;
+        builder = builder.proxy(proxy);
+    }
+    builder
         .build()
-        .unwrap_or_default()
-});
+        .map_err(|err| ProxyError::BuildFailed(err.without_url()))
+}
+
+/// 更新全局共享 HTTP 客户端的代理配置并返回新客户端
+pub fn set_http_proxy(proxy: Option<&str>) -> Result<reqwest::Client, ProxyError> {
+    let normalized = match proxy {
+        Some(raw) => validate_proxy_url(raw)?,
+        None => None,
+    };
+    let client = build_http_client(normalized.as_deref())?;
+    *PROXY_URL.write().unwrap_or_else(|e| e.into_inner()) = normalized;
+    *CLIENT.write().unwrap_or_else(|e| e.into_inner()) = client.clone();
+    Ok(client)
+}
+
+/// 将当前全局代理配置应用到自定义 ClientBuilder
+pub fn apply_http_proxy(
+    builder: reqwest::ClientBuilder,
+) -> Result<reqwest::ClientBuilder, ProxyError> {
+    let proxy = PROXY_URL.read().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(url) = proxy {
+        let proxy = reqwest::Proxy::all(url).map_err(|_| ProxyError::InvalidFormat)?;
+        Ok(builder.proxy(proxy))
+    } else {
+        Ok(builder)
+    }
+}
 
 /// 获取全局共享的 HTTP 客户端
-pub fn http_client() -> &'static reqwest::Client {
-    &CLIENT
+pub fn http_client() -> reqwest::Client {
+    CLIENT.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// 同步计算文件的sha1（小写十六进制）
@@ -139,7 +202,7 @@ pub async fn download(
 /// 下载并校验一次，校验失败时删除文件（不删除的话重试就会跳过写入）
 async fn download_once(url: &str, path: &Path, sha1: Option<&str>) -> Result<(), DLError> {
     // 非 2xx 响应（如镜像返回的 404 错误页）按失败重试，不写入文件
-    let bytes = CLIENT
+    let bytes = http_client()
         .get(url)
         .timeout(std::time::Duration::from_secs(60))
         .send()

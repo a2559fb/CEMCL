@@ -1,12 +1,14 @@
 export enum AccountType {
     Legacy,
     MSA,
+    AuthlibInjector,
     Other
 }
 
 export struct AccountInner {
     user-name: string,
     account-type: AccountType,
+    auth-server: string,
     token: string,
     uuid: string,
     avatar: image

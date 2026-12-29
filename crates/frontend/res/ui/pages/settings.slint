@@ -1,4 +1,4 @@
-import { TabWidget, ScrollView, StandardButton, Switch, SpinBox, LineEdit, GroupBox, VerticalBox, GridBox, HorizontalBox, ComboBox } from "std-widgets.slint";
+import { Button, TabWidget, ScrollView, Switch, SpinBox, LineEdit, GroupBox, VerticalBox, GridBox, HorizontalBox, ComboBox } from "std-widgets.slint";
 import { SectionTitle, VerticalSpacing, SettingsGroup, HorizontalSpacing, MyText, MySpinBox, JavaVersionSelector } from "../components/components.slint";
 
 export struct ConfigGeneral {
@@ -15,7 +15,8 @@ export struct ConfigDL {
     fabric_source: string,
     forge_source: string,
     neoforge_source: string,
-    concurrency: int
+    concurrency: int,
+    proxy: string,
 }
 
 export struct ConfigMC {
@@ -37,6 +38,15 @@ export component SettingsPage inherits VerticalBox {
     // About
     in-out property <string> authors;
     in-out property <string> version;
+    in property <int> update-status: 0; // 0=Idle, 1=Checking, 2=UpToDate, 3=Available, 4=Failed
+    in property <string> update-version;
+    in property <string> update-url;
+
+    // Memory recommendation
+    in property <int> system-memory-mb: 0;
+    in property <string> recommended-xms;
+    in property <string> recommended-xmx;
+    pure callback validate-memory(string, string, bool) -> int;
 
     // Launcher Settings
     in-out property <Config> config;
@@ -47,6 +57,51 @@ export component SettingsPage inherits VerticalBox {
 
     callback set-config(Config);
     callback java-selected(int);
+    callback browse-game-path();
+    callback check-update();
+    callback open-url(string);
+
+    private property <int> memory-error: root.validate-memory(config.mc.xms, config.mc.xmx, false);
+
+    pure function current-preset() -> int {
+        if config.dl.assets-source == "https://resources.download.minecraft.net"
+            && config.dl.libraries-source == "https://libraries.minecraft.net"
+            && config.dl.game-source == "https://piston-meta.mojang.com"
+            && config.dl.fabric-source == "https://maven.fabricmc.net"
+            && config.dl.forge-source == "https://files.minecraftforge.net"
+            && config.dl.neoforge-source == "https://maven.neoforged.net/releases" {
+            return 0;
+        }
+        if config.dl.assets-source == "https://bmclapi2.bangbang93.com/assets"
+            && config.dl.libraries-source == "https://bmclapi2.bangbang93.com/maven"
+            && config.dl.game-source == "https://bmclapi2.bangbang93.com"
+            && config.dl.fabric-source == "https://bmclapi2.bangbang93.com/maven"
+            && config.dl.forge-source == "https://bmclapi2.bangbang93.com"
+            && config.dl.neoforge-source == "https://bmclapi2.bangbang93.com/maven" {
+            return 1;
+        }
+        return 2;
+    }
+
+    function apply-preset(index: int) {
+        if index == 0 {
+            config.dl.assets-source = "https://resources.download.minecraft.net";
+            config.dl.libraries-source = "https://libraries.minecraft.net";
+            config.dl.game-source = "https://piston-meta.mojang.com";
+            config.dl.fabric-source = "https://maven.fabricmc.net";
+            config.dl.forge-source = "https://files.minecraftforge.net";
+            config.dl.neoforge-source = "https://maven.neoforged.net/releases";
+            set-config(root.config);
+        } else if index == 1 {
+            config.dl.assets-source = "https://bmclapi2.bangbang93.com/assets";
+            config.dl.libraries-source = "https://bmclapi2.bangbang93.com/maven";
+            config.dl.game-source = "https://bmclapi2.bangbang93.com";
+            config.dl.fabric-source = "https://bmclapi2.bangbang93.com/maven";
+            config.dl.forge-source = "https://bmclapi2.bangbang93.com";
+            config.dl.neoforge-source = "https://bmclapi2.bangbang93.com/maven";
+            set-config(root.config);
+        }
+    }
 
     TabWidget {
         Tab {
@@ -57,9 +112,18 @@ export component SettingsPage inherits VerticalBox {
                     title: @tr("General");
                     Row {
                         MyText { text: @tr("Minecraft Path"); }
-                        LineEdit {
-                            text <=> config.general.game-path;
-                            edited => { set-config(root.config); }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            LineEdit {
+                                min-width: 0px;
+                                horizontal-stretch: 1;
+                                text <=> config.general.game-path;
+                                edited => { set-config(root.config); }
+                            }
+                            Button {
+                                text: @tr("Browse");
+                                clicked => { root.browse-game-path(); }
+                            }
                         }
                     }
                     Row {
@@ -88,10 +152,30 @@ export component SettingsPage inherits VerticalBox {
                     title: @tr("Downloading Settings");
 
                     Row {
+                        MyText { text: @tr("Mirror Preset"); }
+                        preset-box := ComboBox {
+                            model: [@tr("Official"), "BMCLAPI", @tr("Custom")];
+                            current-index: root.current-preset();
+                            selected => {
+                                root.apply-preset(preset-box.current-index);
+                            }
+                        }
+                    }
+
+                    Row {
                         MyText { text: @tr("Concurrency"); }
                         MySpinBox {
                             value <=> config.dl.concurrency;
                             edited => { set-config(root.config) }
+                        }
+                    }
+
+                    Row {
+                        MyText { text: @tr("Proxy"); }
+                        LineEdit {
+                            text <=> config.dl.proxy;
+                            placeholder-text: @tr("http://127.0.0.1:7890 or socks5://127.0.0.1:1080");
+                            accepted => { set-config(root.config); }
                         }
                     }
 
@@ -176,6 +260,7 @@ export component SettingsPage inherits VerticalBox {
                         MyText { text: @tr("Minimum Memory"); }
                         LineEdit {
                             text <=> config.mc.xms;
+                            placeholder-text: @tr("e.g. 1G or 512M");
                             edited => { set-config(root.config); }
                         }
                     }
@@ -184,7 +269,34 @@ export component SettingsPage inherits VerticalBox {
                         MyText { text: @tr("Maximum Memory"); }
                         LineEdit {
                             text <=> config.mc.xmx;
+                            placeholder-text: @tr("e.g. 2G or 4096M");
                             edited => { set-config(root.config); }
+                        }
+                    }
+
+                    if root.memory-error != 0: Row {
+                        Text {
+                            colspan: 2;
+                            wrap: word-wrap;
+                            text: root.memory-error == 1 ? @tr("Invalid minimum memory format (use e.g. 512M or 1G).")
+                                : root.memory-error == 2 ? @tr("Invalid maximum memory format (use e.g. 2G or 4096M).")
+                                : @tr("Minimum memory must not exceed maximum memory.");
+                        }
+                    }
+
+                    if root.system-memory-mb > 0: Row {
+                        Text {
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            text: @tr("System RAM: {} MiB (recommended: {} / {})", root.system-memory-mb, root.recommended-xms, root.recommended-xmx);
+                        }
+                        Button {
+                            text: @tr("Apply Recommended");
+                            clicked => {
+                                config.mc.xms = root.recommended-xms;
+                                config.mc.xmx = root.recommended-xmx;
+                                set-config(root.config);
+                            }
                         }
                     }
 
@@ -229,6 +341,28 @@ export component SettingsPage inherits VerticalBox {
                 }
                 
                 Text { text: @tr("Version: ") + root.version; }
+                HorizontalBox {
+                    padding: 0px;
+                    Text {
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        text: root.update-status == 1 ? @tr("Checking for updates...")
+                            : root.update-status == 2 ? @tr("You are up to date.")
+                            : root.update-status == 3 ? @tr("Update available: {}", root.update-version)
+                            : root.update-status == 4 ? @tr("Failed to check for updates.")
+                            : "";
+                    }
+                    Button {
+                        text: @tr("Check for Updates");
+                        enabled: root.update-status != 1;
+                        clicked => { root.check-update(); }
+                    }
+                    if root.update-status == 3 && root.update-url != "": Button {
+                        text: @tr("Open Release Page");
+                        clicked => { root.open-url(root.update-url); }
+                    }
+                }
                 Text { text: @tr("GitHub Repository: ") + "https://github.com/a2559fb/CEMCL"; }
                 Text { text: @tr("Developers: ") + root.authors; }
                 Text { text: @tr("License: ") + "Apache License 2.0"; }

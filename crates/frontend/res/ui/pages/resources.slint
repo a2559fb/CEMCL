@@ -331,7 +331,12 @@ export component ResourcesPage inherits VerticalBox {
                             text: @tr("Instance");
                         }
 
-                        if root.instance-model.length > 0 : ComboBox {
+                        if root.kind == 1 : Text {
+                            text: @tr("Modpacks are automatically installed as a new isolated instance.");
+                            wrap: word-wrap;
+                        }
+
+                        if root.kind != 1 && root.instance-model.length > 0 : ComboBox {
                             model: root.instance-model;
                             current-index <=> root.instance-index;
                             enabled: !root.loading-versions;
@@ -346,7 +351,7 @@ export component ResourcesPage inherits VerticalBox {
                             }
                         }
 
-                        if root.instance-model.length == 0 : Text {
+                        if root.kind != 1 && root.instance-model.length == 0 : Text {
                             text: @tr("Add a Minecraft version to download resources.");
                             wrap: word-wrap;
                         }
@@ -425,20 +430,19 @@ export component ResourcesPage inherits VerticalBox {
                         enabled: root.selected-project >= 0
                             && root.selected-version >= 0
                             && root.version-model.length > 0
-                            && root.instance-model.length > 0
-                            && root.instance-index >= 0
+                            && (root.kind == 1 || (root.instance-model.length > 0 && root.instance-index >= 0))
                             && !root.loading-versions;
                         clicked => {
                             if (root.selected-project >= 0
                                 && root.selected-version >= 0
                                 && root.selected-version < root.versions.length
-                                && root.instance-index >= 0) {
+                                && (root.kind == 1 || root.instance-index >= 0)) {
                                 root.download(
                                     root.source,
                                     root.kind,
                                     root.results[root.selected-project].id,
                                     root.versions[root.selected-version].id,
-                                    root.instance-index
+                                    root.kind == 1 ? -1 : root.instance-index
                                 );
                             }
                         }

@@ -2,12 +2,14 @@ import { Button, StandardButton, StyleMetrics, VerticalBox } from "std-widgets.s
 import { TitleBar, WindowFrame } from "../components/components.slint";
 
 export { ForgeDownloadDialog } from "game/forge-download-dialog.slint";
+export { GameLogDialog, GameLogRow } from "game/game-log-dialog.slint";
 export { MsgBoxDialog, MsgID } from "msg-box-dialog.slint";
 
 export enum AskID {
     DelAccConfirm,      // Confirm to delete an account
     DelGameConfirm,
     DelVersionConfirm,
+    DownloadJavaConfirm,
 }
 
 export component AskDialog inherits Dialog {
@@ -87,6 +89,10 @@ export component AskDialog inherits Dialog {
         DelVersionConfirm when msgid == AskID.DelVersionConfirm: {
             text.text: @tr("Permanently delete version “{}” and all its instances? Mods and settings will be removed; private saves will be moved to the global saves folder without overwriting existing saves. This cannot be undone.", root.extra-str);
             title-text: @tr("Delete version");
+        }
+        DownloadJavaConfirm when msgid == AskID.DownloadJavaConfirm: {
+            text.text: @tr("No compatible Java {} installation was found for this Minecraft version. Download and install Java {} automatically?", root.extra-str, root.extra-str);
+            title-text: @tr("Download Java");
         }
     ]
 }

@@ -11,6 +11,8 @@ use tokio::sync::mpsc::UnboundedSender;
 pub enum FormCommand {
     GetOfflineAccount,
     AddOfflineAccount(String, String),
+    AddYggdrasilAccount(String, String, String),
+    SelectYggdrasilProfile(u32),
     RequestLogin,
     FinishLogin,
     CheckJava(String),
@@ -18,6 +20,7 @@ pub enum FormCommand {
     GetVersions(Option<MCType>),
     GetLoaders(String, ModType),
     CreateInstance(String, String),
+    DuplicateInstance(String, String),
     ListUpgrades(String),
     InstallUpgrade(String, u32),
     /// 版本名、是否编辑已安装的版本
@@ -31,6 +34,7 @@ pub enum FormCommand {
 pub enum FormUpdate {
     OfflineAccount(String, String),
     LoginReady(String, String),
+    YggdrasilProfiles(Vec<String>),
     JavaCheck(String, ui::JavaCheckResult, String),
     Versions(Vec<MCDL>),
     Fabric(Vec<Fabric>),
@@ -74,6 +78,19 @@ pub(crate) fn bind(ui: &ui::AppWindow, tx: UnboundedSender<UICommand>) {
         let send = send.clone();
         move |id, name, uuid| send(id, AddOfflineAccount(name.into(), uuid.into()))
     });
+    ui.on_add_yggdrasil({
+        let send = send.clone();
+        move |id, server, user, pass| {
+            send(
+                id,
+                AddYggdrasilAccount(server.into(), user.into(), pass.into()),
+            )
+        }
+    });
+    ui.on_select_ygg_profile({
+        let send = send.clone();
+        move |id, index| send(id, SelectYggdrasilProfile(index as u32))
+    });
     ui.on_check_java({
         let send = send.clone();
         move |id, path| send(id, CheckJava(path.into()))
@@ -106,6 +123,10 @@ pub(crate) fn bind(ui: &ui::AppWindow, tx: UnboundedSender<UICommand>) {
     ui.on_create_instance({
         let send = send.clone();
         move |id, group, pattern| send(id, CreateInstance(group.into(), pattern.into()))
+    });
+    ui.on_duplicate_instance({
+        let send = send.clone();
+        move |id, source, pattern| send(id, DuplicateInstance(source.into(), pattern.into()))
     });
     ui.on_list_upgrades({
         let send = send.clone();
@@ -195,11 +216,18 @@ pub fn apply(ui: &ui::AppWindow, id: i32, result: FormUpdate) {
                 ui.set_login_url(url.into());
                 ui.set_login_ready(true);
             }
+            YggdrasilProfiles(profiles) => {
+                let items: Vec<slint::SharedString> =
+                    profiles.into_iter().map(Into::into).collect();
+                ui.set_ygg_profiles(items.as_slice().into());
+            }
             Saved => {
                 ui.set_adding_account(false);
                 ui.set_login_ready(false);
                 ui.set_login_code("".into());
                 ui.set_login_url("".into());
+                ui.set_ygg_password("".into());
+                ui.set_ygg_profiles(Default::default());
             }
             _ => {}
         }

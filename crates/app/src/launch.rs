@@ -3,7 +3,7 @@
 use downloader::TaskSetStatusInfo;
 use frontend::{MsgID, UIUpdate, home};
 use log::{error, info, warn};
-use mc::launch::get_launch_command;
+use mc::launch::{LaunchOptions, get_launch_command_with_options};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -109,12 +109,43 @@ impl LaunchManager {
         let version = games.version(ver_index).clone();
         let game_path = std::path::absolute(&config.general().game_path)?;
         let game_dir = version.game_dir(&game_path);
-        let (cmd_list, dl_list) = get_launch_command(&account, &version, &game_path).await?;
+        let mirrors =
+            crate::config::ConfigDL::mirrors_from_downloader(tasks.downloader().get_config());
+        let authlib_injector = if account.account_type == mc::account::AccountType::AuthlibInjector
+        {
+            let use_bmclapi = mirrors.game_source.contains("bmclapi2.bangbang93.com");
+            Some(
+                crate::account::ensure_authlib_injector(std::path::Path::new("tools"), use_bmclapi)
+                    .await?,
+            )
+        } else {
+            None
+        };
+        let options = LaunchOptions {
+            mirrors,
+            authlib_injector,
+        };
+        let (cmd_list, dl_list) =
+            get_launch_command_with_options(&account, &version, &game_path, &options).await?;
 
-        // 如果未选择 Java，直接使用系统 PATH 中的 java
+        // 如果未选择 Java，先检查该版本是否需要特定主版本且本机缺失兼容 Java
         let java_path = match version.java_index {
             Some(idx) => java.get_java_path_by_index(idx)?,
-            None => PathBuf::from("java"),
+            None => {
+                if let Some(min_java) =
+                    crate::java::min_java_version_for_mc(version.profile(), &game_path)
+                    && java.find_best_java_index(Some(&min_java)).is_none()
+                {
+                    let major =
+                        crate::java_download::target_download_major(min_java.feature().into());
+                    self.ui
+                        .send(UIUpdate::SetHomePageStatus(home::State::Spare))?;
+                    self.ui.send(UIUpdate::SetHomePageProgress(0.0, 0, 0))?;
+                    self.ui.send(UIUpdate::PromptDownloadJava(major))?;
+                    return Ok(());
+                }
+                PathBuf::from("java")
+            }
         };
 
         // 有些模组直接使用工作目录而非 --gameDir。切换目录前先解析相对的可执行文件路径，
@@ -302,24 +333,57 @@ impl LaunchManager {
             game_dir,
             kill_tx: Some(kill_tx),
         });
+        let _ = self.ui.send(UIUpdate::ClearGameLog(version.clone()));
         self.ui.send(UIUpdate::SetHomePageProgress(1.0, 2, 2))?;
         self.ui
             .send(UIUpdate::SetHomePageStatus(home::State::Running))?;
 
         let exit_tx = self.exit_tx.clone();
+        let ui = self.ui.clone();
         tokio::spawn(async move {
             let tail = Arc::new(Mutex::new(VecDeque::<String>::with_capacity(
                 MAX_TAIL_LINES,
             )));
+            let (log_tx, mut log_rx) = unbounded_channel::<(String, bool)>();
+            let batcher_task = tokio::spawn(async move {
+                let mut batch = Vec::with_capacity(32);
+                let mut tick = tokio::time::interval(Duration::from_millis(100));
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                loop {
+                    tokio::select! {
+                        item = log_rx.recv() => {
+                            match item {
+                                Some(entry) => {
+                                    batch.push(entry);
+                                    if batch.len() >= 32 {
+                                        let _ = ui.send(UIUpdate::AppendGameLog(std::mem::take(&mut batch)));
+                                    }
+                                }
+                                None => {
+                                    if !batch.is_empty() {
+                                        let _ = ui.send(UIUpdate::AppendGameLog(batch));
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                        _ = tick.tick(), if !batch.is_empty() => {
+                            let _ = ui.send(UIUpdate::AppendGameLog(std::mem::take(&mut batch)));
+                        }
+                    }
+                }
+            });
 
             let stdout_task = stdout.map(|out| {
                 let tail = Arc::clone(&tail);
                 let ver = version.clone();
+                let log_tx = log_tx.clone();
                 tokio::spawn(async move {
                     let mut lines = BufReader::new(out).lines();
                     while let Ok(Some(line)) = lines.next_line().await {
                         info!("[MC/{ver}] {line}");
-                        i_push_log_line(&tail, line);
+                        i_push_log_line(&tail, line.clone());
+                        let _ = log_tx.send((line, false));
                     }
                 })
             });
@@ -327,14 +391,17 @@ impl LaunchManager {
             let stderr_task = stderr.map(|err| {
                 let tail = Arc::clone(&tail);
                 let ver = version.clone();
+                let log_tx = log_tx.clone();
                 tokio::spawn(async move {
                     let mut lines = BufReader::new(err).lines();
                     while let Ok(Some(line)) = lines.next_line().await {
                         warn!("[MC/{ver} stderr] {line}");
                         i_push_log_line(&tail, format!("[stderr] {line}"));
+                        let _ = log_tx.send((line, true));
                     }
                 })
             });
+            drop(log_tx);
 
             let (code, killed_by_user) = tokio::select! {
                 status = child.wait() => {
@@ -362,6 +429,7 @@ impl LaunchManager {
             if let Some(task) = stderr_task {
                 let _ = tokio::time::timeout(Duration::from_millis(500), task).await;
             }
+            let _ = tokio::time::timeout(Duration::from_millis(500), batcher_task).await;
 
             let tail_logs = i_collect_tail_logs(&tail);
             let _ = exit_tx.send(GameExitEvent {

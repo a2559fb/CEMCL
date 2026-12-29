@@ -5,6 +5,22 @@ use std::rc;
 
 use crate::ui::AppWindow;
 
+/// 自动下载 Java 运行时的供应源
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JavaProvider {
+    Adoptium,
+    Zulu,
+}
+
+impl JavaProvider {
+    pub fn from_index(index: i32) -> Self {
+        match index {
+            1 => Self::Zulu,
+            _ => Self::Adoptium,
+        }
+    }
+}
+
 /// Java 安装信息，用于前端展示
 #[derive(Clone)]
 pub struct JavaInfo {

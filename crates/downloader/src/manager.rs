@@ -53,6 +53,8 @@ pub enum DownloadManagerError {
 pub struct Config {
     pub concurrency: u32,
     pub mirrors: HashMap<String, String>,
+    /// 镜像占位符对应的回退地址（如官方源）
+    pub fallback_mirrors: HashMap<String, String>,
 }
 
 pub struct DownloadManager {
@@ -84,6 +86,11 @@ impl DownloadManager {
         };
         manager.start_broadcast();
         manager
+    }
+
+    /// 替换底层 HTTP 客户端（例如更新全局代理后）
+    pub fn set_client(&mut self, client: reqwest::Client) {
+        self.client = client;
     }
 
     /// Subscribe to the task set status broadcast
@@ -175,15 +182,44 @@ impl DownloadManager {
             .iter()
             .map(|(k, v)| (format!("{{{k}}}"), v))
             .collect();
+        let fallback_patterns: Vec<(String, &String)> = self
+            .config
+            .fallback_mirrors
+            .iter()
+            .map(|(k, v)| (format!("{{{k}}}"), v))
+            .collect();
         let task_set = TaskSet::new(
             self.client.clone(),
             tasks
                 .into_iter()
                 .map(|mut v| {
+                    let orig_url = v.url.clone();
+                    let orig_sha1_url = v.sha1_url.clone();
                     for (k, mirror) in &patterns {
                         v.url = v.url.replace(k, mirror);
                         if let Some(url) = &mut v.sha1_url {
                             *url = url.replace(k, mirror);
+                        }
+                    }
+                    if v.fallback_url.is_none() && !fallback_patterns.is_empty() {
+                        let mut fb = orig_url;
+                        for (k, mirror) in &fallback_patterns {
+                            fb = fb.replace(k, mirror);
+                        }
+                        if fb != v.url && !fb.contains('{') {
+                            v.fallback_url = Some(fb);
+                        }
+                    }
+                    if v.fallback_sha1_url.is_none()
+                        && !fallback_patterns.is_empty()
+                        && let Some(mut fb_sha1) = orig_sha1_url
+                    {
+                        for (k, mirror) in &fallback_patterns {
+                            fb_sha1 = fb_sha1.replace(k, mirror);
+                        }
+                        if v.sha1_url.as_deref() != Some(fb_sha1.as_str()) && !fb_sha1.contains('{')
+                        {
+                            v.fallback_sha1_url = Some(fb_sha1);
                         }
                     }
                     v
@@ -272,6 +308,7 @@ impl Default for Config {
         Self {
             concurrency: 10,
             mirrors: HashMap::new(),
+            fallback_mirrors: HashMap::new(),
         }
     }
 }

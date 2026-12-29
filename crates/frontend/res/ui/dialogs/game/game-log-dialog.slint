@@ -1,0 +1,129 @@
+import { Button, ComboBox, LineEdit, ListView, Palette, StyleMetrics, VerticalBox } from "std-widgets.slint";
+import { TitleBar, WindowFrame } from "../../components/components.slint";
+
+export struct GameLogRow {
+    text: string,
+    // 0 = Info, 1 = Warn, 2 = Error, 3 = Stderr
+    level: int,
+}
+
+export component GameLogDialog inherits Dialog {
+    title: root.log-title;
+    preferred-width: 760px;
+    preferred-height: 480px;
+    no-frame: true;
+    resize-border-width: 5px;
+    padding: 0px;
+
+    in property <string> version-name: "";
+    in-out property <string> query: "";
+    in-out property <int> level-filter: 0;
+    in property <[GameLogRow]> rows: [];
+    in property <int> shown-count: 0;
+    in property <int> total-count: 0;
+
+    private property <string> log-title: root.version-name == ""
+        ? @tr("Game Logs")
+        : @tr("Game Logs - {}", root.version-name);
+
+    callback filter-changed(string, int);
+    callback clear-clicked();
+    callback export-clicked();
+    callback drag-window();
+
+    WindowFrame {
+        width: 100%;
+        height: 100%;
+
+        VerticalBox {
+            padding: 0px;
+            spacing: 0px;
+
+            TitleBar {
+                title-text: root.log-title;
+                maximized: root.maximized;
+                show-minimize: true;
+                show-maximize: true;
+                minimize => { root.minimized = true; }
+                maximize => { root.maximized = !root.maximized; }
+                close => { root.close(); }
+                drag => { root.drag-window(); }
+            }
+
+            VerticalBox {
+                vertical-stretch: 1;
+                spacing: StyleMetrics.layout-spacing;
+
+                HorizontalLayout {
+                    spacing: StyleMetrics.layout-spacing;
+
+                    LineEdit {
+                        min-width: 0px;
+                        horizontal-stretch: 1;
+                        text <=> root.query;
+                        placeholder-text: @tr("Filter logs...");
+                        edited(text) => {
+                            root.filter-changed(text, root.level-filter);
+                        }
+                    }
+
+                    level-box := ComboBox {
+                        min-width: 110px;
+                        model: [@tr("All"), @tr("Error"), @tr("Warn"), @tr("Info"), @tr("Stderr")];
+                        current-index <=> root.level-filter;
+                        selected => {
+                            root.filter-changed(root.query, level-box.current-index);
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Clear");
+                        clicked => { root.clear-clicked(); }
+                    }
+
+                    Button {
+                        text: @tr("Export");
+                        clicked => { root.export-clicked(); }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Palette.control-background;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Palette.border;
+                    clip: true;
+
+                    ListView {
+                        width: 100%;
+                        height: 100%;
+                        for row in root.rows: Rectangle {
+                            horizontal-stretch: 1;
+                            height: entry.preferred-height + 4px;
+
+                            entry := Text {
+                                x: 8px;
+                                y: 2px;
+                                width: parent.width - 16px;
+                                text: row.text;
+                                wrap: word-wrap;
+                                font-size: 12px;
+                                color: row.level == 2 || row.level == 3 ? #e5534b
+                                    : row.level == 1 ? #d29922
+                                    : Palette.foreground;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    Text {
+                        text: @tr("{} / {} lines", root.shown-count, root.total-count);
+                        opacity: 0.7;
+                    }
+                }
+            }
+        }
+    }
+}

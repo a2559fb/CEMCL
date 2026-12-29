@@ -88,9 +88,8 @@ pub enum ResourceError {
 
 ## 5. 敏感信息与日志
 
-- 错误文本、日志和 UI 明细不得包含 access token、refresh token、设备码、账号凭据、签名 URL 或
-  查询参数。进入 `LauncherError` 和 `DownloadTaskError` 的 `reqwest::Error` 必须先调用
-  `without_url()`；结构化 HTTP 状态错误不保存 URL。
+- 错误文本、日志和 UI 明细不得包含 access token、refresh token、设备码、账号或外置登录密码、代理凭据、签名 URL 或查询参数。进入 `LauncherError` 和 `DownloadTaskError` 的 `reqwest::Error` 必须先调用 `without_url()`；结构化 HTTP 状态错误不保存 URL。
+- 代理格式错误、外置验证服务器地址错误、认证凭据无效、无角色与服务器拒绝分别映射至 `MsgID::InvalidProxy`、`MsgID::InvalidAuthServer`、`MsgID::AuthInvalidCredentials`、`MsgID::AuthNoProfile` 与 `MsgID::AuthServerRejected`。
 - 远端响应正文不是默认可信的错误详情，可能回显请求参数、令牌或大段 HTML。资源接口只保留 HTTP
   状态；其他接口若确需正文，先限制长度并清理敏感字段。
 - 文件路径、实例 ID、协议字段名和 SHA-1 预期/实际值可作为诊断信息。不得把远端项目内容当作可

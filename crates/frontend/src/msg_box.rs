@@ -6,6 +6,9 @@ use crate::ui::{self, AskDialog, MsgBoxDialog};
 #[derive(Clone, Copy, Debug)]
 pub enum MsgID {
     AccountConfig,
+    AuthInvalidCredentials,
+    AuthNoProfile,
+    AuthServerRejected,
     AuthSession,
     Client,
     Connection,
@@ -19,6 +22,8 @@ pub enum MsgID {
     GameExited,
     InitFailed,
     Interrupted,
+    InvalidAuthServer,
+    InvalidProxy,
     JavaConfig,
     JavaNotFound,
     JavaReleaseInvalid,
@@ -38,6 +43,9 @@ pub enum MsgID {
 fn ui_msg(id: MsgID) -> ui::MsgID {
     match id {
         MsgID::AccountConfig => ui::MsgID::AccountConfig,
+        MsgID::AuthInvalidCredentials => ui::MsgID::AuthInvalidCredentials,
+        MsgID::AuthNoProfile => ui::MsgID::AuthNoProfile,
+        MsgID::AuthServerRejected => ui::MsgID::AuthServerRejected,
         MsgID::AuthSession => ui::MsgID::AuthSession,
         MsgID::Client => ui::MsgID::Client,
         MsgID::Connection => ui::MsgID::Connection,
@@ -51,6 +59,8 @@ fn ui_msg(id: MsgID) -> ui::MsgID {
         MsgID::GameExited => ui::MsgID::GameExited,
         MsgID::InitFailed => ui::MsgID::InitFailed,
         MsgID::Interrupted => ui::MsgID::Interrupted,
+        MsgID::InvalidAuthServer => ui::MsgID::InvalidAuthServer,
+        MsgID::InvalidProxy => ui::MsgID::InvalidProxy,
         MsgID::JavaConfig => ui::MsgID::JavaConfig,
         MsgID::JavaNotFound => ui::MsgID::JavaNotFound,
         MsgID::JavaReleaseInvalid => ui::MsgID::JavaReleaseInvalid,
@@ -77,6 +87,7 @@ pub enum AskID {
     DelAccConfirm, // Confirm to delete an account
     DelGameConfirm,
     DelVersionConfirm(String),
+    DownloadJavaConfirm(u32),
 }
 
 fn ui_ask(id: AskID) -> (ui::AskID, Option<String>) {
@@ -84,6 +95,9 @@ fn ui_ask(id: AskID) -> (ui::AskID, Option<String>) {
         AskID::DelAccConfirm => (ui::AskID::DelAccConfirm, None),
         AskID::DelGameConfirm => (ui::AskID::DelGameConfirm, None),
         AskID::DelVersionConfirm(group) => (ui::AskID::DelVersionConfirm, Some(group)),
+        AskID::DownloadJavaConfirm(major) => {
+            (ui::AskID::DownloadJavaConfirm, Some(major.to_string()))
+        }
     }
 }
 

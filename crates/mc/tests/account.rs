@@ -9,7 +9,10 @@ fn access_token_validity_respects_margin() {
     let mut acc = Account {
         access_token: "tok".to_string(),
         account_type: AccountType::MSA,
+        auth_server: String::new(),
+        client_token: String::new(),
         expires_at: 2000,
+        prefetched_metadata: String::new(),
         refresh_token: "ref".to_string(),
         uuid: "u".to_string(),
         user_name: "Steve".to_string(),

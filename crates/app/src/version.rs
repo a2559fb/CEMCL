@@ -181,6 +181,134 @@ impl VersionManager {
         result
     }
 
+    /// 确保版本组的默认实例已启用版本隔离，并返回其当前索引。
+    pub fn ensure_isolated_default(&mut self, group: &str) -> Result<u32, LauncherError> {
+        let index = self
+            .i_default(group)
+            .ok_or(LauncherError::GameConfigError)?;
+        if !self.version_list[index].separated {
+            let mut updated = self.version_list[index].clone();
+            updated.separated = true;
+            self.i_replace(index as u32, updated)?;
+        }
+        Ok(index as u32)
+    }
+
+    /// 为整合包创建具名隔离实例（重名时自动追加序号），返回新建实例的 `key()`。
+    pub fn create_named_instance(
+        &mut self,
+        group: &str,
+        base_name: &str,
+        description: &str,
+    ) -> Result<String, LauncherError> {
+        let default_index = self.ensure_isolated_default(group)?;
+        let base = crate::modpack::sanitize_instance_name(base_name);
+        let mut chosen = None;
+        for n in 1..=u32::MAX {
+            let candidate = if n == 1 {
+                base.clone()
+            } else {
+                format!("{base} {n}")
+            };
+            if !self.i_occupied(group, &candidate, None)? {
+                chosen = Some(candidate);
+                break;
+            }
+        }
+        let id = chosen.ok_or(LauncherError::FileAlreadyExists)?;
+        self.create_instance(default_index, &id)?;
+        let key = format!("{group}/{id}");
+        let index = self
+            .version_list
+            .binary_search_by(|v| v.key().cmp(&key))
+            .map_err(|_| LauncherError::OutOfRange)?;
+        if !description.is_empty() {
+            let mut updated = self.version_list[index].clone();
+            updated.description = description.to_owned();
+            self.i_replace(index as u32, updated)?;
+        }
+        let final_index = self
+            .version_list
+            .binary_search_by(|v| v.key().cmp(&key))
+            .map_err(|_| LauncherError::OutOfRange)?;
+        self.set_current_index(final_index as u32)?;
+        Ok(key)
+    }
+
+    /// 复制实例配置与数据目录为新的隔离实例；默认实例要求已开启版本隔离，并跳过版本本体 jar/json 与 natives。
+    pub fn duplicate_instance(&mut self, source: u32, pattern: &str) -> Result<(), LauncherError> {
+        let src = self.i_entry(source)?.clone();
+        if !pattern.contains("{n}") {
+            return Err(LauncherError::GameConfigError);
+        }
+        let default_idx = self
+            .i_default(&src.version)
+            .ok_or(LauncherError::GameConfigError)?;
+        if !self.version_list[default_idx].separated {
+            return Err(LauncherError::Mod(
+                "Enable isolation on the default instance first".into(),
+            ));
+        }
+        let mut chosen_id = None;
+        for n in 1..=u32::MAX {
+            let candidate = pattern.replace("{n}", &n.to_string());
+            if !self.i_occupied(&src.version, &candidate, None)? {
+                chosen_id = Some(candidate);
+                break;
+            }
+        }
+        let id = chosen_id.ok_or(LauncherError::FileAlreadyExists)?;
+        let dst_dir = i_instance_path(&self.config.path, &src.version, &id)?;
+        let src_dir = src.game_dir(&self.config.path);
+        std::fs::create_dir_all(self.config.path.join("instances").join(&src.version))?;
+        std::fs::create_dir(&dst_dir)?;
+
+        let copy_res = if src_dir.is_dir() {
+            i_copy_instance_dir(
+                &src_dir,
+                &dst_dir,
+                src.instance_id.is_none(),
+                &src.version,
+                true,
+            )
+        } else {
+            Ok(())
+        };
+        if let Err(err) = copy_res {
+            let _ = remove_dir_all(&dst_dir);
+            return Err(err);
+        }
+
+        let mut cloned_icon = None;
+        if let Some(icon) = &src.icon {
+            let icon_path = Path::new(icon);
+            if icon_path.is_file() {
+                match import_instance_icon(icon_path, Path::new("instance_icons")) {
+                    Ok(new_path) => cloned_icon = Some(new_path),
+                    Err(e) => warn!("Could not duplicate instance icon: {e}"),
+                }
+            }
+        }
+
+        let mut instance = src;
+        instance.instance_id = Some(id.clone());
+        instance.separated = true;
+        instance.icon = cloned_icon.clone();
+        let key = instance.key();
+        if let Err(err) = self.i_insert(instance) {
+            let _ = remove_dir_all(&dst_dir);
+            if let Some(path) = cloned_icon {
+                let _ = std::fs::remove_file(path);
+            }
+            return Err(err);
+        }
+        let index = self
+            .version_list
+            .binary_search_by(|v| v.key().cmp(&key))
+            .map_err(|_| LauncherError::OutOfRange)?;
+        self.set_current_index(index as u32)
+    }
+
     fn i_default(&self, group: &str) -> Option<usize> {
         self.version_list
             .binary_search_by(|v| v.key().as_str().cmp(group))
@@ -248,12 +376,14 @@ impl VersionManager {
             .as_deref()
             .ok_or(LauncherError::GameConfigError)?;
         let path = i_instance_path(&self.config.path, &entry.version, id)?;
+        let icon_candidates: Vec<String> = entry.icon.iter().cloned().collect();
         let key = entry.key();
         let saved = self.i_preserve_saves(std::slice::from_ref(&path))?;
         if let Err(err) = self.i_delete(vec![path], |v| v.key() == key) {
             self.i_restore_saves(saved);
             return Err(err);
         }
+        self.i_cleanup_orphan_icons(icon_candidates);
         Ok(())
     }
 
@@ -287,7 +417,11 @@ impl VersionManager {
         }
         // Never delete game_dir() for a non-isolated default: it is the shared game root.
         let mut paths = vec![dir.join(group)];
+        let mut icon_candidates = Vec::new();
         for child in self.version_list.iter().filter(|v| v.version == group) {
+            if let Some(icon) = &child.icon {
+                icon_candidates.push(icon.clone());
+            }
             if let Some(name) = &child.instance_id {
                 paths.push(i_instance_path(root, group, name)?);
             }
@@ -303,6 +437,7 @@ impl VersionManager {
         if !parent.is_symlink() && !self.config.path.join("instances").is_symlink() {
             let _ = std::fs::remove_dir(parent);
         }
+        self.i_cleanup_orphan_icons(icon_candidates);
         Ok(())
     }
 
@@ -474,6 +609,12 @@ impl VersionManager {
         }
         let previous = self.version_list.clone();
         let current = self.current_index;
+        let icon_candidates: Vec<String> = old
+            .icon
+            .iter()
+            .filter(|old_icon| version.icon.as_ref() != Some(*old_icon))
+            .cloned()
+            .collect();
         self.version_list[index as usize] = version;
         // Rebase while parent indices still match the old list.
         self.i_rebase(&previous);
@@ -494,6 +635,7 @@ impl VersionManager {
             }
             return Err(err);
         }
+        self.i_cleanup_orphan_icons(icon_candidates);
         Ok(())
     }
 
@@ -580,6 +722,16 @@ impl VersionManager {
         }
         self.i_rebase(&previous);
         self.config = config
+    }
+
+    /// 切换游戏目录后重新扫描版本列表；不主动写回删除项，避免编辑路径中途清空 `versions.json`
+    pub fn reload_path(&mut self, config: ConfigMC) -> Result<(), LauncherError> {
+        let (version_list, current_index, _cleaned) = VersionManager::i_load(config.clone())?;
+        self.config = config;
+        self.version_list = version_list;
+        self.current_index = current_index;
+        self.i_restore_active();
+        Ok(())
     }
 
     /// 为所有版本解析最佳 Java 索引。对每个版本，根据其 MC 版本 JSON 中的 javaVersion 要求，
@@ -709,6 +861,7 @@ impl VersionManager {
                     loader_profile: i_get_str(node, "loader_profile")?.filter(|id| {
                         MCInstallation::valid_id(id) && i_profile_path(&config.path, id).is_file()
                     }),
+                    icon: i_get_str(node, "icon")?,
                     description: i_get_str(node, "description")?.unwrap_or_default(),
                     game_args: i_get_list(node, "game_args")?,
                     game_type: match i_get_str(node, "game_type")? {
@@ -750,6 +903,7 @@ impl VersionManager {
             let value = MCInstallation {
                 instance_id: None,
                 loader_profile: None,
+                icon: None,
                 description: String::new(),
                 game_args: Vec::new(),
                 height: config.height,
@@ -871,6 +1025,131 @@ impl VersionManager {
         self.current_index = index;
         self.save()
     }
+
+    /// 清理 `instance_icons/` 下已不再被任何版本/实例引用的自定义图标文件。
+    fn i_cleanup_orphan_icons(&self, candidates: Vec<String>) {
+        let icons_dir = Path::new("instance_icons");
+        for candidate in candidates {
+            if self
+                .version_list
+                .iter()
+                .any(|v| v.icon.as_deref() == Some(candidate.as_str()))
+            {
+                continue;
+            }
+            let path = Path::new(&candidate);
+            if path.parent() == Some(icons_dir)
+                && let Ok(meta) = std::fs::symlink_metadata(path)
+                && !meta.file_type().is_symlink()
+                && meta.is_file()
+            {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+}
+
+/// 校验并复制自定义实例图标到 `icons_dir`（支持 png/jpg/jpeg/webp/svg，上限 4 MiB），返回保存路径。
+pub fn import_instance_icon(source: &Path, icons_dir: &Path) -> Result<String, LauncherError> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const MAX_ICON_BYTES: u64 = 4 * 1024 * 1024;
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let meta = std::fs::symlink_metadata(source)?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(LauncherError::Mod(format!(
+            "Instance icon must be a regular file: {}",
+            source.display()
+        )));
+    }
+    if meta.len() > MAX_ICON_BYTES {
+        return Err(LauncherError::Mod(format!(
+            "Instance icon exceeds 4 MiB limit: {}",
+            source.display()
+        )));
+    }
+    let ext = source
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .filter(|e| matches!(e.as_str(), "png" | "jpg" | "jpeg" | "webp" | "svg"))
+        .ok_or_else(|| {
+            LauncherError::Mod(format!(
+                "Unsupported instance icon format: {}",
+                source.display()
+            ))
+        })?;
+    std::fs::create_dir_all(icons_dir)?;
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    for _ in 0..16 {
+        let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dest = icons_dir.join(format!("icon-{nanos}-{seq}.{ext}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dest)
+        {
+            Ok(mut out) => {
+                let mut input = File::open(source)?;
+                if let Err(err) = std::io::copy(&mut input, &mut out) {
+                    drop(out);
+                    let _ = std::fs::remove_file(&dest);
+                    return Err(err.into());
+                }
+                return Ok(dest.to_string_lossy().into_owned());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(LauncherError::FileAlreadyExists)
+}
+
+/// 递归复制实例目录，跳过软链接与 `.cemcl-*` 临时文件；复制默认实例根目录时额外跳过版本本体与 natives。
+fn i_copy_instance_dir(
+    src: &Path,
+    dst: &Path,
+    skip_version_files: bool,
+    group: &str,
+    is_root: bool,
+) -> Result<(), LauncherError> {
+    let jar_name = format!("{group}.jar");
+    let json_name = format!("{group}.json");
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let file_name = entry.file_name();
+        let name = file_name.to_string_lossy();
+        if name.starts_with(".cemcl-") {
+            continue;
+        }
+        if skip_version_files
+            && is_root
+            && (name == jar_name
+                || name == json_name
+                || name == ".cemcl-loader"
+                || name.starts_with("natives-"))
+        {
+            continue;
+        }
+        let path = entry.path();
+        let meta = std::fs::symlink_metadata(&path)?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        let target = dst.join(&file_name);
+        if meta.is_dir() {
+            std::fs::create_dir_all(&target)?;
+            i_copy_instance_dir(&path, &target, false, group, false)?;
+        } else if meta.is_file() {
+            std::fs::copy(&path, &target)?;
+        }
+    }
+    Ok(())
 }
 
 // Children inherit fields absent on disk or equal to the previous default at runtime.
@@ -893,6 +1172,7 @@ fn i_inherit(
         )* };
     }
     inherit!(
+        icon,
         description,
         game_args,
         jvm_args,
@@ -923,6 +1203,9 @@ fn i_child_node(child: &MCInstallation, parent: &MCInstallation) -> serde_json::
         xms,
         xmx
     );
+    if child.icon != parent.icon {
+        node["icon"] = json!(child.icon.as_deref().unwrap_or(""));
+    }
     node
 }
 
@@ -977,6 +1260,9 @@ fn to_json_value(version: &MCInstallation, config: &ConfigMC) -> serde_json::Val
 
     if let Some(id) = &version.loader_profile {
         node.insert("loader_profile".into(), id.clone().into());
+    }
+    if let Some(icon) = version.icon.as_deref().filter(|s| !s.is_empty()) {
+        node.insert("icon".into(), icon.into());
     }
     node.insert("version".to_string(), version.version.clone().into());
     node.insert("game_type".to_string(), version.game_type.as_str().into());
@@ -1169,6 +1455,7 @@ pub fn frontend_mc_info(version: MCInstallation) -> MCInfo {
             .unwrap_or_default()
             .into(),
         separated: version.separated,
+        icon: version.icon.unwrap_or_default(),
         description: version.description,
         game_type: frontend_mc_type(version.game_type),
         version: version.version,
@@ -1177,6 +1464,7 @@ pub fn frontend_mc_info(version: MCInstallation) -> MCInfo {
 
 pub fn frontend_mc_config(config: MCInstallation) -> frontend::game::MCConfig {
     frontend::game::MCConfig {
+        icon: config.icon.unwrap_or_default(),
         description: config.description,
         game_args: config.game_args,
         height: config.height,

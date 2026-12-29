@@ -19,10 +19,18 @@ pub enum AuthError {
     DeserializationError(#[from] serde_json::Error),
     #[error("OAuth device code has expired")]
     ExpiredToken,
+    #[error("Invalid username or password")]
+    InvalidCredentials,
+    #[error("Invalid authentication server URL")]
+    InvalidServerUrl,
     #[error("Authentication response is missing `{0}`")]
     MissingField(&'static str),
+    #[error("No Minecraft character profile found on this account")]
+    NoProfile,
     #[error("Authentication request failed: {0}")]
     ReqwestError(#[from] reqwest::Error),
+    #[error("Authentication server rejected the request: {0}")]
+    ServerRejected(String),
     #[error("Authorization server requested slower polling")]
     SlowDown,
 }
@@ -134,7 +142,10 @@ impl AuthSession {
                 let account = Account {
                     access_token,
                     account_type: AccountType::MSA,
+                    auth_server: String::new(),
+                    client_token: String::new(),
                     expires_at,
+                    prefetched_metadata: String::new(),
                     refresh_token,
                     uuid,
                     user_name,

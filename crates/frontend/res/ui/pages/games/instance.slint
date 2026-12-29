@@ -1,16 +1,18 @@
-import { Button, StandardTableView, StyleMetrics } from "std-widgets.slint";
-import { PageHeader } from "../../components/components.slint";
+import { Button, ComboBox, StandardTableView, StyleMetrics } from "std-widgets.slint";
+import { HorizontalSpacing, PageHeader } from "../../components/components.slint";
 
-export enum InstanceOp { Refresh, Toggle, Delete, Update, Dependencies }
+export enum InstanceOp { Refresh, Toggle, Delete, Update, Dependencies, OpenFolder }
 
 export component InstancePage inherits VerticalLayout {
     in property <string> instance-name;
     in property <bool> separated;
     in property <bool> busy;
     in property <bool> failed;
+    in-out property <int> content-kind: 0; // 0 = Mods, 1 = Shaderpacks, 2 = Resourcepacks
+    private property <int> folder-index: 0;
     private property <InstanceOp> last-op;
     in property <[[StandardListViewItem]]> files;
-    callback action(InstanceOp, string);
+    callback action(int, InstanceOp, string);
     callback back();
     private property <bool> selected: !busy && mods.current-row >= 0 && mods.current-row < files.length;
     private property <string> file: selected ? files[mods.current-row][0].text : "";
@@ -21,7 +23,7 @@ export component InstancePage inherits VerticalLayout {
         root.pending-delete = "";
         root.last-op = op;
         mods.current-row = -1;
-        root.action(op, value);
+        root.action(root.content-kind, op, value);
     }
 
     spacing: StyleMetrics.layout-spacing;
@@ -29,8 +31,35 @@ export component InstancePage inherits VerticalLayout {
         title: root.instance-name;
         back => { root.back(); }
     }
+    HorizontalLayout {
+        spacing: StyleMetrics.layout-spacing;
+        category-box := ComboBox {
+            min-width: 140px;
+            model: [@tr("Mods"), @tr("Shaderpacks"), @tr("Resourcepacks")];
+            current-index <=> root.content-kind;
+            enabled: root.idle;
+            selected => {
+                root.content-kind = category-box.current-index;
+                root.submit(InstanceOp.Refresh, "");
+            }
+        }
+        HorizontalSpacing {}
+        folder-box := ComboBox {
+            min-width: 140px;
+            model: [@tr("Game Directory"), @tr("Mods"), @tr("Shaderpacks"), @tr("Resourcepacks"), @tr("Logs"), @tr("Crash Reports")];
+            current-index <=> root.folder-index;
+        }
+        Button {
+            text: @tr("Open Folder");
+            clicked => { root.action(root.content-kind, InstanceOp.OpenFolder, "" + root.folder-index); }
+        }
+    }
     if !root.separated: Text {
-        text: @tr("These mods are shared. Changes affect all instances using this directory.");
+        text: root.content-kind == 0
+            ? @tr("These mods are shared. Changes affect all instances using this directory.")
+            : root.content-kind == 1
+            ? @tr("These shaderpacks are shared. Changes affect all instances using this directory.")
+            : @tr("These resourcepacks are shared. Changes affect all instances using this directory.");
         wrap: word-wrap;
     }
     mods := StandardTableView {
@@ -38,7 +67,14 @@ export component InstancePage inherits VerticalLayout {
         min-height: 0px;
         vertical-stretch: 1;
         current-row: -1;
-        columns: [{ title: @tr("Mod file") }, { title: @tr("Status"), width: 110px }];
+        columns: [
+            {
+                title: root.content-kind == 0 ? @tr("Mod file")
+                    : root.content-kind == 1 ? @tr("Shaderpack")
+                    : @tr("Resourcepack")
+            },
+            { title: @tr("Status"), width: 110px }
+        ];
         rows: root.files;
         current-row-changed(row) => { root.pending-delete = ""; }
     }
@@ -46,11 +82,16 @@ export component InstancePage inherits VerticalLayout {
         horizontal-alignment: center;
         wrap: word-wrap;
         text: root.busy ? @tr("Loading...")
-            : root.failed ? @tr("Operation failed. Refresh to check the mod list.")
-            : root.last-op == InstanceOp.Update ? @tr("Update complete for the selected mod and its required dependencies.")
-            : root.last-op == InstanceOp.Dependencies ? @tr("Required dependencies checked and installed.")
-            : root.files.length == 0 ? @tr("No mods. Use Resources to download mods for this instance.")
-            : @tr("Updates and dependencies use Modrinth and send file hashes for identification.");
+            : root.failed ? @tr("Operation failed. Refresh to check the file list.")
+            : root.content-kind == 0 && root.last-op == InstanceOp.Update ? @tr("Update complete for the selected mod and its required dependencies.")
+            : root.content-kind == 0 && root.last-op == InstanceOp.Dependencies ? @tr("Required dependencies checked and installed.")
+            : root.files.length == 0 ? (
+                root.content-kind == 0 ? @tr("No mods. Use Resources to download mods for this instance.")
+                : root.content-kind == 1 ? @tr("No shaderpacks found in this instance.")
+                : @tr("No resourcepacks found in this instance.")
+            )
+            : root.content-kind == 0 ? @tr("Updates use Modrinth; dependencies check Modrinth with CurseForge fallback and send file hashes.")
+            : @tr("Supports .zip files and folders.");
     }
     if root.pending-delete != "": HorizontalLayout {
         spacing: StyleMetrics.layout-spacing;
@@ -87,7 +128,7 @@ export component InstancePage inherits VerticalLayout {
                 clicked => { root.pending-delete = root.file; }
             }
         }
-        HorizontalLayout {
+        if root.content-kind == 0: HorizontalLayout {
             alignment: end;
             spacing: StyleMetrics.layout-spacing;
             Button {

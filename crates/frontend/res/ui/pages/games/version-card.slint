@@ -6,6 +6,7 @@ export component VersionCard inherits Rectangle {
     in property <string> loader;
     in property <string> count;
     in property <string> description;
+    in property <image> icon;
     in property <bool> selected;
     callback clicked <=> area.clicked;
 
@@ -29,10 +30,18 @@ export component VersionCard inherits Rectangle {
                 min-height: 40px;
                 Rectangle {
                     y: (parent.height - self.height) / 2;
+                    width: 40px;
                     height: 40px;
                     border-radius: 8px;
+                    clip: true;
                     background: root.selected ? Palette.accent-background : Palette.alternate-background;
-                    Path {
+                    if root.icon.width > 0: Image {
+                        width: 40px;
+                        height: 40px;
+                        source: root.icon;
+                        image-fit: cover;
+                    }
+                    if root.icon.width == 0: Path {
                         x: 10px;
                         y: 9px;
                         width: 20px;

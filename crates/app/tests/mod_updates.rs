@@ -261,3 +261,172 @@ async fn rejects_unsafe_destinations_and_cross_origin_downloads() {
     f.latest(v);
     f.rejected("Invalid download metadata").await;
 }
+
+#[test]
+fn curseforge_fingerprint_strips_whitespace_and_matches_known_values() {
+    use app::mod_updates::curseforge_fingerprint;
+
+    assert_eq!(curseforge_fingerprint(b""), 1540447798);
+    assert_eq!(curseforge_fingerprint(b" \t\r\n "), 1540447798);
+    assert_eq!(
+        curseforge_fingerprint(b"ab cd\r\n\t"),
+        curseforge_fingerprint(b"abcd")
+    );
+    assert_ne!(
+        curseforge_fingerprint(b"mod-alpha"),
+        curseforge_fingerprint(b"mod-beta")
+    );
+}
+
+#[tokio::test]
+async fn unknown_modrinth_file_falls_back_to_curseforge_dependencies() {
+    use app::mod_updates::{curseforge_fingerprint, resolve_loopback_with_cf};
+    use sha1::Sha1;
+
+    let f = Fixture::new();
+    let root_bytes = b"cf-root-jar";
+    let dep_bytes = b"cf-dep-jar";
+    let root_fp = curseforge_fingerprint(root_bytes);
+    let dep_sha1 = utils::to_hex(&Sha1::digest(dep_bytes));
+    fs::write(f.instance.game_dir.join("mods/cf-root.jar"), root_bytes).unwrap();
+
+    // Modrinth server returns empty map (unknown file)
+    let mr_listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let mr_port = mr_listener.local_addr().unwrap().port();
+    let mr_server = tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = mr_listener.accept().await else {
+                break;
+            };
+            tokio::spawn(async move {
+                let mut stream = BufReader::new(stream);
+                let mut line = String::new();
+                if stream.read_line(&mut line).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let mut len = 0;
+                loop {
+                    line.clear();
+                    if stream.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = n.trim().parse().unwrap();
+                    }
+                }
+                let mut body = vec![0; len];
+                let _ = stream.read_exact(&mut body).await;
+                let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 2\r\n\r\n{}";
+                let _ = stream.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    let cf_listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let cf_port = cf_listener.local_addr().unwrap().port();
+    let fp_resp = json!({
+        "data": {
+            "exactMatches": [{
+                "id": 1001,
+                "file": {
+                    "id": 5001,
+                    "modId": 1001,
+                    "fileName": "cf-root.jar",
+                    "fileFingerprint": root_fp,
+                    "gameVersions": ["1.21", "Fabric"],
+                    "dependencies": [
+                        {"modId": 2002, "relationType": 3},
+                        {"modId": 3003, "relationType": 2}
+                    ]
+                }
+            }]
+        }
+    })
+    .to_string();
+    let dep_files_resp = json!({
+        "data": [{
+            "id": 6002,
+            "modId": 2002,
+            "fileName": "cf-dep.jar",
+            "downloadUrl": null,
+            "gameVersions": ["1.21", "Fabric"],
+            "fileDate": "2025-02-01T00:00:00Z",
+            "fileLength": dep_bytes.len(),
+            "hashes": [{"algo": 1, "value": dep_sha1}],
+            "dependencies": []
+        }]
+    })
+    .to_string();
+    let dep_payload = dep_bytes.to_vec();
+    let cf_server = tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = cf_listener.accept().await else {
+                break;
+            };
+            let fp_resp = fp_resp.clone();
+            let dep_files_resp = dep_files_resp.clone();
+            let dep_payload = dep_payload.clone();
+            tokio::spawn(async move {
+                let mut stream = BufReader::new(stream);
+                let mut line = String::new();
+                if stream.read_line(&mut line).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let req = line.split(['?', ' ']).take(2).collect::<Vec<_>>().join(" ");
+                let mut len = 0;
+                loop {
+                    line.clear();
+                    if stream.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                    if let Some(n) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        len = n.trim().parse().unwrap();
+                    }
+                }
+                let mut body = vec![0; len];
+                let _ = stream.read_exact(&mut body).await;
+                let (ct, payload): (&str, &[u8]) = match req.as_str() {
+                    "POST /curseforge/v1/fingerprints/432" => {
+                        let parsed: Value = serde_json::from_slice(&body).unwrap();
+                        assert!(
+                            parsed["fingerprints"]
+                                .as_array()
+                                .unwrap()
+                                .contains(&json!(root_fp))
+                        );
+                        ("application/json", fp_resp.as_bytes())
+                    }
+                    "GET /curseforge/v1/mods/2002/files" => {
+                        ("application/json", dep_files_resp.as_bytes())
+                    }
+                    "GET /files/6/2/cf-dep.jar" => ("application/octet-stream", &dep_payload),
+                    other => panic!("unexpected CF request: {other}"),
+                };
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+                    payload.len()
+                );
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(payload).await;
+            });
+        }
+    });
+
+    resolve_loopback_with_cf(&f.instance, "cf-root.jar", false, mr_port, cf_port)
+        .await
+        .unwrap();
+    assert_eq!(
+        f.files(),
+        BTreeMap::from([
+            ("cf-root.jar".into(), "cf-root-jar".into()),
+            ("cf-dep.jar".into(), "cf-dep-jar".into()),
+        ])
+    );
+
+    mr_server.abort();
+    cf_server.abort();
+}

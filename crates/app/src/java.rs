@@ -475,7 +475,7 @@ fn i_collect_java_candidates(dir: &Path, depth: u8, out: &mut Vec<PathBuf>) {
 }
 
 fn i_standard_java_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
+    let mut roots = vec![PathBuf::from("runtimes")];
 
     #[cfg(target_os = "windows")]
     {
@@ -559,7 +559,7 @@ fn i_min_java_from_profile(path: &Path, depth: u8) -> Option<::java::java_versio
 /// Determine the minimum Java version required for a given Minecraft version.
 /// Reads the MC version JSON file (following `inheritsFrom` for mod loaders) to get `javaVersion.majorVersion`.
 /// Falls back to version-based rules if the JSON cannot be read.
-fn min_java_version_for_mc(
+pub(crate) fn min_java_version_for_mc(
     mc_version: &str,
     game_path: &Path,
 ) -> Option<::java::java_version::JavaVersion> {

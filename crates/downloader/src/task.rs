@@ -209,6 +209,10 @@ pub struct TaskInfo {
     /// 获取预期sha1的地址（maven风格的`<url>.sha1`），下载成功后获取并校验，
     /// 同时缓存到`<save_path>.sha1`，供之后的离线校验
     pub sha1_url: Option<String>,
+    /// 镜像失败时的回退下载地址（如官方源）
+    pub fallback_url: Option<String>,
+    /// 镜像失败时的回退 sha1 地址
+    pub fallback_sha1_url: Option<String>,
     pub on_failed: Option<Callback>,
     pub on_finish: Option<Callback>,
     pub on_pause: Option<Callback>,
@@ -233,6 +237,8 @@ impl TaskInfo {
             expected_size: None,
             sha1,
             sha1_url,
+            fallback_url: None,
+            fallback_sha1_url: None,
             on_failed,
             on_finish,
             on_pause,
@@ -253,6 +259,12 @@ pub struct DownloadTask {
     pub sha1: Option<String>,
     /// 获取预期sha1的地址（maven风格的`<url>.sha1`），下载成功后获取并校验
     pub sha1_url: Option<String>,
+    /// 镜像失败时的回退下载地址（如官方源）
+    pub fallback_url: Option<String>,
+    /// 镜像失败时的回退 sha1 地址
+    pub fallback_sha1_url: Option<String>,
+    /// 重试退避基础延迟
+    pub retry_base_delay: Duration,
     status: AtomicU8,
     /// (downloaded_bytes, total_bytes), (0, 0) if never started, (downloaded, 0) if length is unknown
     pub progress: (AtomicU64, AtomicU64),
@@ -288,6 +300,9 @@ impl DownloadTask {
             expected_size: None,
             sha1: None,
             sha1_url: None,
+            fallback_url: None,
+            fallback_sha1_url: None,
+            retry_base_delay: Duration::from_millis(500),
             started: AtomicBool::new(false),
             status: AtomicU8::new(DownloadTaskStatus::Pending as u8),
             progress: (AtomicU64::new(0), AtomicU64::new(0)),
@@ -423,57 +438,176 @@ impl DownloadTask {
         &self,
         _permit: tokio::sync::SemaphorePermit<'_>,
     ) -> Result<(), DownloadTaskError> {
+        let mut targets: Vec<(&str, Option<&str>)> =
+            vec![(self.url.as_str(), self.sha1_url.as_deref())];
+        if let Some(fb) = self.fallback_url.as_deref()
+            && !fb.is_empty()
+            && fb != self.url
+        {
+            targets.push((fb, self.fallback_sha1_url.as_deref()));
+        }
+
+        let mut last_err: Option<DownloadTaskError> = None;
+        for (idx, (target_url, target_sha1_url)) in targets.iter().enumerate() {
+            let has_fallback = idx + 1 < targets.len();
+            let fallback_sha1_url = if has_fallback {
+                self.fallback_sha1_url.as_deref()
+            } else {
+                None
+            };
+            match self
+                .i_download_url(target_url, *target_sha1_url, fallback_sha1_url)
+                .await
+            {
+                Ok(true) => {
+                    // Cancelled
+                    return Ok(());
+                }
+                Ok(false) => {
+                    self.invoke_on_finish();
+                    self.set_status(DownloadTaskStatus::Completed);
+                    info!("Finish downloading {target_url}");
+                    return Ok(());
+                }
+                Err(e) => {
+                    if self.control.state() == ControlState::Cancelled {
+                        self.set_status(DownloadTaskStatus::Cancelled);
+                        self.remove_incomplete().await;
+                        self.invoke_on_cancel();
+                        return Ok(());
+                    }
+                    if has_fallback {
+                        warn!(
+                            "Download failed from primary source ({e}); falling back to alternate source for {}",
+                            self.save_path.display()
+                        );
+                        self.remove_invalid().await;
+                        self.progress.0.store(0, Ordering::Relaxed);
+                        self.progress.1.store(0, Ordering::Relaxed);
+                        last_err = Some(e);
+                        continue;
+                    }
+                    self.set_status(DownloadTaskStatus::Failed);
+                    self.invoke_on_failed();
+                    return Err(e);
+                }
+            }
+        }
+
+        let err = last_err.unwrap_or_else(|| DownloadTaskError::Failed("no download URL".into()));
+        self.set_status(DownloadTaskStatus::Failed);
+        self.invoke_on_failed();
+        Err(err)
+    }
+
+    /// 下载单个目标 URL。返回 `Ok(true)` 表示已取消，`Ok(false)` 表示已完成。
+    async fn i_download_url(
+        &self,
+        target_url: &str,
+        target_sha1_url: Option<&str>,
+        fallback_sha1_url: Option<&str>,
+    ) -> Result<bool, DownloadTaskError> {
+        const MAX_INITIAL_RETRIES: u8 = 3;
         let downloaded = self.progress.0.load(Ordering::Relaxed);
         let range = if downloaded != 0 {
             format!("bytes={downloaded}-")
         } else {
             "bytes=0-".to_string()
         };
-        let send_fut = self
-            .client
-            .get(&self.url)
-            .header(reqwest::header::RANGE, range)
-            .send();
-        let response = tokio::select! {
-            biased;
-            _ = self.control.wait_for_cancel() => {
-                self.set_status(DownloadTaskStatus::Cancelled);
-                info!("Cancelled downloading {0}", self.url);
-                self.invoke_on_cancel();
-                return Ok(());
-            }
-            res = send_fut => match res {
-                Ok(res) => res,
+
+        let mut response = None;
+        let mut last_error = String::new();
+        for attempt in 0..=MAX_INITIAL_RETRIES {
+            let send_fut = self
+                .client
+                .get(target_url)
+                .header(reqwest::header::RANGE, &range)
+                .send();
+            let result = tokio::select! {
+                biased;
+                _ = self.control.wait_for_cancel() => {
+                    self.set_status(DownloadTaskStatus::Cancelled);
+                    info!("Cancelled downloading {target_url}");
+                    self.invoke_on_cancel();
+                    return Ok(true);
+                }
+                res = send_fut => res,
+            };
+
+            match result {
+                Ok(res) if res.status().is_success() => {
+                    response = Some(res);
+                    break;
+                }
+                Ok(res) => {
+                    let status = res.status();
+                    if is_retryable_status(status) && attempt < MAX_INITIAL_RETRIES {
+                        warn!(
+                            "Retryable status {status} for {target_url} (attempt {}/{MAX_INITIAL_RETRIES})",
+                            attempt + 1
+                        );
+                        last_error = format!("HTTP {status}");
+                    } else {
+                        error!("Unexpected status {status} for {target_url}");
+                        if is_retryable_status(status) {
+                            return Err(DownloadTaskError::RetriesExhausted(format!(
+                                "HTTP {status}"
+                            )));
+                        }
+                        // 镜像缺文件时会返回 404 等错误页，不能把错误页当作文件内容写入
+                        return Err(DownloadTaskError::HttpStatus(status));
+                    }
+                }
                 Err(e) => {
-                    error!("Failed to get response for {0}. Reason: {e}", self.url);
-                    self.set_status(DownloadTaskStatus::Failed);
-                    self.invoke_on_failed();
-                    return Err(e.into());
+                    let safe_err = e.without_url();
+                    if is_retryable_error(&safe_err) && attempt < MAX_INITIAL_RETRIES {
+                        warn!(
+                            "Transient request error for {target_url} (attempt {}/{MAX_INITIAL_RETRIES}): {safe_err}",
+                            attempt + 1
+                        );
+                        last_error = safe_err.to_string();
+                    } else if is_retryable_error(&safe_err) {
+                        error!("Failed to get response for {target_url} after retries: {safe_err}");
+                        return Err(DownloadTaskError::RetriesExhausted(safe_err.to_string()));
+                    } else {
+                        error!("Failed to get response for {target_url}. Reason: {safe_err}");
+                        return Err(DownloadTaskError::Request(safe_err));
+                    }
                 }
             }
-        };
-        // 镜像缺文件时会返回 404 等错误页，不能把错误页当作文件内容写入
-        if !response.status().is_success() {
-            let status = response.status();
-            error!("Unexpected status {status} for {0}", self.url);
-            self.set_status(DownloadTaskStatus::Failed);
-            self.invoke_on_failed();
-            return Err(DownloadTaskError::HttpStatus(status));
+
+            let delay = self.retry_base_delay.saturating_mul(1u32 << attempt.min(6));
+            tokio::select! {
+                biased;
+                _ = self.control.wait_for_cancel() => {
+                    self.set_status(DownloadTaskStatus::Cancelled);
+                    info!("Cancelled downloading {target_url}");
+                    self.invoke_on_cancel();
+                    return Ok(true);
+                }
+                _ = tokio::time::sleep(delay) => {}
+            }
         }
 
+        let Some(response) = response else {
+            return Err(DownloadTaskError::RetriesExhausted(last_error));
+        };
+
         let content_length = response.content_length();
-        let file = match tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.save_path)
-            .await
-        {
-            Ok(file) => file,
-            Err(e) => {
-                error!("Failed to open {0}. Reason: {e}", self.save_path.display());
-                self.set_status(DownloadTaskStatus::Failed);
-                self.invoke_on_failed();
-                return Err(e.into());
+        let file = {
+            let mut opts = tokio::fs::OpenOptions::new();
+            opts.create(true);
+            if downloaded == 0 {
+                opts.write(true).truncate(true);
+            } else {
+                opts.append(true);
+            }
+            match opts.open(&self.save_path).await {
+                Ok(file) => file,
+                Err(e) => {
+                    error!("Failed to open {0}. Reason: {e}", self.save_path.display());
+                    return Err(e.into());
+                }
             }
         };
         // 按响应长度限制写缓冲大小，避免成千上万个小资源文件各自占满大缓冲区
@@ -492,18 +626,18 @@ impl DownloadTask {
                 self.progress.0.store(0, Ordering::Relaxed);
                 self.progress.1.store(total_bytes, Ordering::Relaxed);
             } else {
-                warn!("Failed to get content length for {0}", self.url);
+                warn!("Failed to get content length for {target_url}");
                 // calculate the total size while downloading, but keep the total bytes as 0 to indicate that it's still downloading and the progress is unknown.
             }
         }
 
         // 从 0 开始且需要校验时在流式写入期间同步计算 sha1，省去完成后重读磁盘与额外缓冲
         let mut hasher =
-            (downloaded == 0 && (self.sha1.is_some() || self.sha1_url.is_some())).then(Sha1::new);
+            (downloaded == 0 && (self.sha1.is_some() || target_sha1_url.is_some())).then(Sha1::new);
 
         let mut stream = response.bytes_stream();
 
-        info!("Start downloading {0}", self.url);
+        info!("Start downloading {target_url}");
 
         let mut attempts: u8 = 0;
         // update progress every 256KB
@@ -522,28 +656,28 @@ impl DownloadTask {
                                 );
                             }
                             self.set_status(DownloadTaskStatus::Paused);
-                            info!("Paused {0}", self.url);
+                            info!("Paused {target_url}");
                             self.invoke_on_pause();
 
                             if self.control.wait_while_paused().await == ControlState::Cancelled {
                                 self.set_status(DownloadTaskStatus::Cancelled);
-                                info!("Cancelled downloading {0}", self.url);
+                                info!("Cancelled downloading {target_url}");
                                 drop(file);
                                 self.remove_incomplete().await;
                                 self.invoke_on_cancel();
-                                return Ok(());
+                                return Ok(true);
                             }
                             self.set_status(DownloadTaskStatus::Downloading);
-                            info!("Resumed {0}", self.url);
+                            info!("Resumed {target_url}");
                             continue;
                         }
                         ControlState::Cancelled => {
                             self.set_status(DownloadTaskStatus::Cancelled);
-                            info!("Cancelled downloading {0}", self.url);
+                            info!("Cancelled downloading {target_url}");
                             drop(file);
                             self.remove_incomplete().await;
                             self.invoke_on_cancel();
-                            return Ok(());
+                            return Ok(true);
                         }
                         ControlState::Running => continue,
                     }
@@ -563,10 +697,8 @@ impl DownloadTask {
                             "Failed to write chunk to {0}. Reason: {e}",
                             self.save_path.display()
                         );
-                        self.set_status(DownloadTaskStatus::Failed);
                         drop(file);
                         self.remove_incomplete().await;
-                        self.invoke_on_failed();
                         return Err(e.into());
                     }
 
@@ -581,21 +713,29 @@ impl DownloadTask {
                     }
                 }
                 Err(e) => {
-                    warn!("Failed to read response of {0}. Reason: {e}", self.url);
+                    warn!(
+                        "Failed to read response of {target_url}. Reason: {}",
+                        e.without_url()
+                    );
                     self.progress.0.fetch_add(c, Ordering::Relaxed);
                     c = 0;
                     // 重连路径回退到落盘后读文件计算 sha1，确保与最终文件内容一致
                     hasher = None;
                     match self
-                        .i_reconnect(&self.client, &mut file, &mut attempts)
+                        .i_reconnect(&self.client, target_url, &mut file, &mut attempts)
                         .await
                     {
-                        Ok(res) => stream = res.bytes_stream(),
+                        Ok(Some(res)) => stream = res.bytes_stream(),
+                        Ok(None) => {
+                            self.set_status(DownloadTaskStatus::Cancelled);
+                            drop(file);
+                            self.remove_incomplete().await;
+                            self.invoke_on_cancel();
+                            return Ok(true);
+                        }
                         Err(e) => {
                             drop(file);
                             self.remove_invalid().await;
-                            self.set_status(DownloadTaskStatus::Failed);
-                            self.invoke_on_failed();
                             return Err(e);
                         }
                     }
@@ -610,37 +750,39 @@ impl DownloadTask {
 
         if let Err(e) = file.flush().await {
             error!("Failed to flush {0}. Reason: {e}", self.save_path.display());
-            self.set_status(DownloadTaskStatus::Failed);
             drop(file);
             self.remove_invalid().await;
-            self.invoke_on_failed();
             return Err(e.into());
         }
         drop(file);
 
         let inline_sha1 = hasher.map(|h| to_hex(&h.finalize()));
-        if let Err(e) = self.verify(inline_sha1).await {
-            self.set_status(DownloadTaskStatus::Failed);
-            self.invoke_on_failed();
-            return Err(e);
-        }
-
-        self.invoke_on_finish();
-
-        self.set_status(DownloadTaskStatus::Completed);
-        info!("Finish downloading {0}", self.url);
-        Ok(())
+        self.verify(inline_sha1, target_sha1_url, fallback_sha1_url)
+            .await?;
+        Ok(false)
     }
 
     /// 校验下载完成的文件内容，不一致时删除文件并报错（磁盘上不留下坏文件）
     ///
     /// 预期sha1优先取`sha1`；只有`sha1_url`时从该地址获取（获取失败则跳过校验），
     /// 并把获取到的sha1缓存到`<save_path>.sha1`，供之后的离线校验。
-    async fn verify(&self, inline_sha1: Option<String>) -> Result<(), DownloadTaskError> {
+    async fn verify(
+        &self,
+        inline_sha1: Option<String>,
+        target_sha1_url: Option<&str>,
+        fallback_sha1_url: Option<&str>,
+    ) -> Result<(), DownloadTaskError> {
         let expected = if let Some(sha1) = &self.sha1 {
             sha1.clone()
-        } else if let Some(url) = &self.sha1_url {
-            match fetch_sha1(&self.client, url).await {
+        } else if let Some(url) = target_sha1_url {
+            let mut fetched = fetch_sha1(&self.client, url, self.retry_base_delay).await;
+            if fetched.is_none()
+                && let Some(fb_url) = fallback_sha1_url
+                && fb_url != url
+            {
+                fetched = fetch_sha1(&self.client, fb_url, self.retry_base_delay).await;
+            }
+            match fetched {
                 Some(sha1) => {
                     let mut cache_path = self.save_path.clone().into_os_string();
                     cache_path.push(".sha1");
@@ -703,35 +845,43 @@ impl DownloadTask {
         })
     }
 
-    /// 读取中断后重新请求剩余部分；网络错误与非 2xx 响应都计入重试次数，
-    /// 用尽重试次数时返回错误，避免沿用已断开的响应流把残缺文件当作完成
+    /// 读取中断后重新请求剩余部分；返回 `Ok(None)` 表示已取消。
     async fn i_reconnect(
         &self,
         client: &Client,
+        target_url: &str,
         file: &mut BufWriter<tokio::fs::File>,
         attempts: &mut u8,
-    ) -> Result<reqwest::Response, DownloadTaskError> {
+    ) -> Result<Option<reqwest::Response>, DownloadTaskError> {
         let mut last_error = String::new();
         while *attempts < 3 {
+            let delay = self
+                .retry_base_delay
+                .saturating_mul(1u32 << (*attempts).min(6));
             *attempts += 1;
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            tokio::select! {
+                biased;
+                _ = self.control.wait_for_cancel() => return Ok(None),
+                _ = tokio::time::sleep(delay) => {}
+            }
 
             let downloaded = self.progress.0.load(Ordering::Relaxed);
             let res = match client
-                .get(&self.url)
+                .get(target_url)
                 .header(reqwest::header::RANGE, format!("bytes={downloaded}-"))
                 .send()
                 .await
             {
                 Ok(res) => res,
                 Err(e) => {
-                    error!("Failed to get response for {0}. Reason: {e}", self.url);
-                    last_error = e.to_string();
+                    let safe_err = e.without_url();
+                    error!("Failed to get response for {target_url}. Reason: {safe_err}");
+                    last_error = safe_err.to_string();
                     continue;
                 }
             };
             if !res.status().is_success() {
-                warn!("Unexpected status {} for {}", res.status(), self.url);
+                warn!("Unexpected status {} for {target_url}", res.status());
                 last_error = format!("HTTP {}", res.status());
                 continue;
             }
@@ -739,15 +889,14 @@ impl DownloadTask {
             // 服务端未按 206 断点续传时，清空已写内容并从头开始
             if downloaded != 0 && res.status() != reqwest::StatusCode::PARTIAL_CONTENT {
                 warn!(
-                    "Server returned {} instead of 206 for {}, restarting from byte 0",
+                    "Server returned {} instead of 206 for {target_url}, restarting from byte 0",
                     res.status(),
-                    self.url
                 );
                 file.flush().await?;
                 file.get_mut().set_len(0).await?;
                 self.progress.0.store(0, Ordering::Relaxed);
             }
-            return Ok(res);
+            return Ok(Some(res));
         }
         Err(DownloadTaskError::RetriesExhausted(last_error))
     }
@@ -810,30 +959,49 @@ impl DownloadTask {
     }
 }
 
-/// 从maven风格的`<url>.sha1`获取哈希，网络错误时重试
-async fn fetch_sha1(client: &Client, url: &str) -> Option<String> {
-    let mut attempts = 0;
+fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    status == reqwest::StatusCode::REQUEST_TIMEOUT
+        || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+        || status.is_server_error()
+}
+
+fn is_retryable_error(err: &reqwest::Error) -> bool {
+    err.is_timeout() || err.is_connect() || err.is_request() || err.is_body()
+}
+
+/// 从maven风格的`<url>.sha1`获取哈希，网络错误或瞬时服务端错误时退避重试
+async fn fetch_sha1(client: &Client, url: &str, base_delay: Duration) -> Option<String> {
+    let mut attempts: u8 = 0;
     loop {
         match client.get(url).send().await {
-            // 镜像不提供 sha1 文件时返回 404 等错误页，按取不到摘要处理
             Ok(res) if !res.status().is_success() => {
-                warn!("Failed to get sha1 file {url}. Status: {}", res.status());
+                let status = res.status();
+                if is_retryable_status(status) && attempts < 3 {
+                    attempts += 1;
+                    tokio::time::sleep(base_delay.saturating_mul(1u32 << (attempts - 1))).await;
+                    continue;
+                }
+                // 镜像不提供 sha1 文件时返回 404 等错误页，按取不到摘要处理
+                warn!("Failed to get sha1 file {url}. Status: {status}");
                 return None;
             }
             Ok(res) => match res.text().await {
                 Ok(text) => return parse_sha1(&text),
                 Err(e) => {
-                    warn!("Failed to read sha1 file {url}. Reason: {e}");
+                    warn!(
+                        "Failed to read sha1 file {url}. Reason: {}",
+                        e.without_url()
+                    );
                     return None;
                 }
             },
             Err(e) => {
                 if attempts >= 3 {
-                    warn!("Failed to get sha1 file {url}. Reason: {e}");
+                    warn!("Failed to get sha1 file {url}. Reason: {}", e.without_url());
                     return None;
                 }
                 attempts += 1;
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                tokio::time::sleep(base_delay.saturating_mul(1u32 << (attempts - 1))).await;
             }
         }
     }

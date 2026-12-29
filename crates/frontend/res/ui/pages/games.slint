@@ -59,14 +59,21 @@ export component GamesPage inherits VerticalBox {
     in property <bool> instance-busy;
     in property <bool> instance-failed;
     in property <[[StandardListViewItem]]> instance-mods;
+    in-out property <int> instance-content-kind: 0;
     in-out property <string> group-id;
     pure callback group-index(string) -> int;
     callback create-instance(string);
+    callback duplicate-instance(string, string);
+    callback import-modpack();
+    callback open-folder(string, int);
+    callback browse-icon(string);
+    pure callback load-icon(string) -> image;
     callback list-upgrades(string);
     callback install-upgrade(string, int);
     callback manage(string, string, bool);
-    callback action(InstanceOp, string);
+    callback action(int, InstanceOp, string);
     pure callback filter-games([[StandardListViewItem]], string, int, int) -> GameRows;
+    pure callback validate-memory(string, string, bool) -> int;
 
     private property <GameRows> cards: root.filter-games(root.model, search.text, -1, root.current-index);
     private property <int> group-row: root.group-id == "" || root.model.length == 0 ? -1 : root.group-index(root.group-id);
@@ -157,6 +164,10 @@ export component GamesPage inherits VerticalBox {
                         placeholder-text: @tr("Search games");
                     }
                     Button {
+                        text: @tr("Import Modpack");
+                        clicked => { root.import-modpack(); }
+                    }
+                    Button {
                         text: @tr("Add");
                         primary: true;
                         clicked => {
@@ -176,6 +187,7 @@ export component GamesPage inherits VerticalBox {
                         profile: game[4].text;
                         loader: game[5].text;
                         count: game[6].text;
+                        icon: root.load-icon(game[8].text);
                         selected: root.current-index >= 0 && root.current-index < root.model.length
                             && root.model[root.current-index][1].text == game[0].text;
                         clicked => {
@@ -243,11 +255,28 @@ export component GamesPage inherits VerticalBox {
                 }
                 HorizontalLayout {
                     spacing: StyleMetrics.layout-spacing;
-                    alignment: end;
+                    Button {
+                        text: @tr("Open Folder");
+                        enabled: root.has-game && !root.busy;
+                        clicked => {
+                            root.open-folder(root.model[root.current-index][0].text, 0);
+                        }
+                    }
+                    HorizontalSpacing {}
                     Button {
                         text: @tr("Add");
                         enabled: root.isolated && !root.instance-busy && !root.busy;
                         clicked => { root.create-instance(root.group-id); }
+                    }
+                    Button {
+                        text: @tr("Duplicate");
+                        enabled: root.isolated && root.has-game && !root.instance-busy && !root.busy;
+                        clicked => {
+                            root.duplicate-instance(
+                                root.model[root.current-index][0].text,
+                                @tr("{} Copy {}", root.filtered.rows[root.selected-row][0].text, "{n}")
+                            );
+                        }
                     }
                     Button {
                         text: @tr("Edit");
@@ -323,8 +352,9 @@ export component GamesPage inherits VerticalBox {
                 separated: root.instance-separated;
                 busy: root.instance-busy;
                 failed: root.instance-failed;
+                content-kind <=> root.instance-content-kind;
                 files: root.instance-mods;
-                action(op, value) => { root.action(op, value); }
+                action(kind, op, value) => { root.action(kind, op, value); }
                 back => { root.step = GameStep.Instances; }
             }
         }
@@ -434,6 +464,9 @@ export component GamesPage inherits VerticalBox {
                     force-separated: root.step == GameStep.Edit && root.custom-edit;
                     game-config <=> root.game-config;
                     java-combo-model <=> root.java-choices;
+                    memory-error: root.validate-memory(root.game-config.xms, root.game-config.xmx, true);
+                    icon-image: root.load-icon(root.game-config.icon);
+                    browse-icon => { root.browse-icon(root.step == GameStep.Edit ? root.edit-version : ""); }
                 }
                 if !root.ready: Text {
                     text: @tr("Loading...");
@@ -452,7 +485,9 @@ export component GamesPage inherits VerticalBox {
                     Button {
                         text: root.step == GameStep.Edit ? @tr("Save") : @tr("Add");
                         primary: true;
-                        enabled: root.ready && !root.busy && (root.step != GameStep.Edit || root.edit-name != "");
+                        enabled: root.ready && !root.busy
+                            && (root.step != GameStep.Edit || root.edit-name != "")
+                            && root.validate-memory(root.game-config.xms, root.game-config.xmx, true) == 0;
                         clicked => {
                             if root.step == GameStep.Edit {
                                 root.edit-game(root.edit-version, root.edit-name, root.game-config);

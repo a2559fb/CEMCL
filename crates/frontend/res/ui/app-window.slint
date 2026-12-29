@@ -4,7 +4,7 @@ import { AccountsPage, HomePage, GamesPage, GameStep, GameRows, InstanceOp, MCCo
 import { AccountIconSpec, AccountInner } from "pages/accounts/accounts.slint";
 
 export { Config, ConfigGeneral, ConfigDL, ConfigMC, State, GameStep, GameRows, InstanceOp, MCConfig, JavaCheckResult }
-export { AskDialog, ForgeDownloadDialog, MsgBoxDialog, MsgID } from "dialogs/dialogs.slint";
+export { AskDialog, ForgeDownloadDialog, GameLogDialog, GameLogRow, MsgBoxDialog, MsgID } from "dialogs/dialogs.slint";
 
 export component AppWindow inherits Window {
     preferred-height: 600px;
@@ -46,12 +46,26 @@ export component AppWindow inherits Window {
     in-out property <string> login-url;
     in-out property <string> offline-name;
     in-out property <string> offline-uuid;
+    in-out property <string> ygg-server;
+    in-out property <string> ygg-user;
+    in-out property <string> ygg-password;
+    in-out property <[string]> ygg-profiles;
 
     in-out property <bool> adding-java;
+    in-out property <bool> downloading-java;
+    in-out property <bool> java-download-busy;
+    in-out property <float> java-download-progress;
+    in-out property <string> java-download-status;
     in-out property <int> java-request;
     in-out property <string> java-path;
     in-out property <JavaCheckResult> check-result;
     in-out property <string> check-version;
+    callback download-java(int, int);
+    public function open-java-download() {
+        side-bar.current-index = 5;
+        root.adding-java = false;
+        root.downloading-java = true;
+    }
 
     in-out property <GameStep> game-step;
     in-out property <int> game-request;
@@ -69,9 +83,14 @@ export component AppWindow inherits Window {
     in-out property <bool> instance-busy;
     in-out property <bool> instance-failed;
     in-out property <[[StandardListViewItem]]> instance-mods;
+    in-out property <int> instance-content-kind: 0;
     in-out property <string> group-id;
     pure callback group-index(string) -> int;
     callback create-instance(int, string, string);
+    callback duplicate-instance(int, string, string);
+    callback open-folder(string, int);
+    callback browse-icon(string);
+    pure callback load-icon(string) -> image;
     callback list-upgrades(int, string);
     callback install-upgrade(int, string, int);
     out property <string> default-instance-text: @tr("Default");
@@ -81,7 +100,7 @@ export component AppWindow inherits Window {
     out property <string> enabled-text: @tr("Enabled");
     out property <string> disabled-text: @tr("Disabled");
     pure callback filter-games([[StandardListViewItem]], string, int, int) -> GameRows;
-    callback instance(string, InstanceOp, string);
+    callback instance(string, int, InstanceOp, string);
 
     // Resources page
     out property <string> all-versions: @tr("All versions");
@@ -122,6 +141,8 @@ export component AppWindow inherits Window {
     callback finish-login(int);
     callback cancel-login();
     callback add-offline(int, string, string);
+    callback add-yggdrasil(int, string, string, string);
+    callback select-ygg-profile(int, int);
     callback check-java(int, string);
     callback add-java(int, string);
     callback load-versions(int, int);
@@ -166,8 +187,30 @@ export component AppWindow inherits Window {
     callback select-resource-project(int, int, string, int, bool);
     callback download-resource(int, int, string, string, int);
     callback open-resource-page(string);
+    in-out property <int> system-memory-mb: 0;
+    in-out property <string> recommended-xms;
+    in-out property <string> recommended-xmx;
+    in-out property <int> update-status: 0;
+    in-out property <string> update-version;
+    in-out property <string> update-url;
+    pure callback validate-memory(string, string, bool) -> int;
+    callback browse-game-path();
+    callback browse-java();
+    callback import-modpack();
+    callback check-update();
+    public function trigger-check-java(path: string) {
+        if root.adding-java {
+            root.java-path = path;
+            root.check-result = JavaCheckResult.None;
+            root.check-version = "";
+            root.java-request = root.next-request();
+            root.check-java(root.java-request, path);
+        }
+    }
 
     // Call UI (Rust)
+    in-out property <bool> has-game-logs: false;
+    callback open-game-logs();
     callback drag-window();
 
     WindowFrame {
@@ -232,12 +275,18 @@ export component AppWindow inherits Window {
                         busy: root.account-request != 0;
                         user-name <=> root.offline-name;
                         uuid <=> root.offline-uuid;
+                        ygg-server <=> root.ygg-server;
+                        ygg-user <=> root.ygg-user;
+                        ygg-password <=> root.ygg-password;
+                        ygg-profiles <=> root.ygg-profiles;
                         begin-add => {
                             root.login-ready = false;
                             root.login-code = "";
                             root.login-url = "";
                             root.offline-name = "";
                             root.offline-uuid = "";
+                            root.ygg-password = "";
+                            root.ygg-profiles = [];
                             root.adding-account = true;
                             root.account-request = root.next-request();
                             root.get-offline(root.account-request);
@@ -259,6 +308,14 @@ export component AppWindow inherits Window {
                             root.account-request = root.next-request();
                             root.add-offline(root.account-request, name, uuid);
                         }
+                        add-yggdrasil(server, user, pass) => {
+                            root.account-request = root.next-request();
+                            root.add-yggdrasil(root.account-request, server, user, pass);
+                        }
+                        select-ygg-profile(index) => {
+                            root.account-request = root.next-request();
+                            root.select-ygg-profile(root.account-request, index);
+                        }
                         switch-acc(index) => { root.switch-acc(index) }
                     }
 
@@ -270,9 +327,11 @@ export component AppWindow inherits Window {
                         progress-current: root.progress-current;
                         progress-total: root.progress-total;
                         progress-mode: root.config.general.progress-mode;
+                        has-game-logs: root.has-game-logs;
                         current-index-changed(index) => { switch-ver(index) }
                         start(index) => { start(root.acc-index, index) }
                         stop => { root.stop-game() }
+                        open-game-logs => { root.open-game-logs() }
                     }
 
                     if (side-bar.current-index == 2): games-page := GamesPage {
@@ -291,17 +350,29 @@ export component AppWindow inherits Window {
                         filter-games(model, query, group, selected) => {
                             return root.filter-games(model, query, group, selected);
                         }
+                        validate-memory(xms, xmx, allow-empty) => {
+                            return root.validate-memory(xms, xmx, allow-empty);
+                        }
                         instance-name: root.instance-name;
                         instance-separated: root.instance-separated;
                         instance-busy: root.instance-busy;
                         instance-failed: root.instance-failed;
                         instance-mods: root.instance-mods;
+                        instance-content-kind <=> root.instance-content-kind;
                         group-id <=> root.group-id;
                         group-index(id) => { return root.group-index(id); }
                         create-instance(id) => {
                             root.game-request = root.next-request();
                             root.create-instance(root.game-request, id, @tr("Instance {}", "{n}"));
                         }
+                        duplicate-instance(source, pattern) => {
+                            root.game-request = root.next-request();
+                            root.duplicate-instance(root.game-request, source, pattern);
+                        }
+                        import-modpack => { root.import-modpack(); }
+                        open-folder(id, folder) => { root.open-folder(id, folder); }
+                        browse-icon(id) => { root.browse-icon(id); }
+                        load-icon(path) => { return root.load-icon(path); }
                         list-upgrades(id) => {
                             root.game-request = root.next-request();
                             root.list-upgrades(root.game-request, id);
@@ -314,14 +385,17 @@ export component AppWindow inherits Window {
                             root.instance-id = id;
                             root.instance-name = name;
                             root.instance-separated = separated;
+                            root.instance-content-kind = 0;
                             root.instance-mods = [];
                             root.game-step = GameStep.Manage;
                             root.instance-busy = true;
-                            root.instance(id, InstanceOp.Refresh, "");
+                            root.instance(id, 0, InstanceOp.Refresh, "");
                         }
-                        action(op, value) => {
-                            root.instance-busy = true;
-                            root.instance(root.instance-id, op, value);
+                        action(kind, op, value) => {
+                            if op != InstanceOp.OpenFolder {
+                                root.instance-busy = true;
+                            }
+                            root.instance(root.instance-id, kind, op, value);
                         }
                         invalidate => { root.game-request = 0; }
                         clear-cache => { root.clear-game-cache(); }
@@ -390,6 +464,10 @@ export component AppWindow inherits Window {
                     if (side-bar.current-index == 5): java-page := JavaPage {
                         model: java-model;
                         adding <=> root.adding-java;
+                        downloading-java <=> root.downloading-java;
+                        java-download-busy: root.java-download-busy;
+                        java-download-progress: root.java-download-progress;
+                        java-download-status: root.java-download-status;
                         busy: root.java-request != 0;
                         java-path <=> root.java-path;
                         check-version <=> root.check-version;
@@ -409,6 +487,8 @@ export component AppWindow inherits Window {
                             root.java-request = root.next-request();
                             root.add-java(root.java-request, path);
                         }
+                        browse-java => { root.browse-java(); }
+                        download-java(provider, major) => { root.download-java(provider, major); }
                         del-java(index) => { root.del-java(index); }
                     }
 
@@ -418,6 +498,18 @@ export component AppWindow inherits Window {
                         config <=> config;
                         java-combo-model <=> root.java-combo-model;
                         java-index <=> root.java-index;
+                        system-memory-mb: root.system-memory-mb;
+                        recommended-xms: root.recommended-xms;
+                        recommended-xmx: root.recommended-xmx;
+                        update-status: root.update-status;
+                        update-version: root.update-version;
+                        update-url: root.update-url;
+                        validate-memory(xms, xmx, allow-empty) => {
+                            return root.validate-memory(xms, xmx, allow-empty);
+                        }
+                        browse-game-path => { root.browse-game-path(); }
+                        check-update => { root.check-update(); }
+                        open-url(url) => { root.open-resource-page(url); }
                         set-config(config) => { root.set-config(config) }
                         java-selected(index) => { root.java-selected(index) }
                     }

@@ -14,6 +14,7 @@ fn installation(version: &str, separated: bool) -> MCInstallation {
     MCInstallation {
         instance_id: None,
         loader_profile: None,
+        icon: None,
         description: String::new(),
         game_args: Vec::new(),
         game_type: MCType::Release,

@@ -8,6 +8,9 @@ pub struct MCInstallation {
     /// Active loader profile, independent of the stable version group and its data directory.
     pub loader_profile: Option<String>,
 
+    /// 自定义实例图标路径（相对启动器工作目录，如 `instance_icons/<uuid>.png`）
+    pub icon: Option<String>,
+
     /// 备注
     pub description: String,
 
