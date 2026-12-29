@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-29 07:54+0000\n"
+"POT-Creation-Date: 2026-12-29 11:29+0000\n"
 "PO-Revision-Date: 2026-04-10 18:06+0800\n"
 "Last-Translator:  <fmn_tzx@outlook.com>\n"
 "Language-Team: Chinese (simplified) <i18n-zh@googlegroups.com>\n"
@@ -67,48 +67,48 @@ msgctxt "DownloaderPage"
 msgid "Finished"
 msgstr "已完成"
 
-#: pages/games/instance.slint:38 pages/games/instance.slint:49
+#: pages/games/instance.slint:176 pages/games/instance.slint:262
 msgctxt "InstancePage"
 msgid "Mods"
 msgstr "模组"
 
-#: pages/games/instance.slint:38 pages/games/instance.slint:49
+#: pages/games/instance.slint:177 pages/games/instance.slint:262
 msgctxt "InstancePage"
 msgid "Shaderpacks"
 msgstr "光影"
 
-#: pages/games/instance.slint:38 pages/games/instance.slint:49
+#: pages/games/instance.slint:178 pages/games/instance.slint:262
 msgctxt "InstancePage"
 msgid "Resourcepacks"
 msgstr "资源包"
 
-#: pages/games/instance.slint:49
+#: pages/games/instance.slint:175
 msgctxt "InstancePage"
 msgid "Game Directory"
 msgstr "游戏目录"
 
-#: pages/games/instance.slint:49
+#: pages/games/instance.slint:179
 msgctxt "InstancePage"
 msgid "Logs"
 msgstr "日志"
 
-#: pages/games/instance.slint:49
+#: pages/games/instance.slint:180
 msgctxt "InstancePage"
 msgid "Crash Reports"
 msgstr "崩溃报告"
 
-#: pages/games/instance.slint:53
+#: pages/games/instance.slint:282
 msgctxt "InstancePage"
 msgid "Open Folder"
 msgstr "打开文件夹"
 
-#: pages/games/instance.slint:59
+#: pages/games/instance.slint:291
 msgctxt "InstancePage"
 msgid ""
 "These mods are shared. Changes affect all instances using this directory."
 msgstr "这些模组由多个实例共享。修改会影响使用此目录的所有实例。"
 
-#: pages/games/instance.slint:61
+#: pages/games/instance.slint:293
 #, fuzzy
 msgctxt "InstancePage"
 msgid ""
@@ -116,7 +116,7 @@ msgid ""
 "directory."
 msgstr "这些模组由多个实例共享。修改会影响使用此目录的所有实例。"
 
-#: pages/games/instance.slint:62
+#: pages/games/instance.slint:294
 #, fuzzy
 msgctxt "InstancePage"
 msgid ""
@@ -124,62 +124,42 @@ msgid ""
 "directory."
 msgstr "这些模组由多个实例共享。修改会影响使用此目录的所有实例。"
 
-#: pages/games/instance.slint:72
-msgctxt "InstancePage"
-msgid "Mod file"
-msgstr "模组文件"
-
-#: pages/games/instance.slint:73
-msgctxt "InstancePage"
-msgid "Shaderpack"
-msgstr "光影包"
-
-#: pages/games/instance.slint:74
-msgctxt "InstancePage"
-msgid "Resourcepack"
-msgstr "资源包"
-
-#: pages/games/instance.slint:76
-msgctxt "InstancePage"
-msgid "Status"
-msgstr "状态"
-
-#: pages/games/instance.slint:84
+#: pages/games/instance.slint:308 pages/games/instance.slint:339
 msgctxt "InstancePage"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: pages/games/instance.slint:85
+#: pages/games/instance.slint:309 pages/games/instance.slint:340
 msgctxt "InstancePage"
 msgid "Operation failed. Refresh to check the file list."
 msgstr "操作失败，请刷新查看文件列表。"
 
-#: pages/games/instance.slint:86
+#: pages/games/instance.slint:341
 msgctxt "InstancePage"
 msgid "Update complete for the selected mod and its required dependencies."
 msgstr "所选模组及其必需前置的更新已完成。"
 
-#: pages/games/instance.slint:87
+#: pages/games/instance.slint:342
 msgctxt "InstancePage"
 msgid "Required dependencies checked and installed."
 msgstr "已检查并补齐必需前置。"
 
-#: pages/games/instance.slint:89
+#: pages/games/instance.slint:310
 msgctxt "InstancePage"
 msgid "No mods. Use Resources to download mods for this instance."
 msgstr "暂无模组，可前往资源页为该实例下载模组。"
 
-#: pages/games/instance.slint:90
+#: pages/games/instance.slint:311
 msgctxt "InstancePage"
 msgid "No shaderpacks found in this instance."
 msgstr "暂无光影包。"
 
-#: pages/games/instance.slint:91
+#: pages/games/instance.slint:312
 msgctxt "InstancePage"
 msgid "No resourcepacks found in this instance."
 msgstr "暂无资源包。"
 
-#: pages/games/instance.slint:93
+#: pages/games/instance.slint:343
 #, fuzzy
 msgctxt "InstancePage"
 msgid ""
@@ -187,47 +167,48 @@ msgid ""
 "and send file hashes."
 msgstr "更新和安装前置时会将文件哈希值发送至 Modrinth 以识别模组。"
 
-#: pages/games/instance.slint:94
+#: pages/games/instance.slint:344
 msgctxt "InstancePage"
 msgid "Supports .zip files and folders."
 msgstr "支持 .zip 文件和文件夹。"
 
-#: pages/games/instance.slint:99
+#: pages/games/instance.slint:354
 msgctxt "InstancePage"
 msgid "Delete {}?"
 msgstr "确定删除 {} 吗？"
 
-#: pages/games/instance.slint:103
+#: pages/games/instance.slint:359
 msgctxt "InstancePage"
 msgid "Cancel"
 msgstr "取消"
 
-#: pages/games/instance.slint:105 pages/games/instance.slint:126
+#: pages/games/instance.slint:207 pages/games/instance.slint:212
+#: pages/games/instance.slint:207 pages/games/instance.slint:212
 msgctxt "InstancePage"
 msgid "Delete"
 msgstr "删除"
 
-#: pages/games/instance.slint:116
+#: pages/games/instance.slint:277
 msgctxt "InstancePage"
 msgid "Refresh"
 msgstr "刷新"
 
-#: pages/games/instance.slint:121
+#: pages/games/instance.slint:204 pages/games/instance.slint:211
 msgctxt "InstancePage"
 msgid "Disable"
 msgstr "禁用"
 
-#: pages/games/instance.slint:121
+#: pages/games/instance.slint:204 pages/games/instance.slint:211
 msgctxt "InstancePage"
 msgid "Enable"
 msgstr "启用"
 
-#: pages/games/instance.slint:135
+#: pages/games/instance.slint:205
 msgctxt "InstancePage"
 msgid "Update"
 msgstr "更新"
 
-#: pages/games/instance.slint:140
+#: pages/games/instance.slint:206
 msgctxt "InstancePage"
 msgid "Install dependencies"
 msgstr "安装前置"
@@ -422,242 +403,242 @@ msgctxt "JavaPage"
 msgid "Download"
 msgstr "下载"
 
-#: pages/settings.slint:108
+#: pages/settings.slint:110
 msgctxt "SettingsPage"
 msgid "Launcher Settings"
 msgstr "启动器设置"
 
-#: pages/settings.slint:112
+#: pages/settings.slint:114
 msgctxt "SettingsPage"
 msgid "General"
 msgstr "通用"
 
-#: pages/settings.slint:114
+#: pages/settings.slint:116
 msgctxt "SettingsPage"
 msgid "Minecraft Path"
 msgstr "Minecraft路径"
 
-#: pages/settings.slint:124
+#: pages/settings.slint:126
 msgctxt "SettingsPage"
 msgid "Browse"
 msgstr "浏览"
 
-#: pages/settings.slint:130
+#: pages/settings.slint:132
 msgctxt "SettingsPage"
 msgid "Progress Display"
 msgstr "进度显示方式"
 
-#: pages/settings.slint:132
+#: pages/settings.slint:134
 msgctxt "SettingsPage"
 msgid "By Size"
 msgstr "按大小"
 
-#: pages/settings.slint:132
+#: pages/settings.slint:134
 msgctxt "SettingsPage"
 msgid "By Number"
 msgstr "按数量"
 
-#: pages/settings.slint:132
+#: pages/settings.slint:134
 msgctxt "SettingsPage"
 msgid "Both"
 msgstr "均显示"
 
-#: pages/settings.slint:143
+#: pages/settings.slint:145
 msgctxt "SettingsPage"
 msgid "Quit after Launch"
 msgstr "启动后关闭启动器"
 
-#: pages/settings.slint:152
+#: pages/settings.slint:165
 msgctxt "SettingsPage"
 msgid "Downloading Settings"
 msgstr "下载设置"
 
-#: pages/settings.slint:155
+#: pages/settings.slint:168
 msgctxt "SettingsPage"
 msgid "Mirror Preset"
 msgstr "镜像预设"
 
-#: pages/settings.slint:157
+#: pages/settings.slint:170
 msgctxt "SettingsPage"
 msgid "Official"
 msgstr "官方源"
 
-#: pages/settings.slint:157
+#: pages/settings.slint:170
 msgctxt "SettingsPage"
 msgid "Custom"
 msgstr "自定义"
 
-#: pages/settings.slint:166
+#: pages/settings.slint:179
 msgctxt "SettingsPage"
 msgid "Concurrency"
 msgstr "并发数"
 
-#: pages/settings.slint:174
+#: pages/settings.slint:187
 msgctxt "SettingsPage"
 msgid "Proxy"
 msgstr "代理"
 
-#: pages/settings.slint:177
+#: pages/settings.slint:190
 msgctxt "SettingsPage"
 msgid "http://127.0.0.1:7890 or socks5://127.0.0.1:1080"
 msgstr "http://127.0.0.1:7890 或 socks5://127.0.0.1:1080"
 
-#: pages/settings.slint:183
+#: pages/settings.slint:196
 msgctxt "SettingsPage"
 msgid "Assets Source"
 msgstr "Assets下载源"
 
-#: pages/settings.slint:191
+#: pages/settings.slint:204
 msgctxt "SettingsPage"
 msgid "Libraries Source"
 msgstr "Libraries下载源"
 
-#: pages/settings.slint:199
+#: pages/settings.slint:212
 msgctxt "SettingsPage"
 msgid "Minecraft Source"
 msgstr "Minecraft下载源"
 
-#: pages/settings.slint:207
+#: pages/settings.slint:220
 msgctxt "SettingsPage"
 msgid "Fabric Source"
 msgstr "Fabric下载源"
 
-#: pages/settings.slint:215
+#: pages/settings.slint:228
 msgctxt "SettingsPage"
 msgid "Forge Source"
 msgstr "Forge下载源"
 
-#: pages/settings.slint:223
+#: pages/settings.slint:236
 msgctxt "SettingsPage"
 msgid "NeoForge Source"
 msgstr "NeoForge 下载源"
 
-#: pages/settings.slint:236 pages/settings.slint:240
+#: pages/settings.slint:249 pages/settings.slint:253
 msgctxt "SettingsPage"
 msgid "Default Minecraft Settings"
 msgstr "Minecraft默认配置"
 
-#: pages/settings.slint:243
+#: pages/settings.slint:256
 msgctxt "SettingsPage"
 msgid "Java version"
 msgstr "Java版本"
 
-#: pages/settings.slint:252
+#: pages/settings.slint:265
 msgctxt "SettingsPage"
 msgid "Wrapper"
 msgstr "封装器"
 
-#: pages/settings.slint:260
+#: pages/settings.slint:273
 msgctxt "SettingsPage"
 msgid "Minimum Memory"
 msgstr "最小分配内存"
 
-#: pages/settings.slint:263
+#: pages/settings.slint:276
 msgctxt "SettingsPage"
 msgid "e.g. 1G or 512M"
 msgstr "例如 1G 或 512M"
 
-#: pages/settings.slint:269
+#: pages/settings.slint:282
 msgctxt "SettingsPage"
 msgid "Maximum Memory"
 msgstr "最大分配内存"
 
-#: pages/settings.slint:272
+#: pages/settings.slint:285
 msgctxt "SettingsPage"
 msgid "e.g. 2G or 4096M"
 msgstr "例如 2G 或 4096M"
 
-#: pages/settings.slint:281
+#: pages/settings.slint:294
 msgctxt "SettingsPage"
 msgid "Invalid minimum memory format (use e.g. 512M or 1G)."
 msgstr "最小内存格式无效（例如 512M 或 1G）。"
 
-#: pages/settings.slint:282
+#: pages/settings.slint:295
 msgctxt "SettingsPage"
 msgid "Invalid maximum memory format (use e.g. 2G or 4096M)."
 msgstr "最大内存格式无效（例如 2G 或 4096M）。"
 
-#: pages/settings.slint:283
+#: pages/settings.slint:296
 msgctxt "SettingsPage"
 msgid "Minimum memory must not exceed maximum memory."
 msgstr "最小内存不能大于最大内存。"
 
-#: pages/settings.slint:291
+#: pages/settings.slint:304
 msgctxt "SettingsPage"
 msgid "System RAM: {} MiB (recommended: {} / {})"
 msgstr "系统内存：{} MiB（推荐：{} / {}）"
 
-#: pages/settings.slint:294
+#: pages/settings.slint:307
 msgctxt "SettingsPage"
 msgid "Apply Recommended"
 msgstr "应用推荐值"
 
-#: pages/settings.slint:304
+#: pages/settings.slint:317
 msgctxt "SettingsPage"
 msgid "Window Height"
 msgstr "窗口高度"
 
-#: pages/settings.slint:312
+#: pages/settings.slint:325
 msgctxt "SettingsPage"
 msgid "Window Width"
 msgstr "窗口宽度"
 
-#: pages/settings.slint:325
+#: pages/settings.slint:338
 msgctxt "SettingsPage"
 msgid "About"
 msgstr "关于"
 
-#: pages/settings.slint:343
+#: pages/settings.slint:356
 msgctxt "SettingsPage"
 msgid "Version: "
 msgstr "版本："
 
-#: pages/settings.slint:350
+#: pages/settings.slint:363
 msgctxt "SettingsPage"
 msgid "Checking for updates..."
 msgstr "正在检查更新..."
 
-#: pages/settings.slint:351
+#: pages/settings.slint:364
 msgctxt "SettingsPage"
 msgid "You are up to date."
 msgstr "已是最新版本。"
 
-#: pages/settings.slint:352
+#: pages/settings.slint:365
 msgctxt "SettingsPage"
 msgid "Update available: {}"
 msgstr "发现新版本：{}"
 
-#: pages/settings.slint:353
+#: pages/settings.slint:366
 msgctxt "SettingsPage"
 msgid "Failed to check for updates."
 msgstr "检查更新失败。"
 
-#: pages/settings.slint:357
+#: pages/settings.slint:370
 msgctxt "SettingsPage"
 msgid "Check for Updates"
 msgstr "检查更新"
 
-#: pages/settings.slint:362
+#: pages/settings.slint:375
 msgctxt "SettingsPage"
 msgid "Open Release Page"
 msgstr "打开发布页"
 
-#: pages/settings.slint:366
+#: pages/settings.slint:379
 msgctxt "SettingsPage"
 msgid "GitHub Repository: "
 msgstr "GitHub仓库："
 
-#: pages/settings.slint:367
+#: pages/settings.slint:380
 msgctxt "SettingsPage"
 msgid "Developers: "
 msgstr "开发者："
 
-#: pages/settings.slint:368
+#: pages/settings.slint:381
 msgctxt "SettingsPage"
 msgid "License: "
 msgstr "许可证："
 
-#: pages/settings.slint:370
+#: pages/settings.slint:383
 msgctxt "SettingsPage"
 msgid "Credits:\n"
 msgstr "鸣谢：\n"
@@ -708,7 +689,7 @@ msgid "UUID"
 msgstr "UUID"
 
 #: pages/accounts/accounts.slint:175 pages/accounts/accounts.slint:183
-#: pages/accounts/accounts.slint:206
+#: pages/accounts/accounts.slint:175 pages/accounts/accounts.slint:183 pages/accounts/accounts.slint:206
 msgctxt "AccountsPage"
 msgid "Token"
 msgstr "Token"
@@ -865,47 +846,42 @@ msgctxt "VersionTable"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: pages/games.slint:120
+#: pages/games.slint:268
 msgctxt "GamesPage"
 msgid "{} ({} {})"
 msgstr "{}（{} {}）"
 
-#: pages/games.slint:164
+#: pages/games.slint:312
 msgctxt "GamesPage"
 msgid "Search games"
 msgstr "搜索游戏"
 
-#: pages/games.slint:167
+#: pages/games.slint:315
 msgctxt "GamesPage"
 msgid "Import Modpack"
 msgstr "导入整合包"
 
-#: pages/games.slint:171 pages/games.slint:267 pages/games.slint:486
+#: pages/games.slint:319 pages/games.slint:407 pages/games.slint:597
 msgctxt "GamesPage"
 msgid "Add"
 msgstr "添加"
 
-#: pages/games.slint:220
+#: pages/games.slint:360
 msgctxt "GamesPage"
 msgid "Delete version"
 msgstr "删除版本"
 
-#: pages/games.slint:225 pages/games.slint:335
+#: pages/games.slint:365 pages/games.slint:446
 msgctxt "GamesPage"
 msgid "Switch loader"
 msgstr "切换加载器"
 
-#: pages/games.slint:243 pages/games.slint:454 pages/games.slint:460
+#: pages/games.slint:565 pages/games.slint:571
 msgctxt "GamesPage"
 msgid "Instance name"
 msgstr "实例名称"
 
-#: pages/games.slint:244
-msgctxt "GamesPage"
-msgid "Description"
-msgstr "备注"
-
-#: pages/games.slint:253
+#: pages/games.slint:400
 msgctxt "GamesPage"
 msgid ""
 "Isolation is disabled. Enable it in the default instance’s settings to add "
@@ -913,149 +889,145 @@ msgid ""
 msgstr ""
 "版本隔离已关闭，其他实例已暂停使用，数据仍保留。可编辑默认实例重新开启隔离。"
 
-#: pages/games.slint:259
+#: pages/games.slint:212
 msgctxt "GamesPage"
 msgid "Open Folder"
 msgstr "打开文件夹"
 
-#: pages/games.slint:272
+#: pages/games.slint:211
 msgctxt "GamesPage"
 msgid "Duplicate"
 msgstr "复制"
 
-#: pages/games.slint:277
+#: pages/games.slint:232
 msgctxt "GamesPage"
 msgid "{} Copy {}"
 msgstr "{} 副本 {}"
 
-#: pages/games.slint:282
+#: pages/games.slint:210
 msgctxt "GamesPage"
 msgid "Edit"
 msgstr "编辑"
 
-#: pages/games.slint:294
-msgctxt "GamesPage"
-msgid "Manage"
-msgstr "管理"
-
-#: pages/games.slint:310
+#: pages/games.slint:421
 msgctxt "GamesPage"
 msgid "Switch loader for {}"
 msgstr "为 {} 切换加载器"
 
-#: pages/games.slint:319
+#: pages/games.slint:430
 msgctxt "GamesPage"
 msgid ""
 "The selected loader will be installed for all instances of this version. "
 "Mods and saves are kept."
 msgstr "所选加载器将自动安装并应用于此版本的所有实例，模组和存档将保留。"
 
-#: pages/games.slint:323 pages/games.slint:384 pages/games.slint:405
+#: pages/games.slint:434 pages/games.slint:495 pages/games.slint:516
+#: pages/games.slint:434 pages/games.slint:495 pages/games.slint:516
 msgctxt "GamesPage"
 msgid "Version"
 msgstr "版本"
 
-#: pages/games.slint:326 pages/games.slint:387 pages/games.slint:410
+#: pages/games.slint:437 pages/games.slint:498 pages/games.slint:521
 msgctxt "GamesPage"
 msgid "No versions available"
 msgstr "暂无可用版本"
 
-#: pages/games.slint:331 pages/games.slint:418
+#: pages/games.slint:442 pages/games.slint:529
 msgctxt "GamesPage"
 msgid "Retry"
 msgstr "重试"
 
-#: pages/games.slint:367
+#: pages/games.slint:478
 msgctxt "GamesPage"
 msgid "Add a Game"
 msgstr "添加游戏"
 
-#: pages/games.slint:377
+#: pages/games.slint:488
 msgctxt "GamesPage"
 msgid "Minecraft Version"
 msgstr "Minecraft 版本"
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "All"
 msgstr "全部"
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "Release"
 msgstr "稳定版"
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "Snapshot"
 msgstr "快照版"
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "Old Alpha"
 msgstr "远古 Alpha 版"
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "Old Beta"
 msgstr "远古 Beta 版"
 
-#: pages/games.slint:384
+#: pages/games.slint:495
 msgctxt "GamesPage"
 msgid "Type"
 msgstr "类型"
 
-#: pages/games.slint:396
+#: pages/games.slint:507
 msgctxt "GamesPage"
 msgid "Mod Loader"
 msgstr "模组加载器"
 
-#: pages/games.slint:399
+#: pages/games.slint:510
 msgctxt "GamesPage"
 msgid "None"
 msgstr "无"
 
-#: pages/games.slint:405
+#: pages/games.slint:516
 msgctxt "GamesPage"
 msgid "Modified"
 msgstr "修改日期"
 
-#: pages/games.slint:409
+#: pages/games.slint:520
 msgctxt "GamesPage"
 msgid "Select a Minecraft version first"
 msgstr "请先选择 Minecraft 版本"
 
-#: pages/games.slint:410
+#: pages/games.slint:521
 msgctxt "GamesPage"
 msgid "Vanilla Minecraft"
 msgstr "原版 Minecraft"
 
-#: pages/games.slint:425
+#: pages/games.slint:536
 msgctxt "GamesPage"
 msgid "Next"
 msgstr "下一步"
 
-#: pages/games.slint:442
+#: pages/games.slint:553
 msgctxt "GamesPage"
 msgid "Edit {}"
 msgstr "编辑 {}"
 
-#: pages/games.slint:443
+#: pages/games.slint:554
 msgctxt "GamesPage"
 msgid "Add {}"
 msgstr "添加 {}"
 
-#: pages/games.slint:472
+#: pages/games.slint:583
 msgctxt "GamesPage"
 msgid "Loading..."
 msgstr "加载中..."
 
-#: pages/games.slint:480
+#: pages/games.slint:591
 msgctxt "GamesPage"
 msgid "Delete instance"
 msgstr "删除实例"
 
-#: pages/games.slint:486
+#: pages/games.slint:597
 msgctxt "GamesPage"
 msgid "Save"
 msgstr "保存"
@@ -1186,42 +1158,37 @@ msgctxt "ResourcesPage"
 msgid "Download"
 msgstr "下载"
 
-#: pages/home.slint:48
+#: pages/home.slint:46
 msgctxt "HomePage"
 msgid "Downloading"
 msgstr "下载中"
 
-#: pages/home.slint:52
+#: pages/home.slint:50
 msgctxt "HomePage"
 msgid "Launching"
 msgstr "启动中"
 
-#: pages/home.slint:56
+#: pages/home.slint:54
 msgctxt "HomePage"
 msgid "Logging in"
 msgstr "登录中"
 
-#: pages/home.slint:60
+#: pages/home.slint:58
 msgctxt "HomePage"
 msgid "Running"
 msgstr "运行中"
 
-#: pages/home.slint:99
+#: pages/home.slint:97
 msgctxt "HomePage"
 msgid "Game is running"
 msgstr "游戏运行中"
 
-#: pages/home.slint:103
-msgctxt "HomePage"
-msgid "Logs"
-msgstr "日志"
-
-#: pages/home.slint:109
+#: pages/home.slint:101
 msgctxt "HomePage"
 msgid "Stop"
 msgstr "停止"
 
-#: pages/home.slint:109
+#: pages/home.slint:101
 msgctxt "HomePage"
 msgid "Start"
 msgstr "启动"
@@ -1303,7 +1270,7 @@ msgctxt "AppWindow"
 msgid "Java"
 msgstr "Java"
 
-#: app-window.slint:366
+#: app-window.slint:364
 msgctxt "AppWindow"
 msgid "Instance {}"
 msgstr "实例 {}"
@@ -1598,6 +1565,7 @@ msgid "Download Java"
 msgstr "下载 Java"
 
 #: dialogs/game/forge-download-dialog.slint:5
+#: dialogs/game/forge-download-dialog.slint:5
 msgctxt "ForgeDownloadDialog"
 msgid "Installing Mod Loader"
 msgstr "正在安装模组加载器"
@@ -1671,6 +1639,91 @@ msgstr "导出"
 msgctxt "GameLogDialog"
 msgid "{} / {} lines"
 msgstr "{} / {} 行"
+
+#: pages/games/instance.slint:13
+msgctxt "FileRow"
+msgid "Click to enable or disable"
+msgstr "点击启用或禁用"
+
+#: pages/games/instance.slint:99
+msgctxt "FileRow"
+msgid "Toggle {}"
+msgstr "切换 {}"
+
+#: pages/games/instance.slint:133
+msgctxt "FileRow"
+msgid "More file actions for {}"
+msgstr "{} 的更多文件操作"
+
+#: pages/games/instance.slint:271
+msgctxt "InstancePage"
+msgid "{} items"
+msgstr "{} 个项目"
+
+#: pages/games/instance.slint:283
+msgctxt "InstancePage"
+msgid "Choose a game, mod, shader, resource, log, or crash report folder"
+msgstr "选择要打开的游戏、模组、光影、资源包、日志或崩溃报告目录"
+
+#: pages/games/instance.slint:327
+msgctxt "InstancePage"
+msgid "Update, install dependencies, toggle, or delete this file"
+msgstr "更新、安装前置、启用/禁用或删除此文件"
+
+#: pages/games/instance.slint:328
+msgctxt "InstancePage"
+msgid "Toggle or delete this file"
+msgstr "启用/禁用或删除此文件"
+
+#: pages/games.slint:137
+msgctxt "InstanceRow"
+msgid "Manage"
+msgstr "管理"
+
+#: pages/games.slint:138
+msgctxt "InstanceRow"
+msgid "Manage {}"
+msgstr "管理 {}"
+
+#: pages/games.slint:147
+msgctxt "InstanceRow"
+msgid "More instance actions for {}"
+msgstr "{} 的更多实例操作"
+
+#: pages/games.slint:148
+msgctxt "InstanceRow"
+msgid "Edit, duplicate, or open folder"
+msgstr "编辑、复制或打开目录"
+
+#: pages/settings.slint:151
+msgctxt "SettingsPage"
+msgid "Game Logs"
+msgstr "游戏日志"
+
+#: pages/settings.slint:155
+msgctxt "SettingsPage"
+msgid "Open Logs"
+msgstr "打开日志"
+
+#~ msgctxt "InstancePage"
+#~ msgid "Mod file"
+#~ msgstr "模组文件"
+
+#~ msgctxt "InstancePage"
+#~ msgid "Shaderpack"
+#~ msgstr "光影包"
+
+#~ msgctxt "InstancePage"
+#~ msgid "Resourcepack"
+#~ msgstr "资源包"
+
+#~ msgctxt "InstancePage"
+#~ msgid "Status"
+#~ msgstr "状态"
+
+#~ msgctxt "GamesPage"
+#~ msgid "Description"
+#~ msgstr "备注"
 
 #~ msgctxt "AskDialog"
 #~ msgid ""

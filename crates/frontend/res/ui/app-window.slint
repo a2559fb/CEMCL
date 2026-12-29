@@ -327,11 +327,9 @@ export component AppWindow inherits Window {
                         progress-current: root.progress-current;
                         progress-total: root.progress-total;
                         progress-mode: root.config.general.progress-mode;
-                        has-game-logs: root.has-game-logs;
                         current-index-changed(index) => { switch-ver(index) }
                         start(index) => { start(root.acc-index, index) }
                         stop => { root.stop-game() }
-                        open-game-logs => { root.open-game-logs() }
                     }
 
                     if (side-bar.current-index == 2): games-page := GamesPage {
@@ -504,12 +502,14 @@ export component AppWindow inherits Window {
                         update-status: root.update-status;
                         update-version: root.update-version;
                         update-url: root.update-url;
+                        has-game-logs: root.has-game-logs;
                         validate-memory(xms, xmx, allow-empty) => {
                             return root.validate-memory(xms, xmx, allow-empty);
                         }
                         browse-game-path => { root.browse-game-path(); }
                         check-update => { root.check-update(); }
                         open-url(url) => { root.open-resource-page(url); }
+                        open-game-logs => { root.open-game-logs(); }
                         set-config(config) => { root.set-config(config) }
                         java-selected(index) => { root.java-selected(index) }
                     }

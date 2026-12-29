@@ -1,7 +1,158 @@
-import { Button, ComboBox, StandardTableView, StyleMetrics } from "std-widgets.slint";
-import { HorizontalSpacing, PageHeader } from "../../components/components.slint";
+import { Button, ComboBox, ListView, Palette, StyleMetrics } from "std-widgets.slint";
+import { HorizontalSpacing, MenuAction, MenuButton, MenuDropdown, MenuPopup, PageHeader } from "../../components/components.slint";
 
 export enum InstanceOp { Refresh, Toggle, Delete, Update, Dependencies, OpenFolder }
+
+component FileRow inherits Rectangle {
+    in property <string> name;
+    in property <string> status;
+    in property <bool> enabled;
+    in property <bool> selected;
+    in property <bool> actions-enabled;
+    in property <string> menu-tip;
+    in property <string> toggle-tip: @tr("Click to enable or disable");
+    in property <[MenuAction]> actions;
+    callback select();
+    callback action(string);
+
+    private property <length> menu-x: 0px;
+    private property <length> menu-y: 0px;
+
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.select(); }
+
+    horizontal-stretch: 1;
+    height: card.height + StyleMetrics.layout-spacing;
+    background: transparent;
+
+    card := Rectangle {
+        width: 100%;
+        height: content.preferred-height;
+        background: root.selected ? Palette.alternate-background : Palette.control-background;
+        border-radius: 8px;
+        border-width: root.selected ? 1px : 0px;
+        border-color: Palette.accent-background;
+
+        content := HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 4px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: StyleMetrics.layout-spacing;
+
+            hit-area := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                background: transparent;
+
+                Text {
+                    x: 0px;
+                    width: 100%;
+                    height: 100%;
+                    text: root.name;
+                    font-weight: root.selected ? 700 : 400;
+                    opacity: root.enabled ? 1 : 0.6;
+                    overflow: elide;
+                    horizontal-alignment: left;
+                    vertical-alignment: center;
+                }
+
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.select(); }
+                    pointer-event(event) => {
+                        if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                            root.open-menu-at(
+                                touch.absolute-position.x - root.absolute-position.x + touch.mouse-x,
+                                touch.absolute-position.y - root.absolute-position.y + touch.mouse-y
+                            );
+                        }
+                    }
+                }
+
+                states [
+                    hover when touch.has-hover: { hit-area.background: Palette.alternate-background.with-alpha(0.45); }
+                    pressed when touch.pressed: { hit-area.opacity: 0.75; }
+                ]
+            }
+
+            status-control := Rectangle {
+                height: 28px;
+                width: status-text.preferred-width + 54px;
+                border-radius: 14px;
+                background: Palette.alternate-background;
+
+                toggle-main := Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width - 26px;
+                    height: 100%;
+                    border-radius: 14px;
+                    background: toggle-touch.pressed
+                        ? Palette.background.with-alpha(0.65)
+                        : toggle-touch.has-hover ? Palette.background.with-alpha(0.85) : transparent;
+                    opacity: root.actions-enabled ? 1 : 0.55;
+
+                    accessible-role: button;
+                    accessible-enabled: root.actions-enabled;
+                    accessible-label: @tr("Toggle {}", root.name);
+                    accessible-action-default => {
+                        if (root.actions-enabled) { root.action("toggle"); }
+                    }
+
+                    status-text := Text {
+                        x: 10px;
+                        y: 0px;
+                        height: 100%;
+                        text: root.status;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        color: root.enabled ? Palette.accent-background : Palette.foreground;
+                        opacity: root.enabled ? 1 : 0.65;
+                    }
+
+                    toggle-touch := TouchArea {
+                        enabled: root.actions-enabled;
+                        mouse-cursor: pointer;
+                        clicked => { root.action("toggle"); }
+                    }
+
+                    Tooltip {
+                        text: @markdown("\{root.toggle-tip}");
+                    }
+                }
+
+                MenuDropdown {
+                    x: parent.width - 26px;
+                    y: (parent.height - self.height) / 2;
+                    width: 24px;
+                    height: 24px;
+                    radius: 12px;
+                    hover-background: Palette.background;
+                    label: @tr("More file actions for {}", root.name);
+                    tip: root.menu-tip;
+                    actions: root.actions;
+                    enabled: root.actions-enabled;
+                    chosen(id) => { root.action(id); }
+                }
+            }
+        }
+    }
+
+    function open-menu-at(x: length, y: length) {
+        root.menu-x = min(max(x, 0px), max(0px, root.width - 176px));
+        root.menu-y = y;
+        menu.show();
+    }
+
+    menu := MenuPopup {
+        x: root.menu-x;
+        y: root.menu-y;
+        actions: root.actions;
+        chosen(id) => { root.action(id); }
+    }
+}
 
 export component InstancePage inherits VerticalLayout {
     in property <string> instance-name;
@@ -9,21 +160,90 @@ export component InstancePage inherits VerticalLayout {
     in property <bool> busy;
     in property <bool> failed;
     in-out property <int> content-kind: 0; // 0 = Mods, 1 = Shaderpacks, 2 = Resourcepacks
-    private property <int> folder-index: 0;
-    private property <InstanceOp> last-op;
     in property <[[StandardListViewItem]]> files;
     callback action(int, InstanceOp, string);
     callback back();
-    private property <bool> selected: !busy && mods.current-row >= 0 && mods.current-row < files.length;
-    private property <string> file: selected ? files[mods.current-row][0].text : "";
+
+    private property <int> selected-row: -1;
+    private property <InstanceOp> last-op;
+    private property <bool> has-selection: root.selected-row >= 0 && root.selected-row < root.files.length;
+    private property <bool> selected: !root.busy && root.has-selection;
+    private property <string> file: root.selected ? root.files[root.selected-row][0].text : "";
     private property <string> pending-delete;
-    private property <bool> idle: !busy && pending-delete == "";
+    private property <bool> idle: !root.busy && root.pending-delete == "";
+    private property <[MenuAction]> folder-actions: [
+        { id: "open-0", title: @tr("Game Directory"), enabled: true, checkable: false, checked: false },
+        { id: "open-1", title: @tr("Mods"), enabled: true, checkable: false, checked: false },
+        { id: "open-2", title: @tr("Shaderpacks"), enabled: true, checkable: false, checked: false },
+        { id: "open-3", title: @tr("Resourcepacks"), enabled: true, checkable: false, checked: false },
+        { id: "open-4", title: @tr("Logs"), enabled: true, checkable: false, checked: false },
+        { id: "open-5", title: @tr("Crash Reports"), enabled: true, checkable: false, checked: false }
+    ];
 
     function submit(op: InstanceOp, value: string) {
         root.pending-delete = "";
         root.last-op = op;
-        mods.current-row = -1;
+        root.selected-row = -1;
         root.action(root.content-kind, op, value);
+    }
+
+    function select-file(index: int) {
+        if index >= 0 && index < root.files.length {
+            root.pending-delete = "";
+            root.selected-row = index;
+        }
+    }
+
+    function file-actions(index: int) -> [MenuAction] {
+        if index < 0 || index >= root.files.length {
+            return [];
+        }
+        let active = root.files[index][2].text == "1";
+        if root.content-kind == 0 {
+            return [
+                { id: "toggle", title: active ? @tr("Disable") : @tr("Enable"), enabled: root.idle, checkable: false, checked: false },
+                { id: "update", title: @tr("Update"), enabled: root.idle, checkable: false, checked: false },
+                { id: "dependencies", title: @tr("Install dependencies"), enabled: root.idle, checkable: false, checked: false },
+                { id: "delete", title: @tr("Delete"), enabled: root.idle, checkable: false, checked: false }
+            ];
+        }
+        return [
+            { id: "toggle", title: active ? @tr("Disable") : @tr("Enable"), enabled: root.idle, checkable: false, checked: false },
+            { id: "delete", title: @tr("Delete"), enabled: root.idle, checkable: false, checked: false }
+        ];
+    }
+
+    function handle-file-action(id: string, index: int) {
+        if index < 0 || index >= root.files.length || !root.idle {
+            return;
+        }
+        root.select-file(index);
+        let name = root.files[index][0].text;
+        if id == "toggle" {
+            root.submit(InstanceOp.Toggle, name);
+        } else if id == "update" {
+            root.submit(InstanceOp.Update, name);
+        } else if id == "dependencies" {
+            root.submit(InstanceOp.Dependencies, name);
+        } else if id == "delete" {
+            root.pending-delete = name;
+        }
+    }
+
+    function handle-folder-action(id: string) {
+        if id == "open-0" {
+            root.action(root.content-kind, InstanceOp.OpenFolder, "0");
+        } else if id == "open-1" {
+            root.action(root.content-kind, InstanceOp.OpenFolder, "1");
+        } else if id == "open-2" {
+            root.action(root.content-kind, InstanceOp.OpenFolder, "2");
+        } else if id == "open-3" {
+            root.action(root.content-kind, InstanceOp.OpenFolder, "3");
+        } else if id == "open-4" {
+            root.action(root.content-kind, InstanceOp.OpenFolder, "4");
+        } else if id == "open-5" {
+            root.action(root.content-kind, InstanceOp.OpenFolder, "5");
+        }
     }
 
     spacing: StyleMetrics.layout-spacing;
@@ -31,10 +251,14 @@ export component InstancePage inherits VerticalLayout {
         title: root.instance-name;
         back => { root.back(); }
     }
+
     HorizontalLayout {
         spacing: StyleMetrics.layout-spacing;
         category-box := ComboBox {
             min-width: 140px;
+            preferred-width: 180px;
+            max-width: 220px;
+            horizontal-stretch: 0;
             model: [@tr("Mods"), @tr("Shaderpacks"), @tr("Resourcepacks")];
             current-index <=> root.content-kind;
             enabled: root.idle;
@@ -43,17 +267,25 @@ export component InstancePage inherits VerticalLayout {
                 root.submit(InstanceOp.Refresh, "");
             }
         }
-        HorizontalSpacing {}
-        folder-box := ComboBox {
-            min-width: 140px;
-            model: [@tr("Game Directory"), @tr("Mods"), @tr("Shaderpacks"), @tr("Resourcepacks"), @tr("Logs"), @tr("Crash Reports")];
-            current-index <=> root.folder-index;
+        Text {
+            text: @tr("{} items", root.files.length);
+            opacity: 0.65;
+            vertical-alignment: center;
         }
+        HorizontalSpacing {}
         Button {
+            text: @tr("Refresh");
+            enabled: root.idle;
+            clicked => { root.submit(InstanceOp.Refresh, ""); }
+        }
+        MenuButton {
             text: @tr("Open Folder");
-            clicked => { root.action(root.content-kind, InstanceOp.OpenFolder, "" + root.folder-index); }
+            tip: @tr("Choose a game, mod, shader, resource, log, or crash report folder");
+            actions: root.folder-actions;
+            chosen(id) => { root.handle-folder-action(id); }
         }
     }
+
     if !root.separated: Text {
         text: root.content-kind == 0
             ? @tr("These mods are shared. Changes affect all instances using this directory.")
@@ -62,84 +294,73 @@ export component InstancePage inherits VerticalLayout {
             : @tr("These resourcepacks are shared. Changes affect all instances using this directory.");
         wrap: word-wrap;
     }
-    mods := StandardTableView {
+
+    if root.files.length == 0: Rectangle {
+        vertical-stretch: 1;
+        min-height: 80px;
+        background: transparent;
+        Text {
+            width: 100%;
+            height: 100%;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            text: root.busy ? @tr("Loading...")
+                : root.failed ? @tr("Operation failed. Refresh to check the file list.")
+                : root.content-kind == 0 ? @tr("No mods. Use Resources to download mods for this instance.")
+                : root.content-kind == 1 ? @tr("No shaderpacks found in this instance.")
+                : @tr("No resourcepacks found in this instance.");
+        }
+    }
+
+    if root.files.length > 0: ListView {
         min-width: 0px;
         min-height: 0px;
         vertical-stretch: 1;
-        current-row: -1;
-        columns: [
-            {
-                title: root.content-kind == 0 ? @tr("Mod file")
-                    : root.content-kind == 1 ? @tr("Shaderpack")
-                    : @tr("Resourcepack")
-            },
-            { title: @tr("Status"), width: 110px }
-        ];
-        rows: root.files;
-        current-row-changed(row) => { root.pending-delete = ""; }
+        for item[i] in root.files: FileRow {
+            name: item[0].text;
+            status: item[1].text;
+            enabled: item[2].text == "1";
+            selected: root.selected-row == i;
+            actions-enabled: root.idle;
+            menu-tip: root.content-kind == 0
+                ? @tr("Update, install dependencies, toggle, or delete this file")
+                : @tr("Toggle or delete this file");
+            actions: root.file-actions(i);
+            select => { root.select-file(i); }
+            action(id) => { root.handle-file-action(id, i); }
+        }
     }
-    Text {
+
+    if root.files.length > 0 && root.pending-delete == "": Text {
         horizontal-alignment: center;
         wrap: word-wrap;
+        opacity: 0.7;
         text: root.busy ? @tr("Loading...")
             : root.failed ? @tr("Operation failed. Refresh to check the file list.")
             : root.content-kind == 0 && root.last-op == InstanceOp.Update ? @tr("Update complete for the selected mod and its required dependencies.")
             : root.content-kind == 0 && root.last-op == InstanceOp.Dependencies ? @tr("Required dependencies checked and installed.")
-            : root.files.length == 0 ? (
-                root.content-kind == 0 ? @tr("No mods. Use Resources to download mods for this instance.")
-                : root.content-kind == 1 ? @tr("No shaderpacks found in this instance.")
-                : @tr("No resourcepacks found in this instance.")
-            )
             : root.content-kind == 0 ? @tr("Updates use Modrinth; dependencies check Modrinth with CurseForge fallback and send file hashes.")
             : @tr("Supports .zip files and folders.");
     }
-    if root.pending-delete != "": HorizontalLayout {
-        spacing: StyleMetrics.layout-spacing;
-        Text {
-            text: @tr("Delete {}?", root.pending-delete);
-            wrap: word-wrap;
-            horizontal-stretch: 1;
-        }
-        Button { text: @tr("Cancel"); clicked => { root.pending-delete = ""; } }
-        Button {
-            text: @tr("Delete");
-            enabled: root.selected && root.file == root.pending-delete;
-            clicked => { root.submit(InstanceOp.Delete, root.pending-delete); }
-        }
-    }
-    if root.pending-delete == "": VerticalLayout {
-        spacing: StyleMetrics.layout-spacing;
+
+    if root.pending-delete != "": Rectangle {
+        background: Palette.alternate-background;
+        border-radius: 8px;
         HorizontalLayout {
-            alignment: end;
+            padding: 8px;
             spacing: StyleMetrics.layout-spacing;
-            Button {
-                text: @tr("Refresh");
-                enabled: root.idle;
-                clicked => { root.submit(InstanceOp.Refresh, ""); }
+            Text {
+                text: @tr("Delete {}?", root.pending-delete);
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
             }
-            Button {
-                text: root.selected && root.files[mods.current-row][2].text == "1" ? @tr("Disable") : @tr("Enable");
-                enabled: root.selected;
-                clicked => { root.submit(InstanceOp.Toggle, root.file); }
-            }
+            Button { text: @tr("Cancel"); clicked => { root.pending-delete = ""; } }
             Button {
                 text: @tr("Delete");
-                enabled: root.selected;
-                clicked => { root.pending-delete = root.file; }
-            }
-        }
-        if root.content-kind == 0: HorizontalLayout {
-            alignment: end;
-            spacing: StyleMetrics.layout-spacing;
-            Button {
-                text: @tr("Update");
-                enabled: root.selected;
-                clicked => { root.submit(InstanceOp.Update, root.file); }
-            }
-            Button {
-                text: @tr("Install dependencies");
-                enabled: root.selected;
-                clicked => { root.submit(InstanceOp.Dependencies, root.file); }
+                enabled: root.selected && root.file == root.pending-delete;
+                clicked => { root.submit(InstanceOp.Delete, root.pending-delete); }
             }
         }
     }

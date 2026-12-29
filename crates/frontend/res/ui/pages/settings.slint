@@ -50,6 +50,7 @@ export component SettingsPage inherits VerticalBox {
 
     // Launcher Settings
     in-out property <Config> config;
+    in property <bool> has-game-logs: false;
 
     // Java selector (separate from config)
     in-out property <[string]> java-combo-model;
@@ -60,6 +61,7 @@ export component SettingsPage inherits VerticalBox {
     callback browse-game-path();
     callback check-update();
     callback open-url(string);
+    callback open-game-logs();
 
     private property <int> memory-error: root.validate-memory(config.mc.xms, config.mc.xmx, false);
 
@@ -143,6 +145,17 @@ export component SettingsPage inherits VerticalBox {
                             text: @tr("Quit after Launch");
                             checked <=> config.general.close-after-launch;
                             toggled => { set-config(root.config); }
+                        }
+                    }
+                    Row {
+                        MyText { text: @tr("Game Logs"); }
+                        HorizontalLayout {
+                            alignment: end;
+                            Button {
+                                text: @tr("Open Logs");
+                                enabled: root.has-game-logs;
+                                clicked => { root.open-game-logs(); }
+                            }
                         }
                     }
                 }

@@ -1,5 +1,5 @@
 import { Button, ComboBox, LineEdit, ListView, Palette, StandardTableView, StyleMetrics, VerticalBox } from "std-widgets.slint";
-import { AnimatedPage, HorizontalSpacing, PageHeader, SubTitle } from "../components/components.slint";
+import { AnimatedPage, HorizontalSpacing, MenuAction, MenuDropdown, MenuPopup, PageHeader, SubTitle } from "../components/components.slint";
 import { MCConfig } from "games/game-config.slint";
 import { GameSettings } from "games/game-settings.slint";
 
@@ -50,6 +50,124 @@ component VersionTable inherits Rectangle {
     }
 }
 
+component InstanceRow inherits Rectangle {
+    in property <string> name;
+    in property <string> description;
+    in property <bool> selected;
+    in property <bool> manage-enabled;
+    in property <[MenuAction]> actions;
+    callback select();
+    callback manage();
+    callback action(string);
+
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.select(); }
+
+    private property <length> menu-x: 0px;
+    private property <length> menu-y: 0px;
+
+    horizontal-stretch: 1;
+    height: card.height + StyleMetrics.layout-spacing;
+    background: transparent;
+
+    card := Rectangle {
+        width: 100%;
+        height: content.preferred-height;
+        background: root.selected ? Palette.alternate-background : Palette.control-background;
+        border-radius: 8px;
+        border-width: root.selected ? 1px : 0px;
+        border-color: Palette.accent-background;
+
+        content := HorizontalLayout {
+            padding-left: StyleMetrics.layout-padding;
+            padding-right: 4px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: StyleMetrics.layout-spacing;
+
+            hit-area := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                background: transparent;
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: root.name;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    if root.description != "": Text {
+                        text: root.description;
+                        opacity: 0.65;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                }
+
+                touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.select(); }
+                    pointer-event(event) => {
+                        if event.button == PointerEventButton.right && event.kind == PointerEventKind.down {
+                            root.open-menu-at(
+                                touch.absolute-position.x - root.absolute-position.x + touch.mouse-x,
+                                touch.absolute-position.y - root.absolute-position.y + touch.mouse-y
+                            );
+                        }
+                    }
+                }
+
+                states [
+                    hover when touch.has-hover: { hit-area.background: Palette.alternate-background.with-alpha(0.45); }
+                    pressed when touch.pressed: { hit-area.opacity: 0.75; }
+                ]
+            }
+
+            HorizontalLayout {
+                horizontal-stretch: 0;
+                cross-axis-alignment: center;
+                alignment: end;
+                spacing: 2px;
+
+                Button {
+                    horizontal-stretch: 0;
+                    text: @tr("Manage");
+                    accessible-label: @tr("Manage {}", root.name);
+                    enabled: root.manage-enabled;
+                    clicked => { root.manage(); }
+                }
+
+                MenuDropdown {
+                    horizontal-stretch: 0;
+                    width: 32px;
+                    height: 32px;
+                    label: @tr("More instance actions for {}", root.name);
+                    tip: @tr("Edit, duplicate, or open folder");
+                    actions: root.actions;
+                    enabled: root.manage-enabled;
+                    chosen(id) => { root.action(id); }
+                }
+            }
+        }
+    }
+
+    function open-menu-at(x: length, y: length) {
+        root.menu-x = min(max(x, 0px), max(0px, root.width - 176px));
+        root.menu-y = y;
+        menu.show();
+    }
+
+    menu := MenuPopup {
+        x: root.menu-x;
+        y: root.menu-y;
+        actions: root.actions;
+        chosen(id) => { root.action(id); }
+    }
+}
+
 export component GamesPage inherits VerticalBox {
     in-out property <int> current-index;
     in property <[[StandardListViewItem]]> model;
@@ -82,10 +200,40 @@ export component GamesPage inherits VerticalBox {
     private property <bool> isolated: root.valid-group && root.model[root.group-row][3].text == "1";
     private property <GameRows> filtered: root.filter-games(root.model, "", root.group-row, root.current-index);
     private property <int> selected-row: root.valid-group ? root.filtered.current : -1;
-    private property <bool> has-game: root.selected-row >= 0 && root.selected-row < table.rows.length
+    private property <bool> has-game: root.selected-row >= 0 && root.selected-row < root.filtered.rows.length
         && root.filtered.indices[root.selected-row] == root.current-index;
     private property <string> upgrade-id;
-    changed selected-row => { table.current-row = root.selected-row; }
+    private property <bool> version-idle: !root.busy && !root.instance-busy;
+
+    function instance-actions(base: int) -> [MenuAction] {
+        return [
+            { id: "edit", title: @tr("Edit"), enabled: root.version-idle, checkable: false, checked: false },
+            { id: "duplicate", title: @tr("Duplicate"), enabled: root.isolated && root.version-idle, checkable: false, checked: false },
+            { id: "open-folder", title: @tr("Open Folder"), enabled: !root.busy, checkable: false, checked: false }
+        ];
+    }
+
+    function manage-instance(base: int, name: string) {
+        root.select-game(base);
+        let game = root.model[base];
+        root.manage(game[0].text, name, game[3].text == "1");
+    }
+
+    function handle-instance-action(id: string, base: int, name: string) {
+        let game = root.model[base];
+        if id == "edit" {
+            root.ready = false;
+            root.edit-version = game[0].text;
+            root.custom-edit = root.edit-version != game[1].text;
+            root.edit-name = name;
+            root.step = GameStep.Edit;
+            root.load-settings(root.edit-version, true);
+        } else if id == "duplicate" {
+            root.duplicate-instance(game[0].text, @tr("{} Copy {}", name, "{n}"));
+        } else if id == "open-folder" {
+            root.open-folder(game[0].text, 0);
+        }
+    }
 
     function select-game(index: int) {
         if index >= 0 && index < root.model.length && index != root.current-index {
@@ -207,23 +355,15 @@ export component GamesPage inherits VerticalBox {
                 PageHeader {
                     title: root.group-id;
                     back => { root.step = GameStep.List; }
-                }
-                if root.valid-group: HorizontalLayout {
-                    spacing: StyleMetrics.layout-spacing;
-                    Text {
-                        text: root.model[root.group-row][4].text;
-                        overflow: elide;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
-                    Button {
+
+                    if root.valid-group: Button {
                         text: @tr("Delete version");
-                        enabled: !root.busy && !root.instance-busy;
+                        enabled: root.version-idle;
                         clicked => { root.del-version(root.group-id); }
                     }
-                    if root.model[root.group-row][5].text != "": Button {
+                    if root.valid-group && root.model[root.group-row][5].text != "": Button {
                         text: @tr("Switch loader");
-                        enabled: !root.busy && !root.instance-busy;
+                        enabled: root.version-idle;
                         clicked => {
                             root.upgrade-id = root.group-id;
                             upgrades.current-row = -1;
@@ -233,19 +373,26 @@ export component GamesPage inherits VerticalBox {
                         }
                     }
                 }
-                table := StandardTableView {
+                if root.valid-group && root.model[root.group-row][4].text != ""
+                    && root.model[root.group-row][4].text != root.group-id: Text {
+                    text: root.model[root.group-row][4].text;
+                    overflow: elide;
+                    opacity: 0.7;
+                }
+                if root.valid-group: ListView {
                     min-width: 0px;
                     min-height: 0px;
                     vertical-stretch: 1;
-                    rows: root.valid-group ? root.filtered.rows : [];
-                    current-row: root.selected-row;
-                    columns: [
-                        { title: @tr("Instance name") },
-                        { title: @tr("Description") }
-                    ];
-                    current-row-changed(row) => {
-                        if root.step == GameStep.Instances && row >= 0 && row < self.rows.length {
-                            root.select-game(root.filtered.indices[row]);
+                    for instance[i] in root.filtered.rows: InstanceRow {
+                        name: instance[0].text;
+                        description: instance[1].text;
+                        selected: root.selected-row == i;
+                        manage-enabled: !root.busy && !root.instance-busy;
+                        actions: root.instance-actions(root.filtered.indices[i]);
+                        select => { root.select-game(root.filtered.indices[i]); }
+                        manage => { root.manage-instance(root.filtered.indices[i], instance[0].text); }
+                        action(id) => {
+                            root.handle-instance-action(id, root.filtered.indices[i], instance[0].text);
                         }
                     }
                 }
@@ -255,48 +402,12 @@ export component GamesPage inherits VerticalBox {
                 }
                 HorizontalLayout {
                     spacing: StyleMetrics.layout-spacing;
-                    Button {
-                        text: @tr("Open Folder");
-                        enabled: root.has-game && !root.busy;
-                        clicked => {
-                            root.open-folder(root.model[root.current-index][0].text, 0);
-                        }
-                    }
                     HorizontalSpacing {}
                     Button {
                         text: @tr("Add");
+                        primary: true;
                         enabled: root.isolated && !root.instance-busy && !root.busy;
                         clicked => { root.create-instance(root.group-id); }
-                    }
-                    Button {
-                        text: @tr("Duplicate");
-                        enabled: root.isolated && root.has-game && !root.instance-busy && !root.busy;
-                        clicked => {
-                            root.duplicate-instance(
-                                root.model[root.current-index][0].text,
-                                @tr("{} Copy {}", root.filtered.rows[root.selected-row][0].text, "{n}")
-                            );
-                        }
-                    }
-                    Button {
-                        text: @tr("Edit");
-                        enabled: root.has-game && !root.busy && !root.instance-busy;
-                        clicked => {
-                            root.ready = false;
-                            root.edit-version = root.model[root.current-index][0].text;
-                            root.custom-edit = root.edit-version != root.model[root.current-index][1].text;
-                            root.edit-name = root.filtered.rows[root.selected-row][0].text;
-                            root.step = GameStep.Edit;
-                            root.load-settings(root.edit-version, true);
-                        }
-                    }
-                    Button {
-                        text: @tr("Manage");
-                        enabled: root.has-game && !root.busy && !root.instance-busy;
-                        clicked => {
-                            let game = root.model[root.current-index];
-                            root.manage(game[0].text, root.filtered.rows[root.selected-row][0].text, game[3].text == "1");
-                        }
                     }
                 }
             }

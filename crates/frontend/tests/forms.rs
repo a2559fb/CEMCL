@@ -6,9 +6,13 @@ use frontend::{
     ui::{AppWindow, GameStep, JavaCheckResult},
 };
 use i_slint_backend_testing::{
-    ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
+    AccessibleRole, ElementHandle, TestingBackend, TestingBackendOptions, mock_elapsed_time,
 };
-use slint::{ComponentHandle, LogicalSize, platform::PointerEventButton};
+use slint::{
+    ComponentHandle, LogicalSize, ModelRc, StandardListViewItem, VecModel,
+    platform::PointerEventButton,
+};
+use std::rc::Rc;
 use std::time::Duration;
 
 fn window() -> AppWindow {
@@ -36,12 +40,60 @@ fn settle(ui: &AppWindow) {
 fn button(ui: &AppWindow, text: &str) -> ElementHandle {
     settle(ui);
     ElementHandle::find_by_accessible_label(ui, text)
-        .find(|item| item.computed_opacity() > 0.9 && item.size().width > 0.)
+        .find(|item| {
+            item.accessible_role() == Some(AccessibleRole::Button)
+                && item.computed_opacity() > 0.9
+                && item.size().width > 0.
+        })
         .unwrap_or_else(|| panic!("missing button {text}"))
 }
 
 fn click(ui: &AppWindow, text: &str) {
     button(ui, text).mock_single_click(PointerEventButton::Left);
+}
+
+fn popup_menu_items(ui: &AppWindow) -> Vec<ElementHandle> {
+    settle(ui);
+    ElementHandle::find_by_element_type_name(ui, "MenuRow")
+        .filter(|item| item.size().width > 0. && item.computed_opacity() > 0.9)
+        .collect()
+}
+
+fn menu_items(ui: &AppWindow, trigger: &str) -> Vec<ElementHandle> {
+    click(ui, trigger);
+    popup_menu_items(ui)
+}
+
+fn menu_item<'a>(items: &'a [ElementHandle], title: &str) -> &'a ElementHandle {
+    items
+        .iter()
+        .find(|item| item.accessible_label().as_deref() == Some(title))
+        .unwrap_or_else(|| panic!("missing menu item {title}"))
+}
+
+fn menu_has(items: &[ElementHandle], title: &str) -> bool {
+    items
+        .iter()
+        .any(|item| item.accessible_label().as_deref() == Some(title))
+}
+
+fn menu_item_enabled(items: &[ElementHandle], title: &str) -> bool {
+    menu_item(items, title).accessible_enabled() != Some(false)
+}
+
+fn choose_menu(ui: &AppWindow, trigger: &str, title: &str) {
+    let items = menu_items(ui, trigger);
+    menu_item(&items, title).mock_single_click(PointerEventButton::Left);
+    settle(ui);
+}
+
+fn file_rows() -> ModelRc<ModelRc<StandardListViewItem>> {
+    let row: ModelRc<StandardListViewItem> = ModelRc::from(Rc::new(VecModel::from(vec![
+        StandardListViewItem::from("example.jar"),
+        StandardListViewItem::from("Enabled"),
+        StandardListViewItem::from("1"),
+    ])));
+    ModelRc::from(Rc::new(VecModel::from(vec![row])))
 }
 
 #[test]
@@ -131,7 +183,10 @@ fn game_navigation_rejects_stale_results_and_recovers_after_failure() {
     click(&ui, "test");
     assert_eq!(ui.get_game_step(), GameStep::Instances);
     assert_eq!(button(&ui, "Add").accessible_enabled(), Some(false));
-    click(&ui, "Edit");
+    let delete_version = button(&ui, "Delete version");
+    let back = button(&ui, "Back");
+    assert!((delete_version.absolute_position().y - back.absolute_position().y).abs() < 2.);
+    choose_menu(&ui, "More instance actions for Default", "Edit");
     assert_eq!(ui.get_edit_version(), "test");
     assert_eq!(ui.get_edit_name(), "Default");
     assert!(!ui.get_custom_edit());
@@ -225,16 +280,15 @@ fn instance_management_uses_id_and_disables_actions_until_loaded() {
     click(&ui, "Back");
     apply(&ui, request, FormUpdate::Loaders(vec!["stale".into()]));
     assert_eq!(ui.get_game_step(), GameStep::Instances);
-    click(&ui, "Manage");
+    click(&ui, "Manage survival");
     assert_eq!(ui.get_game_step(), GameStep::Manage);
     assert_eq!(ui.get_instance_id(), "fabric-old/survival");
     assert_eq!(ui.get_instance_name(), "survival");
     assert!(ui.get_instance_busy());
     assert_eq!(button(&ui, "Refresh").accessible_enabled(), Some(false));
     ui.set_instance_busy(false);
-    assert_eq!(button(&ui, "Update").accessible_enabled(), Some(false));
     click(&ui, "Back");
-    click(&ui, "Edit");
+    choose_menu(&ui, "More instance actions for survival", "Edit");
     assert_eq!(ui.get_edit_version(), "fabric-old/survival");
     assert!(ui.get_custom_edit());
     apply(&ui, ui.get_game_request(), settings());
@@ -431,7 +485,7 @@ fn game_settings_memory_validation_allows_empty_and_blocks_invalid() {
     ui.set_game_index(0);
     click(&ui, "Games");
     click(&ui, "1.21");
-    click(&ui, "Edit");
+    choose_menu(&ui, "More instance actions for Default", "Edit");
     apply(&ui, ui.get_game_request(), settings());
 
     // Empty xms/xmx is allowed in GameSettings
@@ -506,7 +560,7 @@ fn account_token_masking_hides_show_toggle_for_msa_and_authlib_injector() {
 }
 
 #[test]
-fn instance_category_switch_hides_mod_only_actions() {
+fn instance_actions_use_scoped_controls_and_menus() {
     let ui = window();
     let games = [MCInfo {
         id: "fabric-1.21".into(),
@@ -523,45 +577,141 @@ fn instance_category_switch_hides_mod_only_actions() {
     ui.set_game_index(0);
     click(&ui, "Games");
     click(&ui, "fabric-1.21");
-    click(&ui, "Manage");
+    click(&ui, "Manage Default");
+    ui.set_instance_busy(false);
+    ui.set_instance_mods(file_rows());
+    settle(&ui);
+
+    // Refresh stays a direct action; folder options use a labelled dropdown.
+    assert_eq!(button(&ui, "Refresh").accessible_enabled(), Some(true));
+    let folder = menu_items(&ui, "Open Folder");
+    for title in [
+        "Game Directory",
+        "Mods",
+        "Shaderpacks",
+        "Resourcepacks",
+        "Logs",
+        "Crash Reports",
+    ] {
+        assert!(menu_item_enabled(&folder, title), "missing {title}");
+    }
+    assert!(!menu_has(&folder, "Refresh"));
+    assert!(folder.iter().all(|item| item.size().width <= 170.));
+    menu_item(&folder, "Game Directory").mock_single_click(PointerEventButton::Left);
+    settle(&ui);
+
+    // The enabled-state pill is itself the toggle control.
+    assert_eq!(
+        button(&ui, "Toggle example.jar").accessible_enabled(),
+        Some(true)
+    );
+    click(&ui, "Toggle example.jar");
+    assert!(ui.get_instance_busy());
     ui.set_instance_busy(false);
     settle(&ui);
 
-    // Mods category shows Update and Install dependencies
-    assert!(
-        ElementHandle::find_by_accessible_label(&ui, "Update")
-            .next()
-            .is_some()
-    );
-    assert!(
-        ElementHandle::find_by_accessible_label(&ui, "Install dependencies")
-            .next()
-            .is_some()
-    );
+    // Mods keep update and dependency commands in the file menu.
+    let items = menu_items(&ui, "More file actions for example.jar");
+    for title in ["Disable", "Update", "Install dependencies", "Delete"] {
+        assert!(menu_item_enabled(&items, title), "missing {title}");
+    }
+    menu_item(&items, "Delete").mock_single_click(PointerEventButton::Left);
+    settle(&ui);
+    assert_eq!(button(&ui, "Delete").accessible_enabled(), Some(true));
+    click(&ui, "Cancel");
 
-    // Shaderpacks (1) and Resourcepacks (2) hide mod-only buttons while keeping Refresh and Open Folder
+    // Shaderpacks (1) and Resourcepacks (2) hide mod-only commands.
     for kind in [1, 2] {
         ui.set_instance_content_kind(kind);
         settle(&ui);
-        assert!(
-            ElementHandle::find_by_accessible_label(&ui, "Update")
-                .next()
-                .is_none()
-        );
-        assert!(
-            ElementHandle::find_by_accessible_label(&ui, "Install dependencies")
-                .next()
-                .is_none()
-        );
-        assert!(
-            ElementHandle::find_by_accessible_label(&ui, "Refresh")
-                .next()
-                .is_some()
-        );
-        assert!(
-            ElementHandle::find_by_accessible_label(&ui, "Open Folder")
-                .next()
-                .is_some()
-        );
+        let items = menu_items(&ui, "More file actions for example.jar");
+        assert!(menu_item_enabled(&items, "Disable"));
+        assert!(menu_item_enabled(&items, "Delete"));
+        assert!(!menu_has(&items, "Update"));
+        assert!(!menu_has(&items, "Install dependencies"));
+        menu_item(&items, "Delete").mock_single_click(PointerEventButton::Left);
+        settle(&ui);
+        click(&ui, "Cancel");
     }
+
+    // Right-clicking the row opens the same scoped actions as the arrow trigger.
+    let row = button(&ui, "example.jar");
+    row.mock_single_click(PointerEventButton::Right);
+    let items = popup_menu_items(&ui);
+    assert!(menu_has(&items, "Disable"));
+    assert!(menu_has(&items, "Delete"));
+    menu_item(&items, "Delete").mock_single_click(PointerEventButton::Left);
+    settle(&ui);
+    click(&ui, "Cancel");
+}
+
+#[test]
+fn instance_right_click_targets_the_clicked_row() {
+    let ui = window();
+    let games = [
+        MCInfo {
+            id: "fabric-old/survival".into(),
+            instance_name: Some("survival".into()),
+            profile: "fabric-old".into(),
+            loader: "fabric".into(),
+            separated: true,
+            version: "fabric-old".into(),
+            game_type: MCType::Release,
+            description: String::new(),
+            icon: String::new(),
+        },
+        MCInfo {
+            id: "fabric-old".into(),
+            instance_name: None,
+            profile: "fabric-old".into(),
+            loader: "fabric".into(),
+            separated: true,
+            version: "fabric-old".into(),
+            game_type: MCType::Release,
+            description: String::new(),
+            icon: String::new(),
+        },
+    ];
+    ui.set_game_model(ui_game_list(&games));
+    ui.set_game_index(0);
+    click(&ui, "Games");
+    click(&ui, "fabric-old");
+
+    let default_row = button(&ui, "Default");
+    default_row.mock_single_click(PointerEventButton::Right);
+    let items = popup_menu_items(&ui);
+    for title in ["Edit", "Duplicate", "Open Folder"] {
+        assert!(menu_has(&items, title), "missing context item {title}");
+    }
+    menu_item(&items, "Edit").mock_single_click(PointerEventButton::Left);
+    settle(&ui);
+
+    assert_eq!(ui.get_game_step(), GameStep::Edit);
+    assert_eq!(ui.get_edit_version(), "fabric-old");
+    assert_eq!(ui.get_edit_name(), "Default");
+    assert_eq!(ui.get_game_index(), 0);
+}
+
+#[test]
+fn home_has_no_logs_button_and_settings_opens_logs() {
+    let ui = window();
+    assert!(
+        !ElementHandle::find_by_accessible_label(&ui, "Logs")
+            .any(|item| item.accessible_role() == Some(AccessibleRole::Button))
+    );
+    let opened = Rc::new(std::cell::Cell::new(false));
+    let captured = opened.clone();
+    ui.on_open_game_logs(move || captured.set(true));
+    ui.set_has_game_logs(false);
+    click(&ui, "Settings");
+    assert_eq!(button(&ui, "Open Logs").accessible_enabled(), Some(false));
+    ui.set_has_game_logs(true);
+    settle(&ui);
+    click(&ui, "Open Logs");
+    assert!(opened.get());
+    click(&ui, "Home");
+    assert!(
+        !ElementHandle::find_by_accessible_label(&ui, "Logs")
+            .any(|item| item.accessible_role() == Some(AccessibleRole::Button))
+    );
 }

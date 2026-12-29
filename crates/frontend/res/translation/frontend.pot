@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-29 07:54+0000\n"
+"POT-Creation-Date: 2026-12-29 11:56+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -10,7 +10,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=1; plural=0;\n"
+"Plural-Forms: \n"
 
 #: pages/downloader.slint:38
 msgctxt "TaskSetItem"
@@ -67,164 +67,145 @@ msgctxt "DownloaderPage"
 msgid "Finished"
 msgstr ""
 
-#: pages/games/instance.slint:38 pages/games/instance.slint:49
+#: pages/games/instance.slint:176 pages/games/instance.slint:262
 msgctxt "InstancePage"
 msgid "Mods"
 msgstr ""
 
-#: pages/games/instance.slint:38 pages/games/instance.slint:49
+#: pages/games/instance.slint:177 pages/games/instance.slint:262
 msgctxt "InstancePage"
 msgid "Shaderpacks"
 msgstr ""
 
-#: pages/games/instance.slint:38 pages/games/instance.slint:49
+#: pages/games/instance.slint:178 pages/games/instance.slint:262
 msgctxt "InstancePage"
 msgid "Resourcepacks"
 msgstr ""
 
-#: pages/games/instance.slint:49
+#: pages/games/instance.slint:175
 msgctxt "InstancePage"
 msgid "Game Directory"
 msgstr ""
 
-#: pages/games/instance.slint:49
+#: pages/games/instance.slint:179
 msgctxt "InstancePage"
 msgid "Logs"
 msgstr ""
 
-#: pages/games/instance.slint:49
+#: pages/games/instance.slint:180
 msgctxt "InstancePage"
 msgid "Crash Reports"
 msgstr ""
 
-#: pages/games/instance.slint:53
+#: pages/games/instance.slint:282
 msgctxt "InstancePage"
 msgid "Open Folder"
 msgstr ""
 
-#: pages/games/instance.slint:59
+#: pages/games/instance.slint:291
 msgctxt "InstancePage"
 msgid ""
 "These mods are shared. Changes affect all instances using this directory."
 msgstr ""
 
-#: pages/games/instance.slint:61
+#: pages/games/instance.slint:293
 msgctxt "InstancePage"
 msgid ""
 "These shaderpacks are shared. Changes affect all instances using this "
 "directory."
 msgstr ""
 
-#: pages/games/instance.slint:62
+#: pages/games/instance.slint:294
 msgctxt "InstancePage"
 msgid ""
 "These resourcepacks are shared. Changes affect all instances using this "
 "directory."
 msgstr ""
 
-#: pages/games/instance.slint:72
-msgctxt "InstancePage"
-msgid "Mod file"
-msgstr ""
-
-#: pages/games/instance.slint:73
-msgctxt "InstancePage"
-msgid "Shaderpack"
-msgstr ""
-
-#: pages/games/instance.slint:74
-msgctxt "InstancePage"
-msgid "Resourcepack"
-msgstr ""
-
-#: pages/games/instance.slint:76
-msgctxt "InstancePage"
-msgid "Status"
-msgstr ""
-
-#: pages/games/instance.slint:84
+#: pages/games/instance.slint:308 pages/games/instance.slint:339
 msgctxt "InstancePage"
 msgid "Loading..."
 msgstr ""
 
-#: pages/games/instance.slint:85
+#: pages/games/instance.slint:309 pages/games/instance.slint:340
 msgctxt "InstancePage"
 msgid "Operation failed. Refresh to check the file list."
 msgstr ""
 
-#: pages/games/instance.slint:86
+#: pages/games/instance.slint:341
 msgctxt "InstancePage"
 msgid "Update complete for the selected mod and its required dependencies."
 msgstr ""
 
-#: pages/games/instance.slint:87
+#: pages/games/instance.slint:342
 msgctxt "InstancePage"
 msgid "Required dependencies checked and installed."
 msgstr ""
 
-#: pages/games/instance.slint:89
+#: pages/games/instance.slint:310
 msgctxt "InstancePage"
 msgid "No mods. Use Resources to download mods for this instance."
 msgstr ""
 
-#: pages/games/instance.slint:90
+#: pages/games/instance.slint:311
 msgctxt "InstancePage"
 msgid "No shaderpacks found in this instance."
 msgstr ""
 
-#: pages/games/instance.slint:91
+#: pages/games/instance.slint:312
 msgctxt "InstancePage"
 msgid "No resourcepacks found in this instance."
 msgstr ""
 
-#: pages/games/instance.slint:93
+#: pages/games/instance.slint:343
 msgctxt "InstancePage"
 msgid ""
 "Updates use Modrinth; dependencies check Modrinth with CurseForge fallback "
 "and send file hashes."
 msgstr ""
 
-#: pages/games/instance.slint:94
+#: pages/games/instance.slint:344
 msgctxt "InstancePage"
 msgid "Supports .zip files and folders."
 msgstr ""
 
-#: pages/games/instance.slint:99
+#: pages/games/instance.slint:354
 msgctxt "InstancePage"
 msgid "Delete {}?"
 msgstr ""
 
-#: pages/games/instance.slint:103
+#: pages/games/instance.slint:359
 msgctxt "InstancePage"
 msgid "Cancel"
 msgstr ""
 
-#: pages/games/instance.slint:105 pages/games/instance.slint:126
+#: pages/games/instance.slint:207 pages/games/instance.slint:212
+#: pages/games/instance.slint:207 pages/games/instance.slint:212
 msgctxt "InstancePage"
 msgid "Delete"
 msgstr ""
 
-#: pages/games/instance.slint:116
+#: pages/games/instance.slint:277
 msgctxt "InstancePage"
 msgid "Refresh"
 msgstr ""
 
-#: pages/games/instance.slint:121
+#: pages/games/instance.slint:204 pages/games/instance.slint:211
 msgctxt "InstancePage"
 msgid "Disable"
 msgstr ""
 
-#: pages/games/instance.slint:121
+#: pages/games/instance.slint:204 pages/games/instance.slint:211
 msgctxt "InstancePage"
 msgid "Enable"
 msgstr ""
 
-#: pages/games/instance.slint:135
+#: pages/games/instance.slint:205
 msgctxt "InstancePage"
 msgid "Update"
 msgstr ""
 
-#: pages/games/instance.slint:140
+#: pages/games/instance.slint:206
 msgctxt "InstancePage"
 msgid "Install dependencies"
 msgstr ""
@@ -419,242 +400,242 @@ msgctxt "JavaPage"
 msgid "Download"
 msgstr ""
 
-#: pages/settings.slint:108
+#: pages/settings.slint:110
 msgctxt "SettingsPage"
 msgid "Launcher Settings"
 msgstr ""
 
-#: pages/settings.slint:112
+#: pages/settings.slint:114
 msgctxt "SettingsPage"
 msgid "General"
 msgstr ""
 
-#: pages/settings.slint:114
+#: pages/settings.slint:116
 msgctxt "SettingsPage"
 msgid "Minecraft Path"
 msgstr ""
 
-#: pages/settings.slint:124
+#: pages/settings.slint:126
 msgctxt "SettingsPage"
 msgid "Browse"
 msgstr ""
 
-#: pages/settings.slint:130
+#: pages/settings.slint:132
 msgctxt "SettingsPage"
 msgid "Progress Display"
 msgstr ""
 
-#: pages/settings.slint:132
+#: pages/settings.slint:134
 msgctxt "SettingsPage"
 msgid "By Size"
 msgstr ""
 
-#: pages/settings.slint:132
+#: pages/settings.slint:134
 msgctxt "SettingsPage"
 msgid "By Number"
 msgstr ""
 
-#: pages/settings.slint:132
+#: pages/settings.slint:134
 msgctxt "SettingsPage"
 msgid "Both"
 msgstr ""
 
-#: pages/settings.slint:143
+#: pages/settings.slint:145
 msgctxt "SettingsPage"
 msgid "Quit after Launch"
 msgstr ""
 
-#: pages/settings.slint:152
+#: pages/settings.slint:165
 msgctxt "SettingsPage"
 msgid "Downloading Settings"
 msgstr ""
 
-#: pages/settings.slint:155
+#: pages/settings.slint:168
 msgctxt "SettingsPage"
 msgid "Mirror Preset"
 msgstr ""
 
-#: pages/settings.slint:157
+#: pages/settings.slint:170
 msgctxt "SettingsPage"
 msgid "Official"
 msgstr ""
 
-#: pages/settings.slint:157
+#: pages/settings.slint:170
 msgctxt "SettingsPage"
 msgid "Custom"
 msgstr ""
 
-#: pages/settings.slint:166
+#: pages/settings.slint:179
 msgctxt "SettingsPage"
 msgid "Concurrency"
 msgstr ""
 
-#: pages/settings.slint:174
+#: pages/settings.slint:187
 msgctxt "SettingsPage"
 msgid "Proxy"
 msgstr ""
 
-#: pages/settings.slint:177
+#: pages/settings.slint:190
 msgctxt "SettingsPage"
 msgid "http://127.0.0.1:7890 or socks5://127.0.0.1:1080"
 msgstr ""
 
-#: pages/settings.slint:183
+#: pages/settings.slint:196
 msgctxt "SettingsPage"
 msgid "Assets Source"
 msgstr ""
 
-#: pages/settings.slint:191
+#: pages/settings.slint:204
 msgctxt "SettingsPage"
 msgid "Libraries Source"
 msgstr ""
 
-#: pages/settings.slint:199
+#: pages/settings.slint:212
 msgctxt "SettingsPage"
 msgid "Minecraft Source"
 msgstr ""
 
-#: pages/settings.slint:207
+#: pages/settings.slint:220
 msgctxt "SettingsPage"
 msgid "Fabric Source"
 msgstr ""
 
-#: pages/settings.slint:215
+#: pages/settings.slint:228
 msgctxt "SettingsPage"
 msgid "Forge Source"
 msgstr ""
 
-#: pages/settings.slint:223
+#: pages/settings.slint:236
 msgctxt "SettingsPage"
 msgid "NeoForge Source"
 msgstr ""
 
-#: pages/settings.slint:236 pages/settings.slint:240
+#: pages/settings.slint:249 pages/settings.slint:253
 msgctxt "SettingsPage"
 msgid "Default Minecraft Settings"
 msgstr ""
 
-#: pages/settings.slint:243
+#: pages/settings.slint:256
 msgctxt "SettingsPage"
 msgid "Java version"
 msgstr ""
 
-#: pages/settings.slint:252
+#: pages/settings.slint:265
 msgctxt "SettingsPage"
 msgid "Wrapper"
 msgstr ""
 
-#: pages/settings.slint:260
+#: pages/settings.slint:273
 msgctxt "SettingsPage"
 msgid "Minimum Memory"
 msgstr ""
 
-#: pages/settings.slint:263
+#: pages/settings.slint:276
 msgctxt "SettingsPage"
 msgid "e.g. 1G or 512M"
 msgstr ""
 
-#: pages/settings.slint:269
+#: pages/settings.slint:282
 msgctxt "SettingsPage"
 msgid "Maximum Memory"
 msgstr ""
 
-#: pages/settings.slint:272
+#: pages/settings.slint:285
 msgctxt "SettingsPage"
 msgid "e.g. 2G or 4096M"
 msgstr ""
 
-#: pages/settings.slint:281
+#: pages/settings.slint:294
 msgctxt "SettingsPage"
 msgid "Invalid minimum memory format (use e.g. 512M or 1G)."
 msgstr ""
 
-#: pages/settings.slint:282
+#: pages/settings.slint:295
 msgctxt "SettingsPage"
 msgid "Invalid maximum memory format (use e.g. 2G or 4096M)."
 msgstr ""
 
-#: pages/settings.slint:283
+#: pages/settings.slint:296
 msgctxt "SettingsPage"
 msgid "Minimum memory must not exceed maximum memory."
 msgstr ""
 
-#: pages/settings.slint:291
+#: pages/settings.slint:304
 msgctxt "SettingsPage"
 msgid "System RAM: {} MiB (recommended: {} / {})"
 msgstr ""
 
-#: pages/settings.slint:294
+#: pages/settings.slint:307
 msgctxt "SettingsPage"
 msgid "Apply Recommended"
 msgstr ""
 
-#: pages/settings.slint:304
+#: pages/settings.slint:317
 msgctxt "SettingsPage"
 msgid "Window Height"
 msgstr ""
 
-#: pages/settings.slint:312
+#: pages/settings.slint:325
 msgctxt "SettingsPage"
 msgid "Window Width"
 msgstr ""
 
-#: pages/settings.slint:325
+#: pages/settings.slint:338
 msgctxt "SettingsPage"
 msgid "About"
 msgstr ""
 
-#: pages/settings.slint:343
+#: pages/settings.slint:356
 msgctxt "SettingsPage"
 msgid "Version: "
 msgstr ""
 
-#: pages/settings.slint:350
+#: pages/settings.slint:363
 msgctxt "SettingsPage"
 msgid "Checking for updates..."
 msgstr ""
 
-#: pages/settings.slint:351
+#: pages/settings.slint:364
 msgctxt "SettingsPage"
 msgid "You are up to date."
 msgstr ""
 
-#: pages/settings.slint:352
+#: pages/settings.slint:365
 msgctxt "SettingsPage"
 msgid "Update available: {}"
 msgstr ""
 
-#: pages/settings.slint:353
+#: pages/settings.slint:366
 msgctxt "SettingsPage"
 msgid "Failed to check for updates."
 msgstr ""
 
-#: pages/settings.slint:357
+#: pages/settings.slint:370
 msgctxt "SettingsPage"
 msgid "Check for Updates"
 msgstr ""
 
-#: pages/settings.slint:362
+#: pages/settings.slint:375
 msgctxt "SettingsPage"
 msgid "Open Release Page"
 msgstr ""
 
-#: pages/settings.slint:366
+#: pages/settings.slint:379
 msgctxt "SettingsPage"
 msgid "GitHub Repository: "
 msgstr ""
 
-#: pages/settings.slint:367
+#: pages/settings.slint:380
 msgctxt "SettingsPage"
 msgid "Developers: "
 msgstr ""
 
-#: pages/settings.slint:368
+#: pages/settings.slint:381
 msgctxt "SettingsPage"
 msgid "License: "
 msgstr ""
 
-#: pages/settings.slint:370
+#: pages/settings.slint:383
 msgctxt "SettingsPage"
 msgid "Credits:\n"
 msgstr ""
@@ -862,197 +843,187 @@ msgctxt "VersionTable"
 msgid "Loading..."
 msgstr ""
 
-#: pages/games.slint:120
+#: pages/games.slint:268
 msgctxt "GamesPage"
 msgid "{} ({} {})"
 msgstr ""
 
-#: pages/games.slint:164
+#: pages/games.slint:312
 msgctxt "GamesPage"
 msgid "Search games"
 msgstr ""
 
-#: pages/games.slint:167
+#: pages/games.slint:315
 msgctxt "GamesPage"
 msgid "Import Modpack"
 msgstr ""
 
-#: pages/games.slint:171 pages/games.slint:267 pages/games.slint:486
+#: pages/games.slint:319 pages/games.slint:407 pages/games.slint:597
 msgctxt "GamesPage"
 msgid "Add"
 msgstr ""
 
-#: pages/games.slint:220
+#: pages/games.slint:360
 msgctxt "GamesPage"
 msgid "Delete version"
 msgstr ""
 
-#: pages/games.slint:225 pages/games.slint:335
+#: pages/games.slint:365 pages/games.slint:446
 msgctxt "GamesPage"
 msgid "Switch loader"
 msgstr ""
 
-#: pages/games.slint:243 pages/games.slint:454 pages/games.slint:460
+#: pages/games.slint:565 pages/games.slint:571
 msgctxt "GamesPage"
 msgid "Instance name"
 msgstr ""
 
-#: pages/games.slint:244
-msgctxt "GamesPage"
-msgid "Description"
-msgstr ""
-
-#: pages/games.slint:253
+#: pages/games.slint:400
 msgctxt "GamesPage"
 msgid ""
 "Isolation is disabled. Enable it in the default instance’s settings to add "
 "instances."
 msgstr ""
 
-#: pages/games.slint:259
+#: pages/games.slint:212
 msgctxt "GamesPage"
 msgid "Open Folder"
 msgstr ""
 
-#: pages/games.slint:272
+#: pages/games.slint:211
 msgctxt "GamesPage"
 msgid "Duplicate"
 msgstr ""
 
-#: pages/games.slint:277
+#: pages/games.slint:232
 msgctxt "GamesPage"
 msgid "{} Copy {}"
 msgstr ""
 
-#: pages/games.slint:282
+#: pages/games.slint:210
 msgctxt "GamesPage"
 msgid "Edit"
 msgstr ""
 
-#: pages/games.slint:294
-msgctxt "GamesPage"
-msgid "Manage"
-msgstr ""
-
-#: pages/games.slint:310
+#: pages/games.slint:421
 msgctxt "GamesPage"
 msgid "Switch loader for {}"
 msgstr ""
 
-#: pages/games.slint:319
+#: pages/games.slint:430
 msgctxt "GamesPage"
 msgid ""
 "The selected loader will be installed for all instances of this version. "
 "Mods and saves are kept."
 msgstr ""
 
-#: pages/games.slint:323 pages/games.slint:384 pages/games.slint:405
-#: pages/games.slint:323 pages/games.slint:384 pages/games.slint:405
+#: pages/games.slint:434 pages/games.slint:495 pages/games.slint:516
+#: pages/games.slint:434 pages/games.slint:495 pages/games.slint:516
 msgctxt "GamesPage"
 msgid "Version"
 msgstr ""
 
-#: pages/games.slint:326 pages/games.slint:387 pages/games.slint:410
+#: pages/games.slint:437 pages/games.slint:498 pages/games.slint:521
 msgctxt "GamesPage"
 msgid "No versions available"
 msgstr ""
 
-#: pages/games.slint:331 pages/games.slint:418
+#: pages/games.slint:442 pages/games.slint:529
 msgctxt "GamesPage"
 msgid "Retry"
 msgstr ""
 
-#: pages/games.slint:367
+#: pages/games.slint:478
 msgctxt "GamesPage"
 msgid "Add a Game"
 msgstr ""
 
-#: pages/games.slint:377
+#: pages/games.slint:488
 msgctxt "GamesPage"
 msgid "Minecraft Version"
 msgstr ""
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "All"
 msgstr ""
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "Release"
 msgstr ""
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "Snapshot"
 msgstr ""
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "Old Alpha"
 msgstr ""
 
-#: pages/games.slint:380
+#: pages/games.slint:491
 msgctxt "GamesPage"
 msgid "Old Beta"
 msgstr ""
 
-#: pages/games.slint:384
+#: pages/games.slint:495
 msgctxt "GamesPage"
 msgid "Type"
 msgstr ""
 
-#: pages/games.slint:396
+#: pages/games.slint:507
 msgctxt "GamesPage"
 msgid "Mod Loader"
 msgstr ""
 
-#: pages/games.slint:399
+#: pages/games.slint:510
 msgctxt "GamesPage"
 msgid "None"
 msgstr ""
 
-#: pages/games.slint:405
+#: pages/games.slint:516
 msgctxt "GamesPage"
 msgid "Modified"
 msgstr ""
 
-#: pages/games.slint:409
+#: pages/games.slint:520
 msgctxt "GamesPage"
 msgid "Select a Minecraft version first"
 msgstr ""
 
-#: pages/games.slint:410
+#: pages/games.slint:521
 msgctxt "GamesPage"
 msgid "Vanilla Minecraft"
 msgstr ""
 
-#: pages/games.slint:425
+#: pages/games.slint:536
 msgctxt "GamesPage"
 msgid "Next"
 msgstr ""
 
-#: pages/games.slint:442
+#: pages/games.slint:553
 msgctxt "GamesPage"
 msgid "Edit {}"
 msgstr ""
 
-#: pages/games.slint:443
+#: pages/games.slint:554
 msgctxt "GamesPage"
 msgid "Add {}"
 msgstr ""
 
-#: pages/games.slint:472
+#: pages/games.slint:583
 msgctxt "GamesPage"
 msgid "Loading..."
 msgstr ""
 
-#: pages/games.slint:480
+#: pages/games.slint:591
 msgctxt "GamesPage"
 msgid "Delete instance"
 msgstr ""
 
-#: pages/games.slint:486
+#: pages/games.slint:597
 msgctxt "GamesPage"
 msgid "Save"
 msgstr ""
@@ -1183,42 +1154,37 @@ msgctxt "ResourcesPage"
 msgid "Download"
 msgstr ""
 
-#: pages/home.slint:48
+#: pages/home.slint:46
 msgctxt "HomePage"
 msgid "Downloading"
 msgstr ""
 
-#: pages/home.slint:52
+#: pages/home.slint:50
 msgctxt "HomePage"
 msgid "Launching"
 msgstr ""
 
-#: pages/home.slint:56
+#: pages/home.slint:54
 msgctxt "HomePage"
 msgid "Logging in"
 msgstr ""
 
-#: pages/home.slint:60
+#: pages/home.slint:58
 msgctxt "HomePage"
 msgid "Running"
 msgstr ""
 
-#: pages/home.slint:99
+#: pages/home.slint:97
 msgctxt "HomePage"
 msgid "Game is running"
 msgstr ""
 
-#: pages/home.slint:103
-msgctxt "HomePage"
-msgid "Logs"
-msgstr ""
-
-#: pages/home.slint:109
+#: pages/home.slint:101
 msgctxt "HomePage"
 msgid "Stop"
 msgstr ""
 
-#: pages/home.slint:109
+#: pages/home.slint:101
 msgctxt "HomePage"
 msgid "Start"
 msgstr ""
@@ -1300,7 +1266,7 @@ msgctxt "AppWindow"
 msgid "Java"
 msgstr ""
 
-#: app-window.slint:366
+#: app-window.slint:364
 msgctxt "AppWindow"
 msgid "Instance {}"
 msgstr ""
@@ -1660,4 +1626,69 @@ msgstr ""
 #: dialogs/game/game-log-dialog.slint:122
 msgctxt "GameLogDialog"
 msgid "{} / {} lines"
+msgstr ""
+
+#: pages/games/instance.slint:13
+msgctxt "FileRow"
+msgid "Click to enable or disable"
+msgstr ""
+
+#: pages/games/instance.slint:99
+msgctxt "FileRow"
+msgid "Toggle {}"
+msgstr ""
+
+#: pages/games/instance.slint:133
+msgctxt "FileRow"
+msgid "More file actions for {}"
+msgstr ""
+
+#: pages/games/instance.slint:271
+msgctxt "InstancePage"
+msgid "{} items"
+msgstr ""
+
+#: pages/games/instance.slint:283
+msgctxt "InstancePage"
+msgid "Choose a game, mod, shader, resource, log, or crash report folder"
+msgstr ""
+
+#: pages/games/instance.slint:327
+msgctxt "InstancePage"
+msgid "Update, install dependencies, toggle, or delete this file"
+msgstr ""
+
+#: pages/games/instance.slint:328
+msgctxt "InstancePage"
+msgid "Toggle or delete this file"
+msgstr ""
+
+#: pages/games.slint:137
+msgctxt "InstanceRow"
+msgid "Manage"
+msgstr ""
+
+#: pages/games.slint:138
+msgctxt "InstanceRow"
+msgid "Manage {}"
+msgstr ""
+
+#: pages/games.slint:147
+msgctxt "InstanceRow"
+msgid "More instance actions for {}"
+msgstr ""
+
+#: pages/games.slint:148
+msgctxt "InstanceRow"
+msgid "Edit, duplicate, or open folder"
+msgstr ""
+
+#: pages/settings.slint:151
+msgctxt "SettingsPage"
+msgid "Game Logs"
+msgstr ""
+
+#: pages/settings.slint:155
+msgctxt "SettingsPage"
+msgid "Open Logs"
 msgstr ""

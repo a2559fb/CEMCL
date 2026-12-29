@@ -16,10 +16,10 @@
 ## 2. 二级页、表单与异步状态
 
 - 页面属性按需用 `<=>` 双向绑定，回调转发给根窗口；需要跨页面保留的状态放在窗口模型中。
-- 二级页用 `AnimatedPage` 切换，复用 `PageHeader` 返回，确保退出的详情层不拦截列表操作。仅消息、确认（含 `AskID::DownloadJavaConfirm`）、安装进度与实时游戏日志（`GameLogDialog`，缓冲区由 [game_log.rs](../crates/frontend/src/game_log.rs) 维护）保留独立窗口。
+- 二级页用 `AnimatedPage` 切换，复用 `PageHeader` 返回，确保退出的详情层不拦截列表操作。仅消息、确认（含 `AskID::DownloadJavaConfirm`）、安装进度与实时游戏日志（`GameLogDialog`，缓冲区由 [game_log.rs](../crates/frontend/src/game_log.rs) 维护，从设置页常规设置的「打开日志」入口打开）保留独立窗口。
 - 添加账号（离线、微软 OAuth、`authlib-injector` 外置登录及多角色选择）、添加 Java、下载 Java、添加/编辑/复制游戏通过 [forms.rs](../crates/frontend/src/forms.rs) 收发带请求编号的 `UICommand::Form` 和 `UIUpdate::Form`；返回或切换选项后丢弃过期响应，成功才退出表单。
 - 添加游戏先选版本和加载器，再与编辑页共用配置表单；编辑和确认删除按实例键定位。
-  游戏先按版本卡片分组（支持导入整合包）再按实例展示，实例页支持创建、复制实例、一键打开目录和切换整组加载器；管理页按分类切换模组、光影包与资源包（仅模组展示更新与安装前置按钮）。
+  游戏先按版本卡片分组（支持导入整合包）再按实例展示；实例页保留创建等明确按钮，删除版本、切换整组加载器放在标题栏同一行，实例行以「管理」为主操作，旁边带悬停提示的居中下拉箭头与整行右键菜单提供编辑、复制和打开目录。管理页按分类切换模组、光影包与资源包，「刷新」与「打开目录」下拉按钮放在工具栏，文件启用的状态胶囊可直接切换启用/禁用，旁边箭头与右键菜单提供更新、安装前置和删除（仅模组包含更新与安装前置）。
 - 账号编辑页对微软与外置账号令牌默认脱敏且只读；`Other` 类型默认掩码并提供显示/隐藏切换。
 - 资源页选择整合包时允许在无已有实例情况下直接下载并触发自动安装。
 - 游戏目录、Java 目录、自定义实例图标、整合包导入和日志导出经 `BrowseTarget` 调用系统原生对话框。
@@ -33,6 +33,7 @@
 - 表单用 `SettingsGroup`、`Row`、`MyText`，整行控件跨两列；按钮行用 `HorizontalSpacing` 或 `alignment: end` 右对齐。
 - 表格用 `StandardTableView`，自定义行用 `ListView`；Rust 在 `ui_*` 中构造模型，Fluent `ComboBox` 使用字符串列表，Java 选择复用 `JavaVersionSelector`。
 - 用 `states` 表达状态文案及悬停、按下、选中反馈，用 `enabled` 约束操作，互斥内容用条件实例化。
+- 次要操作复用 `MenuPopup` / `MenuDropdown` / `MenuButton`（[action-menu.slint](../crates/frontend/res/ui/components/action-menu.slint)），以 `MenuAction` 数据驱动紧凑弹出菜单，行尾箭头与整行右键菜单共用同一动作列表；触发器使用带目标名称的可访问标签与悬停提示，箭头使用居中绘制的图标，工具按钮保留明确文案，避免叠加通用「⋯」按钮，删除确认与主提交保留明确按钮。
 
 ## 4. 无边框窗口与对话框
 
