@@ -3,7 +3,7 @@
 //! 测试只使用临时目录中的假 Java（release 文件）和显式传入的检测结果，
 //! 不读取本机环境变量，也不执行本机 Java。
 
-use app::java::JavaManager;
+use app::java::{JavaManager, detect_path_java};
 use java::{java::JavaInstallation, java_version::JavaVersion};
 #[cfg(unix)]
 use std::fs::read_to_string;
@@ -21,6 +21,33 @@ fn write_jdk(root: &Path, name: &str, version: &str) -> PathBuf {
     create_dir_all(&dir).unwrap();
     write(dir.join("release"), format!("JAVA_VERSION=\"{version}\"\n")).unwrap();
     fs::canonicalize(&dir).unwrap()
+}
+
+#[tokio::test]
+async fn path_probe_uses_first_jdk_without_running_java() {
+    let root = tempfile::tempdir().unwrap();
+    let mut bins = vec![root.path().join("missing")];
+    assert!(
+        detect_path_java(&std::env::join_paths(&bins).unwrap())
+            .await
+            .is_none()
+    );
+
+    for name in ["first jdk", "second"] {
+        let bin = write_jdk(root.path(), name, "21.0.1").join("bin");
+        create_dir_all(&bin).unwrap();
+        // 不是可执行程序：若依赖 java 子进程输出就无法找到这个 JDK。
+        let exe = bin.join(format!("java{}", std::env::consts::EXE_SUFFIX));
+        write(&exe, b"").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        bins.push(bin);
+    }
+    let path = std::env::join_paths(&bins).unwrap();
+    assert_eq!(detect_path_java(&path).await.as_deref(), bins[1].parent());
 }
 
 #[cfg(unix)]

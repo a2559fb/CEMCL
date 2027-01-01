@@ -186,6 +186,13 @@ impl AppWindow {
         let (cmd_tx, cmd_rx) = tokio::sync::mpsc::unbounded_channel();
         let (update_tx, mut update_rx) = tokio::sync::mpsc::unbounded_channel();
         let ui = ui::AppWindow::new()?;
+        // 主窗口关闭时一起退出，避免独立日志窗口或消息框留住事件循环。
+        ui.window().on_close_requested(|| {
+            if let Err(e) = slint::quit_event_loop() {
+                error!("{e}");
+            }
+            slint::CloseRequestResponse::HideWindow
+        });
         game::bind_instances(&ui, cmd_tx.clone());
         let forge_download_dialog = Arc::new(Mutex::new(None));
         let msg_box_dialog = Arc::new(Mutex::new(None));
@@ -1112,9 +1119,7 @@ impl AppWindow {
                 }
             },
             UIUpdate::Quit => {
-                if let Err(e) = ui_weak.upgrade_in_event_loop(|ui| {
-                    ui.hide().unwrap();
-                }) {
+                if let Err(e) = slint::quit_event_loop() {
                     error!("{e}")
                 }
             }

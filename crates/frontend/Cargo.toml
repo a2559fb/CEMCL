@@ -12,6 +12,10 @@ slint = { workspace = true, features = ["backend-winit-wayland", "renderer-skia"
 thiserror = { workspace = true }
 tokio = { workspace = true }
 
+# Linux 优先使用 Skia OpenGL，避免启动时初始化 wgpu；仍保留其他渲染路径回退。
+[target.'cfg(target_os = "linux")'.dependencies]
+slint = { workspace = true, features = ["renderer-skia-opengl"] }
+
 [build-dependencies]
 slint-build = "1.19.1"
 

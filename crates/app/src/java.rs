@@ -10,9 +10,69 @@ use serde_json::json;
 use std::fs::{self, File, exists};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::time::Duration;
+use tokio::process::Command;
 
 use crate::{LauncherError, ui::UiSender};
+
+/// 查找 PATH 中排在最前的 Java。标准安装直接从真实可执行文件定位，
+/// 只有包装器等非标准布局才需要启动 JVM 获取 java.home。
+pub async fn detect_path_java(path: &std::ffi::OsStr) -> Option<PathBuf> {
+    let name = format!("java{}", std::env::consts::EXE_SUFFIX);
+    for dir in std::env::split_paths(path) {
+        let exe = dir.join(&name);
+        let Ok(meta) = tokio::fs::metadata(&exe).await else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if meta.permissions().mode() & 0o111 == 0 {
+                continue;
+            }
+        }
+
+        let real = tokio::fs::canonicalize(&exe).await.ok()?;
+        if let Some(bin) = real.parent()
+            && bin.ends_with("bin")
+            && let Some(home) = bin.parent()
+            && tokio::fs::metadata(home.join("release"))
+                .await
+                .is_ok_and(|m| m.is_file())
+        {
+            return Some(home.to_owned());
+        }
+
+        // 保留包装器路径（某些版本管理器按 argv[0] 分发）；关窗时不要等子进程。
+        let probe = Command::new(&exe)
+            .args(["-XshowSettings:properties", "-version"])
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output();
+        let output = match tokio::time::timeout(Duration::from_secs(3), probe).await {
+            Ok(Ok(output)) => output,
+            Ok(Err(e)) => {
+                warn!("Failed to probe Java on PATH: {e}");
+                return None;
+            }
+            Err(_) => {
+                warn!("Java probe on PATH timed out");
+                return None;
+            }
+        };
+        return String::from_utf8_lossy(&output.stderr)
+            .lines()
+            .find_map(|line| {
+                let (key, value) = line.split_once('=')?;
+                (key.trim() == "java.home" && !value.trim().is_empty())
+                    .then(|| PathBuf::from(value.trim()))
+            });
+    }
+    None
+}
 
 pub struct JavaManager {
     /// 默认使用的 Java 版本索引，None 表示未选择
@@ -26,55 +86,33 @@ pub struct JavaManager {
 }
 
 impl JavaManager {
-    pub fn new(ui: UiSender) -> Result<Self, LauncherError> {
-        Self::i_new(ui, JavaManager::i_auto_detect())
+    pub fn new(ui: UiSender, path_java: Option<PathBuf>) -> Result<Self, LauncherError> {
+        let mut candidates = Vec::new();
+        if let Some(home) = std::env::var_os("JAVA_HOME").filter(|s| !s.is_empty()) {
+            candidates.push(PathBuf::from(home));
+        }
+        candidates.extend(path_java);
+        for root in i_standard_java_roots() {
+            i_collect_java_candidates(&root, 4, &mut candidates);
+        }
+        Self::i_new(ui, candidates)
     }
 
-    /// 使用外部提供的检测结果构造管理器。
-    /// 正常启动使用 `new`（自动寻找本机 Java）；测试可借此排除本机环境。
+    /// 使用外部提供的检测结果构造管理器，测试可借此排除本机环境。
     pub fn new_with_detected(
         update_sender: tokio::sync::mpsc::UnboundedSender<UIUpdate>,
         detected: Vec<JavaInstallation>,
     ) -> Result<Self, LauncherError> {
-        Self::i_new(UiSender::new(update_sender), detected)
+        let paths = detected.iter().map(|j| j.get_path().to_owned()).collect();
+        Self::i_new(UiSender::new(update_sender), paths)
     }
 
-    fn i_new(ui: UiSender, detected: Vec<JavaInstallation>) -> Result<Self, LauncherError> {
+    fn i_new(ui: UiSender, detected: Vec<PathBuf>) -> Result<Self, LauncherError> {
         let (loaded_default, old_paths) = JavaManager::i_load()?;
 
-        // 校验 java.json 中的路径：失效项直接删除
-        let mut java_list: Vec<JavaInstallation> = Vec::new();
-        for path in &old_paths {
-            // 软链接等别名统一解析到实际安装位置，避免同一 Java 被重复添加
-            let path = JavaManager::i_canonical_path(path);
-            match JavaInstallation::new(path.clone()) {
-                Ok(installation) => {
-                    if !java_list
-                        .iter()
-                        .any(|j| j.get_path() == installation.get_path())
-                    {
-                        java_list.push(installation);
-                    }
-                }
-                Err(e) => warn!("Invalid Java at {}: {e:?}, removing it.", path.display()),
-            }
-        }
-
-        // 合并外部检测结果（启动时为系统 Java），按真实路径去重
-        for installation in detected {
-            let path = JavaManager::i_canonical_path(installation.get_path());
-            if java_list.iter().any(|j| j.get_path() == path) {
-                continue;
-            }
-            if path == installation.get_path() {
-                java_list.push(installation);
-            } else {
-                match JavaInstallation::new(path.clone()) {
-                    Ok(installation) => java_list.push(installation),
-                    Err(e) => warn!("Invalid Java at {}: {e:?}.", path.display()),
-                }
-            }
-        }
+        // 保存项优先，同一安装只校验一次；旧路径仍用于重映射默认项和游戏引用。
+        let candidates = old_paths.iter().cloned().chain(detected);
+        let mut java_list = i_resolve_detected(candidates);
 
         JavaManager::sort(&mut java_list);
 
@@ -290,46 +328,6 @@ impl JavaManager {
         i_resolve_detected(candidates)
     }
 
-    /// 自动寻找系统 Java，返回检测结果。
-    /// 检查 `JAVA_HOME`、`PATH` 中的 `java` 以及当前平台常见的系统/官启 Java 安装目录。
-    fn i_auto_detect() -> Vec<JavaInstallation> {
-        let mut candidates: Vec<PathBuf> = Vec::new();
-
-        // Try to detect JAVA_HOME from environment
-        if let Ok(java_home) = std::env::var("JAVA_HOME") {
-            if !java_home.is_empty() {
-                candidates.push(PathBuf::from(java_home));
-            }
-        }
-
-        // Try to detect java from PATH
-        if let Ok(output) = Command::new("java")
-            .arg("-XshowSettings:properties")
-            .arg("-version")
-            .output()
-        {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            for line in stderr.lines() {
-                let line = line.trim();
-                if let Some((key, value)) = line.split_once('=') {
-                    if key.trim() == "java.home" {
-                        let home = value.trim();
-                        if !home.is_empty() {
-                            candidates.push(PathBuf::from(home));
-                        }
-                        break;
-                    }
-                }
-            }
-        }
-
-        for root in i_standard_java_roots() {
-            i_collect_java_candidates(&root, 4, &mut candidates);
-        }
-
-        i_resolve_detected(candidates)
-    }
-
     /// 按版本降序排列（新的在前）
     fn sort(java_list: &mut [JavaInstallation]) {
         java_list.sort_by(|a, b| b.get_version().cmp(a.get_version()));
@@ -430,12 +428,12 @@ struct VersionJavaMeta {
     inherits_from: Option<String>,
 }
 
-fn i_resolve_detected(candidates: Vec<PathBuf>) -> Vec<JavaInstallation> {
-    let mut detected: Vec<JavaInstallation> = Vec::new();
+fn i_resolve_detected(candidates: impl IntoIterator<Item = PathBuf>) -> Vec<JavaInstallation> {
+    let mut detected = Vec::new();
+    let mut seen = std::collections::HashSet::new();
     for path in candidates {
         let path = JavaManager::i_canonical_path(&path);
-        if detected.iter().any(|j| j.get_path() == path) || !std::fs::exists(&path).unwrap_or(false)
-        {
+        if !seen.insert(path.clone()) {
             continue;
         }
         match JavaInstallation::new(path.clone()) {

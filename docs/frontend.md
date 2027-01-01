@@ -37,6 +37,8 @@
 
 ## 4. 无边框窗口与对话框
 
+Linux 默认优先使用 Skia OpenGL，初始化失败时由 Slint 回退。关闭主窗口或收到 `UIUpdate::Quit` 时退出事件循环，不等待独立对话框关闭；单独关闭对话框不影响主窗口。
+
 1. 主窗口和对话框统一使用 `no-frame: true`、`resize-border-width: 5px`。`WindowFrame` 铺满窗口并最后绘制 `1px` 的 `Palette.border` 描边；外层布局去掉多余内边距，让标题栏贴边，内容区单独留白。
 2. 复用 `40px` 高的 `TitleBar` 和 `46×40px` 窗口按钮；根窗口处理最小化、最大化、还原和关闭，关闭按钮保留红底白图标悬停反馈；自绘按钮提供 `accessible-role` 和随状态变化的本地化标签。
 3. 拖动区与按钮并列，保留指针坐标边界判断。每个窗口都要绑定 `on_drag_window` 到 [ui::drag_window](../crates/frontend/src/ui.rs)；winit 拖动成功后保留窗口外的 `PointerReleased`，避免窗口管理器接管指针后后续点击继续触发拖动。

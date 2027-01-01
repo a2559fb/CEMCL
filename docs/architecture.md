@@ -39,9 +39,10 @@
 
 [JavaManager](../crates/app/src/java.rs) 管理 `java.json`、默认项和自动检测：
 
-- 自动检测汇总 `JAVA_HOME`、`PATH` 上的 `java` 报告的 `java.home`，以及各平台常见系统/用户/官启安装目录
-  （`i_standard_java_roots` / `scan_java_dirs`，支持 macOS `Contents/Home` 与官启 `runtime` 嵌套目录），
-  规范化路径去重后按版本降序排列。
+- `PATH` 探测与主窗口初始化并行。优先从首个 Java 可执行文件的真实路径定位含 `release` 的安装目录；
+  非标准布局才运行子进程查询 `java.home`，超时或退出时取消探测。
+- 将已保存路径、`JAVA_HOME`、`PATH` 探测结果与系统、用户、官启安装目录中的候选项合并，先按真实路径去重，再校验并按版本降序排列。
+  目录扫描支持 macOS `Contents/Home` 与官启 `runtime` 嵌套目录。
 - 清理、合并、排序或增删后，按安装路径建立新旧索引映射并更新游戏引用；初始化时先重映射，再为未选择的版本匹配兼容 Java。
 - 匹配策略：优先选目标主版本的最新补丁；要求 Java 8 及以下但缺失对应主版本时返回 `None`，不盲目回退到 Java 17/21；
   要求 Java 9+ 且无精确主版本时选满足要求的最低兼容主版本（同主版本内取最新补丁）。

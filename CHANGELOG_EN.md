@@ -4,6 +4,8 @@ Language: [简体中文](CHANGELOG.md) | English
 
 ## Unreleased
 
+- Sped up Java detection at startup and window display on Linux. Closing the main window no longer waits for the PATH probe or open dialogs
+
 - Refined instance and content management UI: keep direct buttons for adding, deleting versions, switching loaders, and refreshing, with Delete version aligned to the version title; instance and file rows use centered tooltipped dropdown chevrons and whole-row right-click menus, add card spacing, and open compact-width menus; the file enabled-state pill toggles directly while opening its menu; moved the game logs entry from Home to Settings > General
 - Added multi-instance and content management: group multiple isolated instances by version with create, duplicate, rename, delete, custom icons, quick folder opening, and same-family loader switching; preserve private saves on deletion; enable, disable, and remove mods, shaderpacks, and resourcepacks (`.zip` files and folders) per instance
 - Added automatic modpack installation and multi-source dependency resolution: import local or downloaded Modrinth `.mrpack` and CurseForge `.zip` modpacks to create isolated instances, install loaders, extract overrides, and fetch mods automatically; resolve required mod dependencies during resource downloads and fall back to CurseForge fingerprint matching when a mod is unknown on Modrinth

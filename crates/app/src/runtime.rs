@@ -56,6 +56,7 @@ impl AppRuntime {
     pub fn new(
         update_sender: tokio::sync::mpsc::UnboundedSender<UIUpdate>,
         cmd_receiver: tokio::sync::mpsc::UnboundedReceiver<UICommand>,
+        path_java: Option<PathBuf>,
     ) -> Result<Self, LauncherError> {
         let ui = UiSender::new(update_sender);
         let (config, config_dl, config_mc) = ConfigManager::load()?;
@@ -68,7 +69,7 @@ impl AppRuntime {
         }
         let tasks = TaskManager::new(config_dl.into(), ui.clone());
         let account_manager = AccountManager::new(ui.clone())?;
-        let mut java_manager = JavaManager::new(ui.clone())?;
+        let mut java_manager = JavaManager::new(ui.clone(), path_java)?;
         let mut games = GameManager::new(config_mc, ui.clone())?;
         // java.json 中的失效项已删除、系统 Java 已合并并按版本排序；
         // 先按路径修正版本中记录的 java_index，再为未选择 Java 的版本自动匹配
