@@ -76,8 +76,8 @@ component InstanceRow inherits Rectangle {
         height: content.preferred-height;
         background: root.selected ? Palette.alternate-background : Palette.control-background;
         border-radius: 8px;
-        border-width: root.selected ? 1px : 0px;
-        border-color: Palette.accent-background;
+        border-width: root.selected ? 1px : 1phx;
+        border-color: root.selected ? Palette.accent-background : Palette.foreground.with-alpha(0.07);
 
         content := HorizontalLayout {
             padding-left: StyleMetrics.layout-padding;
@@ -561,8 +561,14 @@ export component GamesPage inherits VerticalBox {
                     }
                 }
                 if root.ready && root.step == GameStep.Edit && root.custom-edit: HorizontalLayout {
-                    spacing: StyleMetrics.layout-spacing;
-                    Text { text: @tr("Instance name"); vertical-alignment: center; }
+                    padding-left: 2px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    Text {
+                        min-width: 80px;
+                        text: @tr("Instance name");
+                        vertical-alignment: center;
+                    }
                     LineEdit {
                         min-width: 0px;
                         horizontal-stretch: 1;
@@ -586,6 +592,8 @@ export component GamesPage inherits VerticalBox {
                     vertical-stretch: 1;
                 }
                 HorizontalLayout {
+                    padding-left: 2px;
+                    padding-right: 16px;
                     spacing: StyleMetrics.layout-spacing;
                     if root.step == GameStep.Edit && root.custom-edit: Button {
                         text: @tr("Delete instance");

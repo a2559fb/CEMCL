@@ -109,8 +109,8 @@ export component MenuPopup inherits PopupWindow {
         height: 100%;
         border-radius: 6px;
         background: Palette.background;
-        border-width: 1px;
-        border-color: Palette.border.with-alpha(0.28);
+        border-width: 1phx;
+        border-color: Palette.foreground.with-alpha(0.10);
         drop-shadow-color: #0000002E;
         drop-shadow-offset-y: 4px;
         drop-shadow-blur: 12px;
@@ -174,8 +174,8 @@ export component MenuButton inherits Rectangle {
         ? Palette.alternate-background.with-alpha(0.75)
         : touch.has-hover ? Palette.alternate-background : Palette.control-background;
     border-radius: 4px;
-    border-width: 1px;
-    border-color: focus-scope.has-focus ? Palette.accent-background : Palette.border.with-alpha(0.22);
+    border-width: focus-scope.has-focus ? 1px : 1phx;
+    border-color: focus-scope.has-focus ? Palette.accent-background : Palette.foreground.with-alpha(0.10);
     opacity: root.enabled ? 1 : 0.45;
 
     accessible-role: button;

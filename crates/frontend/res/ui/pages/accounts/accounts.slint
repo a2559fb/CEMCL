@@ -1,11 +1,46 @@
 import { Button, ComboBox, LineEdit, Palette, ScrollView, StyleMetrics, VerticalBox } from "std-widgets.slint";
-import { AnimatedPage, HorizontalSpacing, MyText, PageHeader, RoundedBackground, SettingsGroup, SubTitle } from "../../components/components.slint";
+import { AnimatedPage, CardDivider, HorizontalSpacing, MyText, PageHeader, RoundedBackground, SettingsGroup, SubTitle } from "../../components/components.slint";
 import { Account } from "account-item.slint";
 import { AccountInner, AccountType } from "account-inner.slint";
 import { AccountsList } from "accounts-list.slint";
 
 export { AccountInner }
 export { AccountIconSpec } from "account-item.slint";
+
+component AccountSegment inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    border-radius: 6px;
+    background: root.selected ? Palette.control-background
+        : touch.pressed ? Palette.control-background.with-alpha(0.55)
+        : touch.has-hover ? Palette.control-background.with-alpha(0.35)
+        : transparent;
+    border-width: root.selected ? 1phx : 0px;
+    border-color: Palette.foreground.with-alpha(0.09);
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Text {
+        width: 100%;
+        height: 100%;
+        text: root.label;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-weight: root.selected ? 600 : 400;
+        opacity: root.selected ? 1.0 : 0.78;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
 
 export component AccountsPage inherits VerticalBox {
     in-out property <int> current-index;
@@ -37,9 +72,15 @@ export component AccountsPage inherits VerticalBox {
     property <bool> switch: false;
     property <bool> show-token: false;
     property <int> ygg-profile-index: 0;
+    private property <int> add-kind: 0;
     property <bool> has-current: root.current-index >= 0 && root.current-index < root.accounts.length;
     changed current-index => { root.show-token = false; }
     changed ygg-profiles => { root.ygg-profile-index = 0; }
+    changed adding => {
+        if !root.adding {
+            root.add-kind = 0;
+        }
+    }
 
     Rectangle {
         clip: true;
@@ -61,12 +102,17 @@ export component AccountsPage inherits VerticalBox {
 
                     VerticalLayout {
                         alignment: start;
-                        spacing: StyleMetrics.layout-spacing;
+                        padding-right: 16px;
+                        padding-bottom: 12px;
+                        spacing: 12px;
 
                         if root.accounts.length == 0: RoundedBackground {
                             VerticalLayout {
-                                padding: StyleMetrics.layout-padding;
-                                spacing: StyleMetrics.layout-spacing;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 14px;
+                                padding-bottom: 14px;
+                                spacing: 12px;
 
                                 SubTitle {
                                     text: @tr("No accounts yet");
@@ -96,7 +142,13 @@ export component AccountsPage inherits VerticalBox {
                         }
 
                         if root.has-current: RoundedBackground {
-                            VerticalBox {
+                            VerticalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 14px;
+                                padding-bottom: 14px;
+                                spacing: 12px;
+
                                 HorizontalLayout {
                                     Account {
                                         account: root.accounts[root.current-index];
@@ -105,7 +157,7 @@ export component AccountsPage inherits VerticalBox {
                                     HorizontalSpacing {}
 
                                     VerticalLayout {
-                                        spacing: StyleMetrics.layout-spacing;
+                                        spacing: 8px;
 
                                         edit-btn := Button {
                                             text: @tr("Edit");
@@ -128,7 +180,9 @@ export component AccountsPage inherits VerticalBox {
                                 }
 
                                 if (edit): VerticalLayout {
-                                    spacing: StyleMetrics.layout-spacing;
+                                    spacing: 12px;
+
+                                    CardDivider {}
 
                                     SettingsGroup {
                                         title: @tr("Edit {}", accounts[current-index].user-name);
@@ -183,7 +237,7 @@ export component AccountsPage inherits VerticalBox {
                                                 accessible-label: @tr("Token");
                                             }
                                             if accounts[current-index].account-type == AccountType.Other: HorizontalLayout {
-                                                spacing: 6px;
+                                                spacing: 8px;
                                                 LineEdit {
                                                     min-width: 0px;
                                                     horizontal-stretch: 1;
@@ -196,6 +250,7 @@ export component AccountsPage inherits VerticalBox {
                                                     }
                                                 }
                                                 Button {
+                                                    horizontal-stretch: 0;
                                                     text: root.show-token ? @tr("Hide") : @tr("Show");
                                                     clicked => { root.show-token = !root.show-token; }
                                                 }
@@ -218,7 +273,9 @@ export component AccountsPage inherits VerticalBox {
                                 }
 
                                 if (switch): VerticalLayout {
-                                    spacing: StyleMetrics.layout-spacing;
+                                    spacing: 12px;
+
+                                    CardDivider {}
 
                                     AccountsList {
                                         accounts: root.accounts;
@@ -241,14 +298,14 @@ export component AccountsPage inherits VerticalBox {
             }
         }
 
-        // 添加页：离线账号、Microsoft 登录与外置登录
+        // 添加页：离线账号、Microsoft 登录与外置登录（分段切换）
         AnimatedPage {
             background: Palette.background;
             active: root.adding;
             hidden-y: 10px;
 
             VerticalLayout {
-                spacing: StyleMetrics.layout-spacing;
+                spacing: 12px;
 
                 PageHeader {
                     title: @tr("Add an Account");
@@ -263,26 +320,68 @@ export component AccountsPage inherits VerticalBox {
                     }
                 }
 
+                HorizontalLayout {
+                    padding-right: 16px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        background: Palette.alternate-background;
+                        border-radius: 8px;
+                        border-width: 1phx;
+                        border-color: Palette.foreground.with-alpha(0.07);
+
+                        HorizontalLayout {
+                            padding: 3px;
+                            spacing: 3px;
+
+                            AccountSegment {
+                                label: @tr("Offline");
+                                selected: root.add-kind == 0;
+                                clicked => { root.add-kind = 0; }
+                            }
+                            AccountSegment {
+                                label: @tr("Microsoft");
+                                selected: root.add-kind == 1;
+                                clicked => { root.add-kind = 1; }
+                            }
+                            AccountSegment {
+                                label: @tr("External");
+                                selected: root.add-kind == 2;
+                                clicked => { root.add-kind = 2; }
+                            }
+                        }
+                    }
+                }
+
                 ScrollView {
                     vertical-stretch: 1;
 
                     VerticalLayout {
                         alignment: start;
-                        spacing: StyleMetrics.layout-spacing;
+                        padding-right: 16px;
+                        padding-bottom: 12px;
+                        spacing: 12px;
 
-                        RoundedBackground {
+                        if root.add-kind == 0: RoundedBackground {
                             VerticalLayout {
-                                padding: StyleMetrics.layout-padding;
-                                spacing: StyleMetrics.layout-spacing;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 14px;
+                                padding-bottom: 14px;
+                                spacing: 12px;
 
-                                SettingsGroup {
-                                    title: @tr("Offline Account");
+                                GridLayout {
+                                    spacing-horizontal: 12px;
+                                    spacing-vertical: 10px;
 
                                     Row {
                                         MyText {
+                                            min-width: 88px;
                                             text: @tr("Name");
                                         }
                                         LineEdit {
+                                            min-width: 0px;
                                             text <=> root.user-name;
                                             enabled: !root.busy;
                                         }
@@ -290,9 +389,11 @@ export component AccountsPage inherits VerticalBox {
 
                                     Row {
                                         MyText {
+                                            min-width: 88px;
                                             text: @tr("UUID");
                                         }
                                         LineEdit {
+                                            min-width: 0px;
                                             text <=> root.uuid;
                                             enabled: !root.busy;
                                         }
@@ -312,93 +413,111 @@ export component AccountsPage inherits VerticalBox {
                             }
                         }
 
-                        RoundedBackground {
+                        if root.add-kind == 1: RoundedBackground {
                             VerticalLayout {
-                                padding: StyleMetrics.layout-padding;
-                                spacing: StyleMetrics.layout-spacing;
-
-                                SubTitle {
-                                    text: @tr("Microsoft Account");
-                                }
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 14px;
+                                padding-bottom: 14px;
+                                spacing: 12px;
 
                                 Text {
                                     text: @tr("Your code will be copied automatically. Sign in using your browser, and login will finish automatically.");
                                     wrap: word-wrap;
-                                    opacity: 0.7;
+                                    opacity: 0.72;
                                 }
 
                                 if root.busy: Text {
                                     text: @tr("Please wait...");
+                                    font-size: 12px;
                                     opacity: 0.7;
                                 }
 
-                                HorizontalLayout {
-                                    spacing: StyleMetrics.layout-spacing;
+                                if root.login-ready && root.login-code != "": CardDivider {}
 
+                                if root.login-ready && root.login-code != "": GridLayout {
+                                    spacing-horizontal: 12px;
+                                    spacing-vertical: 10px;
+
+                                    Row {
+                                        MyText {
+                                            min-width: 88px;
+                                            text: @tr("Code");
+                                        }
+                                        LineEdit {
+                                            min-width: 0px;
+                                            text: root.login-code;
+                                            read-only: true;
+                                        }
+                                    }
+
+                                    if root.login-url != "": Row {
+                                        MyText {
+                                            min-width: 88px;
+                                            text: @tr("URL");
+                                        }
+                                        LineEdit {
+                                            min-width: 0px;
+                                            text: root.login-url;
+                                            read-only: true;
+                                        }
+                                    }
+                                }
+
+                                if root.login-ready && root.login-code != "": Text {
+                                    text: @tr("Waiting for sign-in to complete in your browser...");
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    opacity: 0.65;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 8px;
                                     HorizontalSpacing {}
 
                                     Button {
                                         text: @tr("Open in Web Browser");
+                                        primary: !root.login-ready;
                                         enabled: !root.busy && !root.login-ready;
                                         clicked => root.request-login();
                                     }
 
                                     Button {
                                         text: @tr("Finish Login");
+                                        primary: root.login-ready;
                                         enabled: root.login-ready && !root.busy;
                                         clicked => root.finish-login();
-                                    }
-                                }
-
-                                if root.login-ready && root.login-code != "": VerticalLayout {
-                                    spacing: StyleMetrics.layout-spacing;
-
-                                    SettingsGroup {
-                                        title: @tr("Verification Code");
-
-                                        Row {
-                                            MyText {
-                                                text: @tr("Code");
-                                            }
-                                            LineEdit {
-                                                text: root.login-code;
-                                                read-only: true;
-                                            }
-                                        }
-
-                                        if root.login-url != "": Row {
-                                            MyText {
-                                                text: @tr("URL");
-                                            }
-                                            LineEdit {
-                                                text: root.login-url;
-                                                read-only: true;
-                                            }
-                                        }
-                                    }
-
-                                    Text {
-                                        text: @tr("Waiting for sign-in to complete in your browser...");
-                                        wrap: word-wrap;
-                                        opacity: 0.7;
                                     }
                                 }
                             }
                         }
 
-                        RoundedBackground {
+                        if root.add-kind == 2: RoundedBackground {
                             VerticalLayout {
-                                padding: StyleMetrics.layout-padding;
-                                spacing: StyleMetrics.layout-spacing;
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 14px;
+                                padding-bottom: 14px;
+                                spacing: 12px;
 
-                                SettingsGroup {
-                                    title: @tr("External Account (authlib-injector)");
+                                Text {
+                                    text: @tr("Sign in with an authlib-injector (Yggdrasil) authentication server.");
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    opacity: 0.7;
+                                }
+
+                                GridLayout {
+                                    spacing-horizontal: 12px;
+                                    spacing-vertical: 10px;
 
                                     Row {
                                         MyText {
+                                            min-width: 88px;
                                             text: @tr("Server URL");
                                         }
                                         LineEdit {
+                                            min-width: 0px;
                                             text <=> root.ygg-server;
                                             placeholder-text: @tr("https://example.com/api/yggdrasil");
                                             enabled: !root.busy;
@@ -407,9 +526,11 @@ export component AccountsPage inherits VerticalBox {
 
                                     Row {
                                         MyText {
+                                            min-width: 88px;
                                             text: @tr("Username");
                                         }
                                         LineEdit {
+                                            min-width: 0px;
                                             text <=> root.ygg-user;
                                             enabled: !root.busy;
                                         }
@@ -417,20 +538,31 @@ export component AccountsPage inherits VerticalBox {
 
                                     Row {
                                         MyText {
+                                            min-width: 88px;
                                             text: @tr("Password");
                                         }
                                         LineEdit {
+                                            min-width: 0px;
                                             text <=> root.ygg-password;
                                             input-type: InputType.password;
                                             enabled: !root.busy;
                                         }
                                     }
+                                }
 
-                                    if root.ygg-profiles.length > 0: Row {
+                                if root.ygg-profiles.length > 0: CardDivider {}
+
+                                if root.ygg-profiles.length > 0: GridLayout {
+                                    spacing-horizontal: 12px;
+                                    spacing-vertical: 10px;
+
+                                    Row {
                                         MyText {
+                                            min-width: 88px;
                                             text: @tr("Character");
                                         }
                                         ComboBox {
+                                            min-width: 0px;
                                             model: root.ygg-profiles;
                                             current-index <=> root.ygg-profile-index;
                                             enabled: !root.busy;
@@ -439,7 +571,7 @@ export component AccountsPage inherits VerticalBox {
                                 }
 
                                 HorizontalLayout {
-                                    spacing: StyleMetrics.layout-spacing;
+                                    spacing: 8px;
                                     HorizontalSpacing {}
 
                                     if root.ygg-profiles.length > 0: Button {

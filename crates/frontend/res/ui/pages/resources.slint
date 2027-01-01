@@ -49,8 +49,8 @@ component ProjectItem inherits Rectangle {
 
     background: selected ? Palette.alternate-background : Palette.control-background;
     border-radius: 8px;
-    border-width: selected ? 1px : 0px;
-    border-color: Palette.accent-background;
+    border-width: selected ? 1px : 1phx;
+    border-color: selected ? Palette.accent-background : Palette.foreground.with-alpha(0.07);
     horizontal-stretch: 1;
     vertical-stretch: 0;
 
@@ -327,13 +327,29 @@ export component ResourcesPage inherits VerticalBox {
                             font-weight: 700;
                         }
 
-                        Text {
+                        if root.kind != 1 : Text {
                             text: @tr("Instance");
                         }
 
-                        if root.kind == 1 : Text {
-                            text: @tr("Modpacks are automatically installed as a new isolated instance.");
-                            wrap: word-wrap;
+                        if root.kind == 1 : Rectangle {
+                            background: Palette.control-background;
+                            border-radius: 8px;
+                            border-width: 1phx;
+                            border-color: Palette.foreground.with-alpha(0.07);
+
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                padding-top: 8px;
+                                padding-bottom: 8px;
+
+                                Text {
+                                    font-size: 12px;
+                                    opacity: 0.8;
+                                    text: @tr("Modpacks are automatically installed as a new isolated instance.");
+                                    wrap: word-wrap;
+                                }
+                            }
                         }
 
                         if root.kind != 1 && root.instance-model.length > 0 : ComboBox {
@@ -409,7 +425,9 @@ export component ResourcesPage inherits VerticalBox {
                     }
                 }
 
-                Text {
+                if root.kind != 1 : Text {
+                    font-size: 12px;
+                    opacity: 0.7;
                     text: @tr("Downloads go to the selected instance's mods, shaderpacks or modpacks folder.");
                     wrap: word-wrap;
                 }

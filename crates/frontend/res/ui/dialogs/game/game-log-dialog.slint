@@ -50,12 +50,13 @@ export component GameLogDialog inherits Dialog {
                 drag => { root.drag-window(); }
             }
 
-            VerticalBox {
+            VerticalLayout {
                 vertical-stretch: 1;
-                spacing: StyleMetrics.layout-spacing;
+                padding: 12px;
+                spacing: 10px;
 
                 HorizontalLayout {
-                    spacing: StyleMetrics.layout-spacing;
+                    spacing: 8px;
 
                     LineEdit {
                         min-width: 0px;
@@ -78,11 +79,13 @@ export component GameLogDialog inherits Dialog {
 
                     Button {
                         text: @tr("Clear");
+                        enabled: root.total-count > 0;
                         clicked => { root.clear-clicked(); }
                     }
 
                     Button {
                         text: @tr("Export");
+                        enabled: root.shown-count > 0;
                         clicked => { root.export-clicked(); }
                     }
                 }
@@ -90,22 +93,31 @@ export component GameLogDialog inherits Dialog {
                 Rectangle {
                     vertical-stretch: 1;
                     background: Palette.control-background;
-                    border-radius: 6px;
-                    border-width: 1px;
-                    border-color: Palette.border;
+                    border-radius: 8px;
+                    border-width: 1phx;
+                    border-color: Palette.foreground.with-alpha(0.09);
                     clip: true;
+
+                    if root.rows.length == 0: Text {
+                        width: 100%;
+                        height: 100%;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        opacity: 0.65;
+                        text: root.total-count == 0 ? @tr("No log output yet.") : @tr("No matching log lines.");
+                    }
 
                     ListView {
                         width: 100%;
                         height: 100%;
                         for row in root.rows: Rectangle {
                             horizontal-stretch: 1;
-                            height: entry.preferred-height + 4px;
+                            height: entry.preferred-height + 6px;
 
                             entry := Text {
-                                x: 8px;
-                                y: 2px;
-                                width: parent.width - 16px;
+                                x: 12px;
+                                y: 3px;
+                                width: parent.width - 24px;
                                 text: row.text;
                                 wrap: word-wrap;
                                 font-size: 12px;
@@ -119,6 +131,7 @@ export component GameLogDialog inherits Dialog {
 
                 HorizontalLayout {
                     Text {
+                        font-size: 12px;
                         text: @tr("{} / {} lines", root.shown-count, root.total-count);
                         opacity: 0.7;
                     }

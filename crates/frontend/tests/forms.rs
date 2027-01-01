@@ -324,6 +324,7 @@ fn accounts_only_allow_login_after_the_browser_request_succeeds() {
         FormUpdate::OfflineAccount("Example".into(), "uuid".into()),
     );
     assert_eq!(ui.get_offline_name(), "Example");
+    click(&ui, "Microsoft");
     assert_eq!(
         button(&ui, "Finish Login").accessible_enabled(),
         Some(false)
@@ -344,6 +345,27 @@ fn accounts_only_allow_login_after_the_browser_request_succeeds() {
     apply(&ui, ui.get_account_request(), FormUpdate::Failed);
     assert!(!ui.get_login_ready());
     assert!(ui.get_adding_account());
+    click(&ui, "External");
+    assert_eq!(button(&ui, "Sign In").accessible_enabled(), Some(false));
+    ui.set_ygg_server("https://auth.example/api/yggdrasil".into());
+    ui.set_ygg_user("user@example.com".into());
+    ui.set_ygg_password("secret".into());
+    click(&ui, "Sign In");
+    apply(
+        &ui,
+        ui.get_account_request(),
+        FormUpdate::YggdrasilProfiles(vec!["Alice".into(), "Bob".into()]),
+    );
+    let selected_profile = Rc::new(std::cell::Cell::new(-1));
+    let captured_profile = selected_profile.clone();
+    ui.on_select_ygg_profile(move |_, index| captured_profile.set(index));
+    assert_eq!(
+        button(&ui, "Confirm Profile").accessible_enabled(),
+        Some(true)
+    );
+    click(&ui, "Confirm Profile");
+    assert_eq!(selected_profile.get(), 0);
+    click(&ui, "Offline");
     click(&ui, "Add Offline Account");
     apply(&ui, ui.get_account_request(), FormUpdate::Saved);
     assert!(!ui.get_adding_account());
@@ -714,4 +736,143 @@ fn home_has_no_logs_button_and_settings_opens_logs() {
         !ElementHandle::find_by_accessible_label(&ui, "Logs")
             .any(|item| item.accessible_role() == Some(AccessibleRole::Button))
     );
+}
+
+#[test]
+fn settings_mirror_preset_discloses_custom_urls_and_proxy_apply_submits() {
+    let ui = window();
+    ui.window().set_size(LogicalSize::new(600., 620.));
+    let mut cfg = ui.get_config();
+    cfg.dl.assets_source = "https://resources.download.minecraft.net".into();
+    cfg.dl.libraries_source = "https://libraries.minecraft.net".into();
+    cfg.dl.game_source = "https://piston-meta.mojang.com".into();
+    cfg.dl.fabric_source = "https://maven.fabricmc.net".into();
+    cfg.dl.forge_source = "https://files.minecraftforge.net".into();
+    cfg.dl.neoforge_source = "https://maven.neoforged.net/releases".into();
+    cfg.dl.concurrency = 8;
+    ui.set_config(cfg.clone());
+
+    click(&ui, "Settings");
+    settle(&ui);
+
+    // Custom mirror source inputs stay hidden under the Official preset.
+    assert!(
+        !ElementHandle::find_by_accessible_label(&ui, "Minecraft Source")
+            .any(|e| e.size().width > 0. && e.computed_opacity() > 0.9)
+    );
+
+    // Clicking Apply submits the proxy configuration without leaving the page.
+    let saved_proxy = Rc::new(std::cell::RefCell::new(String::new()));
+    let captured_proxy = saved_proxy.clone();
+    ui.on_set_config(move |c| {
+        *captured_proxy.borrow_mut() = c.dl.proxy.to_string();
+    });
+    cfg.dl.proxy = "http://127.0.0.1:7890".into();
+    ui.set_config(cfg.clone());
+    settle(&ui);
+    let apply_btn = button(&ui, "Apply");
+    assert!(apply_btn.absolute_position().x + apply_btn.size().width <= 600.);
+    click(&ui, "Apply");
+    assert_eq!(&*saved_proxy.borrow(), "http://127.0.0.1:7890");
+
+    // Switching to Custom URLs programmatically discloses all source inputs.
+    cfg.dl.game_source = "https://mirror.example.com".into();
+    ui.set_config(cfg);
+    settle(&ui);
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Minecraft Source")
+            .any(|e| e.size().width > 0. && e.computed_opacity() > 0.9)
+    );
+}
+
+#[test]
+fn settings_memory_recommendation_and_about_update_controls() {
+    let ui = window();
+    ui.on_validate_memory(|xms, xmx, allow_empty| {
+        frontend::validate_memory_code(&xms, &xmx, allow_empty)
+    });
+    ui.set_system_memory_mb(16384);
+    ui.set_recommended_xms("2G".into());
+    ui.set_recommended_xmx("6G".into());
+    let mut cfg = ui.get_config();
+    cfg.mc.xms = "1G".into();
+    cfg.mc.xmx = "2G".into();
+    cfg.mc.width = 854;
+    cfg.mc.height = 480;
+    ui.set_config(cfg);
+
+    click(&ui, "Settings");
+    let mc_tab = ElementHandle::find_by_accessible_label(&ui, "Default Minecraft Settings")
+        .find(|e| e.size().width > 0.)
+        .expect("missing Default Minecraft Settings tab");
+    mc_tab.mock_single_click(PointerEventButton::Left);
+    settle(&ui);
+
+    let apply_rec = button(&ui, "Apply Recommended");
+    assert_eq!(apply_rec.accessible_enabled(), Some(true));
+    assert!(apply_rec.size().width < 220.);
+    click(&ui, "Apply Recommended");
+    settle(&ui);
+    assert_eq!(ui.get_config().mc.xms.as_str(), "2G");
+    assert_eq!(ui.get_config().mc.xmx.as_str(), "6G");
+    assert_eq!(
+        button(&ui, "Apply Recommended").accessible_enabled(),
+        Some(false)
+    );
+
+    let mut invalid = ui.get_config();
+    invalid.mc.xmx = "bad".into();
+    ui.set_config(invalid);
+    settle(&ui);
+    assert!(
+        ElementHandle::find_by_accessible_label(
+            &ui,
+            "Invalid maximum memory format (use e.g. 2G or 4096M)."
+        )
+        .any(|e| e.computed_opacity() > 0.9)
+    );
+
+    let about_tab = ElementHandle::find_by_accessible_label(&ui, "About")
+        .find(|e| e.size().width > 0.)
+        .expect("missing About tab");
+    about_tab.mock_single_click(PointerEventButton::Left);
+    settle(&ui);
+
+    assert_eq!(
+        button(&ui, "Check for Updates").accessible_enabled(),
+        Some(true)
+    );
+    assert!(
+        !ElementHandle::find_by_accessible_label(&ui, "Open Release Page")
+            .any(|e| e.size().width > 0. && e.computed_opacity() > 0.9)
+    );
+
+    let opened_url = Rc::new(std::cell::RefCell::new(String::new()));
+    let captured_url = opened_url.clone();
+    ui.on_open_resource_page(move |url| {
+        *captured_url.borrow_mut() = url.to_string();
+    });
+
+    ui.set_update_status(3);
+    ui.set_update_version("0.5.0".into());
+    ui.set_update_url("https://example.com/release".into());
+    settle(&ui);
+    click(&ui, "Open Release Page");
+    assert_eq!(&*opened_url.borrow(), "https://example.com/release");
+
+    click(&ui, "Open");
+    assert_eq!(&*opened_url.borrow(), "https://github.com/a2559fb/CEMCL");
+}
+
+#[test]
+fn java_download_subpage_triggers_download() {
+    let ui = window();
+    let captured = Rc::new(std::cell::Cell::new((-1, -1)));
+    let target = captured.clone();
+    ui.on_download_java(move |provider, major| target.set((provider, major)));
+
+    click(&ui, "Java");
+    click(&ui, "Download Java");
+    click(&ui, "Download");
+    assert_eq!(captured.get(), (0, 21));
 }

@@ -3,4 +3,6 @@ import { Palette } from "std-widgets.slint";
 export component RoundedBackground inherits Rectangle {
     background: Palette.control-background;
     border-radius: 8px;
+    border-width: 1phx;
+    border-color: Palette.foreground.with-alpha(0.07);
 }

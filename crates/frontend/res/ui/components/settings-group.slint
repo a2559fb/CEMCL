@@ -1,19 +1,48 @@
-import { GroupBox, SpinBox, StyleMetrics } from "std-widgets.slint";
+import { GroupBox, Palette, SpinBox, StyleMetrics } from "std-widgets.slint";
+import { RoundedBackground, SectionTitle } from "general/general.slint";
 
 export component MyText inherits Text {
     horizontal-stretch: 0;
     vertical-alignment: center;
-    max-height: 20px;
 }
 
 export component MySpinBox inherits SpinBox {
     minimum: 0;
     maximum: 2147483647;
+    min-height: 32px;
 }
 
 export component SettingsGroup inherits GroupBox {
     GridLayout {
         spacing: StyleMetrics.layout-spacing;
         @children
+    }
+}
+
+export component CardDivider inherits Rectangle {
+    height: 1phx;
+    background: Palette.foreground.with-alpha(0.06);
+}
+
+export component FormSection inherits VerticalLayout {
+    in property <string> title;
+
+    spacing: 8px;
+    vertical-stretch: 0;
+
+    if root.title != "": SectionTitle {
+        text: root.title;
+        opacity: 0.85;
+    }
+
+    RoundedBackground {
+        VerticalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 12px;
+            @children
+        }
     }
 }

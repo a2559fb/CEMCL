@@ -16,21 +16,21 @@
 ## 2. 二级页、表单与异步状态
 
 - 页面属性按需用 `<=>` 双向绑定，回调转发给根窗口；需要跨页面保留的状态放在窗口模型中。
-- 二级页用 `AnimatedPage` 切换，复用 `PageHeader` 返回，确保退出的详情层不拦截列表操作。仅消息、确认（含 `AskID::DownloadJavaConfirm`）、安装进度与实时游戏日志（`GameLogDialog`，缓冲区由 [game_log.rs](../crates/frontend/src/game_log.rs) 维护，从设置页常规设置的「打开日志」入口打开）保留独立窗口。
-- 添加账号（离线、微软 OAuth、`authlib-injector` 外置登录及多角色选择）、添加 Java、下载 Java、添加/编辑/复制游戏通过 [forms.rs](../crates/frontend/src/forms.rs) 收发带请求编号的 `UICommand::Form` 和 `UIUpdate::Form`；返回或切换选项后丢弃过期响应，成功才退出表单。
+- 二级页用 `AnimatedPage` 切换，复用 `PageHeader` 返回，确保退出的详情层不拦截列表操作。仅消息、确认（含 `AskID::DownloadJavaConfirm`）、安装进度与实时游戏日志（`GameLogDialog`，缓冲区由 [game_log.rs](../crates/frontend/src/game_log.rs) 维护，从设置页常规设置的「打开日志」入口打开，空状态区分暂无输出与筛选无匹配）保留独立窗口。
+- 添加账号（分段切换离线、微软 OAuth、`authlib-injector` 外置登录及多角色选择）、添加 Java、下载 Java、添加/编辑/复制游戏通过 [forms.rs](../crates/frontend/src/forms.rs) 收发带请求编号的 `UICommand::Form` 和 `UIUpdate::Form`；返回或切换选项后丢弃过期响应，成功才退出表单。
 - 添加游戏先选版本和加载器，再与编辑页共用配置表单；编辑和确认删除按实例键定位。
   游戏先按版本卡片分组（支持导入整合包）再按实例展示；实例页保留创建等明确按钮，删除版本、切换整组加载器放在标题栏同一行，实例行以「管理」为主操作，旁边带悬停提示的居中下拉箭头与整行右键菜单提供编辑、复制和打开目录。管理页按分类切换模组、光影包与资源包，「刷新」与「打开目录」下拉按钮放在工具栏，文件启用的状态胶囊可直接切换启用/禁用，旁边箭头与右键菜单提供更新、安装前置和删除（仅模组包含更新与安装前置）。
 - 账号编辑页对微软与外置账号令牌默认脱敏且只读；`Other` 类型默认掩码并提供显示/隐藏切换。
 - 资源页选择整合包时允许在无已有实例情况下直接下载并触发自动安装。
 - 游戏目录、Java 目录、自定义实例图标、整合包导入和日志导出经 `BrowseTarget` 调用系统原生对话框。
-- 设置页提供镜像预设、全局代理（回车提交）、`xms`/`xmx` 格式校验与系统内存推荐值及新版本检查。
+- 设置页使用分节卡片（`FormSection`）组织：镜像预设默认收起自定义源地址（选择「自定义」或配置非预设源时展开）；全局代理支持回车或「应用」提交；内存分配提供 `xms`/`xmx` 校验与紧凑的系统内存推荐栏；「关于」页支持滚动，合并应用标识与更新操作卡片。
 - 加载列表时保留表格占位并覆盖加载提示；切换上游选项时清空依赖列表和旧选中行，丢弃与当前选择不符的返回值；加载中、内存校验不通过或选择不完整时禁止确认。
 
 ## 3. 视觉与布局控件
 
 - 颜色用 `Palette`，常规间距用 `StyleMetrics.layout-spacing`，外边距用 `StyleMetrics.layout-padding`。
-- 卡片用 `RoundedBackground` 或 `Palette.control-background` 配 `8px` 圆角；复用 `Title`、`SubTitle`、`SectionTitle` 区分层级，避免复制字号、字重和主题色。
-- 表单用 `SettingsGroup`、`Row`、`MyText`，整行控件跨两列；按钮行用 `HorizontalSpacing` 或 `alignment: end` 右对齐。
+- 卡片用 `RoundedBackground`（`Palette.control-background`、`8px` 圆角、`1phx` 浅描边 `Palette.foreground.with-alpha(0.07)`），卡片内部区块以 `CardDivider`（`1phx`、`Palette.foreground.with-alpha(0.06)`）分隔而不再嵌套异色子卡片；复用 `Title`、`SubTitle`、`SectionTitle` 区分层级，避免复制字号、字重和主题色。
+- 分节设置与配置表单优先用 `FormSection` 卡片内嵌 `GridLayout` 与 `MyText`（`SettingsGroup` 用于紧凑嵌套表单如账号编辑），`ScrollView` 内容右侧留出滚动条间距，全宽提示、校验错误与内嵌操作栏置于 `GridLayout` 之外；按钮行用 `HorizontalSpacing` 或 `alignment: end` 右对齐。
 - 表格用 `StandardTableView`，自定义行用 `ListView`；Rust 在 `ui_*` 中构造模型，Fluent `ComboBox` 使用字符串列表，Java 选择复用 `JavaVersionSelector`。
 - 用 `states` 表达状态文案及悬停、按下、选中反馈，用 `enabled` 约束操作，互斥内容用条件实例化。
 - 次要操作复用 `MenuPopup` / `MenuDropdown` / `MenuButton`（[action-menu.slint](../crates/frontend/res/ui/components/action-menu.slint)），以 `MenuAction` 数据驱动紧凑弹出菜单，行尾箭头与整行右键菜单共用同一动作列表；触发器使用带目标名称的可访问标签与悬停提示，箭头使用居中绘制的图标，工具按钮保留明确文案，避免叠加通用「⋯」按钮，删除确认与主提交保留明确按钮。
@@ -39,7 +39,7 @@
 
 Linux 默认优先使用 Skia OpenGL，初始化失败时由 Slint 回退。关闭主窗口或收到 `UIUpdate::Quit` 时退出事件循环，不等待独立对话框关闭；单独关闭对话框不影响主窗口。
 
-1. 主窗口和对话框统一使用 `no-frame: true`、`resize-border-width: 5px`。`WindowFrame` 铺满窗口并最后绘制 `1px` 的 `Palette.border` 描边；外层布局去掉多余内边距，让标题栏贴边，内容区单独留白。
+1. 主窗口和对话框统一使用 `no-frame: true`、`resize-border-width: 5px`。`WindowFrame` 铺满窗口并最后绘制 `1phx` 的浅色描边（`Palette.foreground.with-alpha(0.11)`）；外层布局去掉多余内边距，让标题栏贴边，内容区单独留白。
 2. 复用 `40px` 高的 `TitleBar` 和 `46×40px` 窗口按钮；根窗口处理最小化、最大化、还原和关闭，关闭按钮保留红底白图标悬停反馈；自绘按钮提供 `accessible-role` 和随状态变化的本地化标签。
 3. 拖动区与按钮并列，保留指针坐标边界判断。每个窗口都要绑定 `on_drag_window` 到 [ui::drag_window](../crates/frontend/src/ui.rs)；winit 拖动成功后保留窗口外的 `PointerReleased`，避免窗口管理器接管指针后后续点击继续触发拖动。
 4. `Dialog` 设置 `padding: 0px`，唯一主子元素为 `WindowFrame`，内层纵向放置标题栏和内容；标题栏只保留关闭按钮，标题与窗口 `title` 共用译文；底部按钮放入内容区自己的右对齐布局，显式声明 Rust 要绑定的回调，嵌套按钮不用 `dialog-button-role`。

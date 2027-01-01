@@ -20,8 +20,8 @@ export component VersionCard inherits Rectangle {
         height: content.preferred-height;
         border-radius: 8px;
         background: root.selected ? Palette.alternate-background : Palette.control-background;
-        border-width: root.selected ? 1px : 0px;
-        border-color: Palette.accent-background;
+        border-width: root.selected ? 1px : 1phx;
+        border-color: root.selected ? Palette.accent-background : Palette.foreground.with-alpha(0.07);
         content := HorizontalLayout {
             padding: StyleMetrics.layout-padding;
             spacing: StyleMetrics.layout-padding;
@@ -87,6 +87,9 @@ export component VersionCard inherits Rectangle {
     }
     states [
         pressed when area.pressed: { card.opacity: 0.75; }
-        hover when area.has-hover: { card.border-width: 1px; }
+        hover when area.has-hover: {
+            card.border-width: 1px;
+            card.border-color: Palette.accent-background;
+        }
     ]
 }

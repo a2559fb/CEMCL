@@ -1,5 +1,5 @@
-import { Button, TabWidget, ScrollView, Switch, SpinBox, LineEdit, GroupBox, VerticalBox, GridBox, HorizontalBox, ComboBox } from "std-widgets.slint";
-import { SectionTitle, VerticalSpacing, SettingsGroup, HorizontalSpacing, MyText, MySpinBox, JavaVersionSelector } from "../components/components.slint";
+import { Button, TabWidget, ScrollView, Switch, LineEdit, VerticalBox, ComboBox, Palette } from "std-widgets.slint";
+import { CardDivider, FormSection, HorizontalSpacing, MyText, MySpinBox, JavaVersionSelector, RoundedBackground, SubTitle } from "../components/components.slint";
 
 export struct ConfigGeneral {
     close_after_launch: bool,
@@ -35,6 +35,12 @@ export struct Config {
 }
 
 export component SettingsPage inherits VerticalBox {
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 4px;
+    padding-bottom: 12px;
+    spacing: 0px;
+
     // About
     in-out property <string> authors;
     in-out property <string> version;
@@ -64,8 +70,11 @@ export component SettingsPage inherits VerticalBox {
     callback open-game-logs();
 
     private property <int> memory-error: root.validate-memory(config.mc.xms, config.mc.xmx, false);
+    private property <bool> custom-preset-selected: false;
+    private property <int> active-preset: root.detected-preset() == 2 || root.custom-preset-selected ? 2 : root.detected-preset();
+    private property <bool> show-custom-sources: root.active-preset == 2;
 
-    pure function current-preset() -> int {
+    pure function detected-preset() -> int {
         if config.dl.assets-source == "https://resources.download.minecraft.net"
             && config.dl.libraries-source == "https://libraries.minecraft.net"
             && config.dl.game-source == "https://piston-meta.mojang.com"
@@ -85,8 +94,19 @@ export component SettingsPage inherits VerticalBox {
         return 2;
     }
 
+    pure function format-ram(mb: int) -> string {
+        if mb >= 1024 {
+            let tenths = Math.floor((mb * 10 + 512) / 1024);
+            let whole = Math.floor(tenths / 10);
+            let frac = Math.mod(tenths, 10);
+            return frac == 0 ? @tr("{} GiB", whole) : @tr("{}.{} GiB", whole, frac);
+        }
+        return @tr("{} MiB", mb);
+    }
+
     function apply-preset(index: int) {
         if index == 0 {
+            root.custom-preset-selected = false;
             config.dl.assets-source = "https://resources.download.minecraft.net";
             config.dl.libraries-source = "https://libraries.minecraft.net";
             config.dl.game-source = "https://piston-meta.mojang.com";
@@ -95,6 +115,7 @@ export component SettingsPage inherits VerticalBox {
             config.dl.neoforge-source = "https://maven.neoforged.net/releases";
             set-config(root.config);
         } else if index == 1 {
+            root.custom-preset-selected = false;
             config.dl.assets-source = "https://bmclapi2.bangbang93.com/assets";
             config.dl.libraries-source = "https://bmclapi2.bangbang93.com/maven";
             config.dl.game-source = "https://bmclapi2.bangbang93.com";
@@ -102,303 +123,687 @@ export component SettingsPage inherits VerticalBox {
             config.dl.forge-source = "https://bmclapi2.bangbang93.com";
             config.dl.neoforge-source = "https://bmclapi2.bangbang93.com/maven";
             set-config(root.config);
+        } else if index == 2 {
+            root.custom-preset-selected = true;
+        }
+    }
+
+    changed config => {
+        if root.detected-preset() == 2 {
+            root.custom-preset-selected = true;
+            preset-box.current-index = 2;
+        } else if !root.custom-preset-selected {
+            preset-box.current-index = root.detected-preset();
         }
     }
 
     TabWidget {
         Tab {
             title: @tr("Launcher Settings");
-            ScrollView { VerticalBox {
-                SettingsGroup {
-                    vertical-stretch: 0;
-                    title: @tr("General");
-                    Row {
-                        MyText { text: @tr("Minecraft Path"); }
-                        HorizontalLayout {
-                            spacing: 6px;
-                            LineEdit {
-                                min-width: 0px;
-                                horizontal-stretch: 1;
-                                text <=> config.general.game-path;
-                                edited => { set-config(root.config); }
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 14px;
+                    padding-bottom: 16px;
+                    padding-left: 2px;
+                    padding-right: 16px;
+                    spacing: 16px;
+
+                    FormSection {
+                        title: @tr("General");
+
+                        GridLayout {
+                            spacing-horizontal: 12px;
+                            spacing-vertical: 10px;
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    text: @tr("Minecraft Path");
+                                }
+                                HorizontalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 8px;
+                                    LineEdit {
+                                        min-width: 0px;
+                                        horizontal-stretch: 1;
+                                        text <=> config.general.game-path;
+                                        edited => { set-config(root.config); }
+                                    }
+                                    Button {
+                                        horizontal-stretch: 0;
+                                        text: @tr("Browse");
+                                        clicked => { root.browse-game-path(); }
+                                    }
+                                }
                             }
-                            Button {
-                                text: @tr("Browse");
-                                clicked => { root.browse-game-path(); }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    text: @tr("Progress Display");
+                                }
+                                progress-mode-box := ComboBox {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    model: [@tr("By Size"), @tr("By Number"), @tr("Both")];
+                                    current-index: config.general.progress-mode;
+                                    selected => {
+                                        config.general.progress-mode = progress-mode-box.current-index;
+                                        set-config(root.config);
+                                    }
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    text: @tr("Quit after Launch");
+                                }
+                                HorizontalLayout {
+                                    horizontal-stretch: 1;
+                                    min-height: 32px;
+                                    alignment: end;
+                                    cross-axis-alignment: center;
+                                    Switch {
+                                        accessible-label: @tr("Quit after Launch");
+                                        checked <=> config.general.close-after-launch;
+                                        toggled => { set-config(root.config); }
+                                    }
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    text: @tr("Game Logs");
+                                }
+                                HorizontalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 8px;
+                                    cross-axis-alignment: center;
+                                    if !root.has-game-logs: Text {
+                                        horizontal-stretch: 1;
+                                        text: @tr("Available after launching Minecraft");
+                                        opacity: 0.6;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                    if root.has-game-logs: HorizontalSpacing {}
+                                    Button {
+                                        horizontal-stretch: 0;
+                                        text: @tr("Open Logs");
+                                        enabled: root.has-game-logs;
+                                        clicked => { root.open-game-logs(); }
+                                    }
+                                }
                             }
                         }
                     }
-                    Row {
-                        MyText { text: @tr("Progress Display"); }
-                        progress-mode-box := ComboBox {
-                            model: [@tr("By Size"), @tr("By Number"), @tr("Both")];
-                            current-index: config.general.progress-mode;
-                            selected => {
-                                config.general.progress-mode = progress-mode-box.current-index;
-                                set-config(root.config);
+
+                    FormSection {
+                        title: @tr("Downloads & Network");
+
+                        GridLayout {
+                            spacing-horizontal: 12px;
+                            spacing-vertical: 10px;
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    text: @tr("Mirror Preset");
+                                }
+                                preset-box := ComboBox {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    model: [@tr("Official"), "BMCLAPI", @tr("Custom")];
+                                    current-index: root.active-preset;
+                                    selected => {
+                                        root.apply-preset(preset-box.current-index);
+                                    }
+                                }
                             }
                         }
-                    }
-                    Row {
-                        Switch {
-                            colspan: 2;
-                            text: @tr("Quit after Launch");
-                            checked <=> config.general.close-after-launch;
-                            toggled => { set-config(root.config); }
-                        }
-                    }
-                    Row {
-                        MyText { text: @tr("Game Logs"); }
-                        HorizontalLayout {
-                            alignment: end;
-                            Button {
-                                text: @tr("Open Logs");
-                                enabled: root.has-game-logs;
-                                clicked => { root.open-game-logs(); }
+
+                        if root.show-custom-sources: CardDivider {}
+
+                        if root.show-custom-sources: GridLayout {
+                            spacing-horizontal: 12px;
+                            spacing-vertical: 8px;
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    opacity: 0.78;
+                                    text: @tr("Minecraft");
+                                }
+                                LineEdit {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    accessible-label: @tr("Minecraft Source");
+                                    text <=> config.dl.game-source;
+                                    edited => { set-config(root.config); }
+                                }
                             }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    opacity: 0.78;
+                                    text: @tr("Assets");
+                                }
+                                LineEdit {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    accessible-label: @tr("Assets Source");
+                                    text <=> config.dl.assets-source;
+                                    edited => { set-config(root.config); }
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    opacity: 0.78;
+                                    text: @tr("Libraries");
+                                }
+                                LineEdit {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    accessible-label: @tr("Libraries Source");
+                                    text <=> config.dl.libraries-source;
+                                    edited => { set-config(root.config); }
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    opacity: 0.78;
+                                    text: "Fabric";
+                                }
+                                LineEdit {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    accessible-label: @tr("Fabric Source");
+                                    text <=> config.dl.fabric-source;
+                                    edited => { set-config(root.config); }
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    opacity: 0.78;
+                                    text: "Forge";
+                                }
+                                LineEdit {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    accessible-label: @tr("Forge Source");
+                                    text <=> config.dl.forge-source;
+                                    edited => { set-config(root.config); }
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    opacity: 0.78;
+                                    text: "NeoForge";
+                                }
+                                LineEdit {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    accessible-label: @tr("NeoForge Source");
+                                    text <=> config.dl.neoforge-source;
+                                    edited => { set-config(root.config); }
+                                }
+                            }
+                        }
+
+                        if root.show-custom-sources: CardDivider {}
+
+                        GridLayout {
+                            spacing-horizontal: 12px;
+                            spacing-vertical: 10px;
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    text: @tr("Concurrency");
+                                }
+                                MySpinBox {
+                                    horizontal-stretch: 1;
+                                    minimum: 1;
+                                    value <=> config.dl.concurrency;
+                                    edited => { set-config(root.config); }
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 124px;
+                                    preferred-width: 124px;
+                                    max-width: 124px;
+                                    text: @tr("Proxy");
+                                }
+                                HorizontalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 8px;
+                                    LineEdit {
+                                        min-width: 0px;
+                                        horizontal-stretch: 1;
+                                        text <=> config.dl.proxy;
+                                        placeholder-text: @tr("http://127.0.0.1:7890 or socks5://127.0.0.1:1080");
+                                        accepted => { set-config(root.config); }
+                                    }
+                                    Button {
+                                        horizontal-stretch: 0;
+                                        text: @tr("Apply");
+                                        clicked => { set-config(root.config); }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            font-size: 12px;
+                            opacity: 0.65;
+                            wrap: word-wrap;
+                            text: @tr("Leave proxy empty for a direct connection. Supports http://, https://, socks5://, and socks5h://.");
                         }
                     }
                 }
-
-                SettingsGroup {
-                    vertical-stretch: 0;
-                    title: @tr("Downloading Settings");
-
-                    Row {
-                        MyText { text: @tr("Mirror Preset"); }
-                        preset-box := ComboBox {
-                            model: [@tr("Official"), "BMCLAPI", @tr("Custom")];
-                            current-index: root.current-preset();
-                            selected => {
-                                root.apply-preset(preset-box.current-index);
-                            }
-                        }
-                    }
-
-                    Row {
-                        MyText { text: @tr("Concurrency"); }
-                        MySpinBox {
-                            value <=> config.dl.concurrency;
-                            edited => { set-config(root.config) }
-                        }
-                    }
-
-                    Row {
-                        MyText { text: @tr("Proxy"); }
-                        LineEdit {
-                            text <=> config.dl.proxy;
-                            placeholder-text: @tr("http://127.0.0.1:7890 or socks5://127.0.0.1:1080");
-                            accepted => { set-config(root.config); }
-                        }
-                    }
-
-                    Row {
-                        MyText { text: @tr("Assets Source"); }
-                        LineEdit {
-                            text <=> config.dl.assets-source;
-                            edited => { set-config(root.config); }
-                        }
-                    }
-
-                    Row {
-                        MyText { text: @tr("Libraries Source"); }
-                        LineEdit {
-                            text <=> config.dl.libraries-source;
-                            edited => { set-config(root.config); }
-                        }
-                    }
-
-                    Row {
-                        MyText { text: @tr("Minecraft Source"); }
-                        LineEdit {
-                            text <=> config.dl.game-source;
-                            edited => { set-config(root.config); }
-                        }
-                    }
-
-                    Row {
-                        MyText { text: @tr("Fabric Source"); }
-                        LineEdit {
-                            text <=> config.dl.fabric-source;
-                            edited => { set-config(root.config); }
-                        }
-                    }
-
-                    Row {
-                        MyText { text: @tr("Forge Source"); }
-                        LineEdit {
-                            text <=> config.dl.forge-source;
-                            edited => { set-config(root.config); }
-                        }
-                    }
-
-                    Row {
-                        MyText { text: @tr("NeoForge Source"); }
-                        LineEdit {
-                            text <=> config.dl.neoforge-source;
-                            edited => { set-config(root.config); }
-                        }
-                    }
-                }
-
-                VerticalSpacing {}
-            } }
+            }
         }
 
         Tab {
             title: @tr("Default Minecraft Settings");
-            ScrollView { VerticalBox {
-                SettingsGroup {
-                    vertical-stretch: 0;
-                    title: @tr("Default Minecraft Settings");
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 14px;
+                    padding-bottom: 16px;
+                    padding-left: 2px;
+                    padding-right: 16px;
+                    spacing: 16px;
 
-                    Row {
-                        MyText { text: @tr("Java version"); }
-                        java-combo-box := JavaVersionSelector {
-                            model <=> root.java-combo-model;
-                            current-index <=> root.java-index;
-                            selected => { root.java-selected(java-combo-box.current-index); }
-                        }
-                    }
+                    FormSection {
+                        title: @tr("Java & Launch");
 
-                    Row {
-                        MyText { text: @tr("Wrapper"); }
-                        LineEdit {
-                            text <=> config.mc.wrapper;
-                            edited => { set-config(root.config); }
-                        }
-                    }
+                        GridLayout {
+                            spacing-horizontal: 12px;
+                            spacing-vertical: 10px;
 
-                    Row {
-                        MyText { text: @tr("Minimum Memory"); }
-                        LineEdit {
-                            text <=> config.mc.xms;
-                            placeholder-text: @tr("e.g. 1G or 512M");
-                            edited => { set-config(root.config); }
-                        }
-                    }
+                            Row {
+                                MyText {
+                                    min-width: 100px;
+                                    preferred-width: 100px;
+                                    max-width: 100px;
+                                    text: @tr("Java Version");
+                                }
+                                java-combo-box := JavaVersionSelector {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    model <=> root.java-combo-model;
+                                    current-index <=> root.java-index;
+                                    selected => { root.java-selected(java-combo-box.current-index); }
+                                }
+                            }
 
-                    Row {
-                        MyText { text: @tr("Maximum Memory"); }
-                        LineEdit {
-                            text <=> config.mc.xmx;
-                            placeholder-text: @tr("e.g. 2G or 4096M");
-                            edited => { set-config(root.config); }
-                        }
-                    }
-
-                    if root.memory-error != 0: Row {
-                        Text {
-                            colspan: 2;
-                            wrap: word-wrap;
-                            text: root.memory-error == 1 ? @tr("Invalid minimum memory format (use e.g. 512M or 1G).")
-                                : root.memory-error == 2 ? @tr("Invalid maximum memory format (use e.g. 2G or 4096M).")
-                                : @tr("Minimum memory must not exceed maximum memory.");
-                        }
-                    }
-
-                    if root.system-memory-mb > 0: Row {
-                        Text {
-                            vertical-alignment: center;
-                            wrap: word-wrap;
-                            text: @tr("System RAM: {} MiB (recommended: {} / {})", root.system-memory-mb, root.recommended-xms, root.recommended-xmx);
-                        }
-                        Button {
-                            text: @tr("Apply Recommended");
-                            clicked => {
-                                config.mc.xms = root.recommended-xms;
-                                config.mc.xmx = root.recommended-xmx;
-                                set-config(root.config);
+                            Row {
+                                MyText {
+                                    min-width: 100px;
+                                    preferred-width: 100px;
+                                    max-width: 100px;
+                                    text: @tr("Wrapper");
+                                }
+                                LineEdit {
+                                    min-width: 0px;
+                                    horizontal-stretch: 1;
+                                    text <=> config.mc.wrapper;
+                                    placeholder-text: @tr("Optional launch command prefix");
+                                    edited => { set-config(root.config); }
+                                }
                             }
                         }
                     }
 
-                    Row {
-                        MyText { text: @tr("Window Height"); }
-                        MySpinBox {
-                            value <=> config.mc.height;
-                            edited => { set-config(root.config); }
+                    FormSection {
+                        title: @tr("Memory");
+
+                        GridLayout {
+                            spacing-horizontal: 12px;
+                            spacing-vertical: 10px;
+
+                            Row {
+                                MyText {
+                                    min-width: 100px;
+                                    preferred-width: 100px;
+                                    max-width: 100px;
+                                    text: @tr("Allocation");
+                                }
+                                HorizontalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 8px;
+                                    cross-axis-alignment: center;
+
+                                    Text {
+                                        text: @tr("Min");
+                                        opacity: 0.7;
+                                        vertical-alignment: center;
+                                    }
+                                    LineEdit {
+                                        min-width: 0px;
+                                        horizontal-stretch: 1;
+                                        text <=> config.mc.xms;
+                                        placeholder-text: "512M";
+                                        accessible-label: @tr("Minimum Memory");
+                                        edited => { set-config(root.config); }
+                                    }
+                                    Text {
+                                        text: @tr("Max");
+                                        opacity: 0.7;
+                                        vertical-alignment: center;
+                                    }
+                                    LineEdit {
+                                        min-width: 0px;
+                                        horizontal-stretch: 1;
+                                        text <=> config.mc.xmx;
+                                        placeholder-text: "2G";
+                                        accessible-label: @tr("Maximum Memory");
+                                        edited => { set-config(root.config); }
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.memory-error != 0: Text {
+                            wrap: word-wrap;
+                            font-size: 12px;
+                            color: #e5534b;
+                            text: root.memory-error == 1 ? @tr("Invalid minimum memory format (use e.g. 512M or 1G).")
+                                : root.memory-error == 2 ? @tr("Invalid maximum memory format (use e.g. 2G or 4096M).")
+                                : @tr("Minimum memory must not exceed maximum memory.");
+                        }
+
+                        if root.system-memory-mb > 0: CardDivider {}
+
+                        if root.system-memory-mb > 0: HorizontalLayout {
+                            spacing: 12px;
+                            cross-axis-alignment: center;
+
+                            Text {
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                                font-size: 12px;
+                                opacity: 0.78;
+                                text: @tr("System RAM: {} · Recommended: {} – {}", root.format-ram(root.system-memory-mb), root.recommended-xms, root.recommended-xmx);
+                            }
+                            Button {
+                                horizontal-stretch: 0;
+                                text: @tr("Apply Recommended");
+                                enabled: config.mc.xms != root.recommended-xms || config.mc.xmx != root.recommended-xmx;
+                                clicked => {
+                                    config.mc.xms = root.recommended-xms;
+                                    config.mc.xmx = root.recommended-xmx;
+                                    set-config(root.config);
+                                }
+                            }
                         }
                     }
 
-                    Row {
-                        MyText { text: @tr("Window Width"); }
-                        MySpinBox {
-                            value <=> config.mc.width;
-                            edited => { set-config(root.config); }
+                    FormSection {
+                        title: @tr("Window");
+
+                        GridLayout {
+                            spacing-horizontal: 12px;
+                            spacing-vertical: 10px;
+
+                            Row {
+                                MyText {
+                                    min-width: 100px;
+                                    preferred-width: 100px;
+                                    max-width: 100px;
+                                    text: @tr("Window Size");
+                                }
+                                HorizontalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 8px;
+                                    cross-axis-alignment: center;
+
+                                    MySpinBox {
+                                        min-width: 96px;
+                                        horizontal-stretch: 1;
+                                        accessible-label: @tr("Window Width");
+                                        value <=> config.mc.width;
+                                        edited => { set-config(root.config); }
+                                    }
+                                    Text {
+                                        text: "×";
+                                        opacity: 0.65;
+                                        vertical-alignment: center;
+                                    }
+                                    MySpinBox {
+                                        min-width: 96px;
+                                        horizontal-stretch: 1;
+                                        accessible-label: @tr("Window Height");
+                                        value <=> config.mc.height;
+                                        edited => { set-config(root.config); }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-
-                VerticalSpacing {}
-            } }
+            }
         }
 
         Tab {
             title: @tr("About");
-            VerticalBox {
-                HorizontalBox {
-                    alignment: center;
-                    padding: 0px;
-                    Image {
-                        height: 44px;
-                        width: 44px;
-                        source: @image-url("../../pic/icon.png");
-                    }
-                    Text {
-                        text: "CE Minecraft Launcher";
-                        font-size: 28px;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                    }
-                }
-                
-                Text { text: @tr("Version: ") + root.version; }
-                HorizontalBox {
-                    padding: 0px;
-                    Text {
-                        vertical-alignment: center;
-                        wrap: word-wrap;
-                        horizontal-stretch: 1;
-                        text: root.update-status == 1 ? @tr("Checking for updates...")
-                            : root.update-status == 2 ? @tr("You are up to date.")
-                            : root.update-status == 3 ? @tr("Update available: {}", root.update-version)
-                            : root.update-status == 4 ? @tr("Failed to check for updates.")
-                            : "";
-                    }
-                    Button {
-                        text: @tr("Check for Updates");
-                        enabled: root.update-status != 1;
-                        clicked => { root.check-update(); }
-                    }
-                    if root.update-status == 3 && root.update-url != "": Button {
-                        text: @tr("Open Release Page");
-                        clicked => { root.open-url(root.update-url); }
-                    }
-                }
-                Text { text: @tr("GitHub Repository: ") + "https://github.com/a2559fb/CEMCL"; }
-                Text { text: @tr("Developers: ") + root.authors; }
-                Text { text: @tr("License: ") + "Apache License 2.0"; }
-                Text {
-                    text: @tr("Credits:\n") +
-                        "   1. BMCLAPI2 (https://bmclapidoc.bangbang93.com/)\n" +
-                        "   2. base64 (https://crates.io/crates/base64)\n" +
-                        "   3. clipboard (https://crates.io/crates/clipboard)\n" +
-                        "   4. env_logger (https://crates.io/crates/env_logger)\n" +
-                        "   5. futures (https://crates.io/crates/futures)\n" +
-                        "   6. log (https://crates.io/crates/log)\n" +
-                        "   7. png (https://crates.io/crates/png)\n" +
-                        "   8. reqwest (https://crates.io/crates/reqwest)\n" +
-                        "   9. serde_json (https://crates.io/crates/serde_json)\n" +
-                        "   10. sha1 (https://crates.io/crates/sha1)\n" +
-                        "   11. slint (https://crates.io/crates/slint)\n" +
-                        "   12. tokio (https://crates.io/crates/tokio)\n" +
-                        "   13. uuid (https://crates.io/crates/uuid)\n" +
-                        "   14. webbrowser (https://crates.io/crates/webbrowser)\n" +
-                        "   15. zip (https://crates.io/crates/zip)";
-                }
+            ScrollView {
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 14px;
+                    padding-bottom: 16px;
+                    padding-left: 2px;
+                    padding-right: 16px;
+                    spacing: 16px;
 
-                VerticalSpacing {}
+                    RoundedBackground {
+                        VerticalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            padding-top: 14px;
+                            padding-bottom: 14px;
+                            spacing: 12px;
+
+                            HorizontalLayout {
+                                spacing: 12px;
+                                cross-axis-alignment: center;
+
+                                Image {
+                                    height: 48px;
+                                    width: 48px;
+                                    horizontal-stretch: 0;
+                                    source: @image-url("../../pic/icon.png");
+                                }
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 2px;
+
+                                    SubTitle {
+                                        text: "CE Minecraft Launcher";
+                                        font-weight: 700;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: @tr("Version {}", root.version);
+                                        opacity: 0.7;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    horizontal-stretch: 0;
+                                    spacing: 8px;
+                                    cross-axis-alignment: center;
+
+                                    if root.update-status == 3 && root.update-url != "": Button {
+                                        text: @tr("Open Release Page");
+                                        primary: true;
+                                        clicked => { root.open-url(root.update-url); }
+                                    }
+                                    Button {
+                                        text: @tr("Check for Updates");
+                                        enabled: root.update-status != 1;
+                                        clicked => { root.check-update(); }
+                                    }
+                                }
+                            }
+
+                            if root.update-status != 0: CardDivider {}
+
+                            if root.update-status != 0: Text {
+                                wrap: word-wrap;
+                                font-size: 12px;
+                                color: root.update-status == 3 ? Palette.accent-background
+                                    : root.update-status == 4 ? #e5534b
+                                    : Palette.foreground;
+                                opacity: root.update-status == 3 || root.update-status == 4 ? 1.0 : 0.75;
+                                text: root.update-status == 1 ? @tr("Checking for updates...")
+                                    : root.update-status == 2 ? @tr("You are up to date.")
+                                    : root.update-status == 3 ? @tr("Update available: {}", root.update-version)
+                                    : @tr("Failed to check for updates.");
+                            }
+                        }
+                    }
+
+                    FormSection {
+                        title: @tr("Project");
+
+                        GridLayout {
+                            spacing-horizontal: 12px;
+                            spacing-vertical: 6px;
+
+                            Row {
+                                MyText {
+                                    min-width: 96px;
+                                    preferred-width: 96px;
+                                    max-width: 96px;
+                                    min-height: 32px;
+                                    text: @tr("Developers");
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    min-height: 32px;
+                                    text: root.authors;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 96px;
+                                    preferred-width: 96px;
+                                    max-width: 96px;
+                                    min-height: 32px;
+                                    text: @tr("License");
+                                }
+                                Text {
+                                    horizontal-stretch: 1;
+                                    min-height: 32px;
+                                    text: "Apache License 2.0";
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Row {
+                                MyText {
+                                    min-width: 96px;
+                                    preferred-width: 96px;
+                                    max-width: 96px;
+                                    min-height: 32px;
+                                    text: @tr("Repository");
+                                }
+                                HorizontalLayout {
+                                    horizontal-stretch: 1;
+                                    min-height: 32px;
+                                    spacing: 8px;
+                                    cross-axis-alignment: center;
+
+                                    Text {
+                                        text: "https://github.com/a2559fb/CEMCL";
+                                        opacity: 0.8;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    Button {
+                                        horizontal-stretch: 0;
+                                        text: @tr("Open");
+                                        clicked => { root.open-url("https://github.com/a2559fb/CEMCL"); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    FormSection {
+                        title: @tr("Credits");
+
+                        Text {
+                            font-size: 12px;
+                            opacity: 0.8;
+                            wrap: word-wrap;
+                            text: "1. BMCLAPI2 (https://bmclapidoc.bangbang93.com/)\n" +
+                                "2. base64 (https://crates.io/crates/base64)\n" +
+                                "3. clipboard (https://crates.io/crates/clipboard)\n" +
+                                "4. env_logger (https://crates.io/crates/env_logger)\n" +
+                                "5. futures (https://crates.io/crates/futures)\n" +
+                                "6. log (https://crates.io/crates/log)\n" +
+                                "7. png (https://crates.io/crates/png)\n" +
+                                "8. reqwest (https://crates.io/crates/reqwest)\n" +
+                                "9. serde_json (https://crates.io/crates/serde_json)\n" +
+                                "10. sha1 (https://crates.io/crates/sha1)\n" +
+                                "11. slint (https://crates.io/crates/slint)\n" +
+                                "12. tokio (https://crates.io/crates/tokio)\n" +
+                                "13. uuid (https://crates.io/crates/uuid)\n" +
+                                "14. webbrowser (https://crates.io/crates/webbrowser)\n" +
+                                "15. zip (https://crates.io/crates/zip)";
+                        }
+                    }
+                }
             }
         }
     }

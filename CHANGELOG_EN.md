@@ -4,6 +4,7 @@ Language: [简体中文](CHANGELOG.md) | English
 
 ## Unreleased
 
+- Refined Settings, instance settings, Add Account, Java, and Game Logs UI: grouped forms with aligned section cards, disclosed custom mirror URLs only when Custom is active, added an Apply button for proxy, paired memory and window-size fields with a compact RAM recommendation bar, made About scrollable with a unified update card, switched Add Account to a segmented control, carded Java add/download subpages with pinned action bars, and added empty/disabled states to the log window
 - Sped up Java detection at startup and window display on Linux. Closing the main window no longer waits for the PATH probe or open dialogs
 
 - Refined instance and content management UI: keep direct buttons for adding, deleting versions, switching loaders, and refreshing, with Delete version aligned to the version title; instance and file rows use centered tooltipped dropdown chevrons and whole-row right-click menus, add card spacing, and open compact-width menus; the file enabled-state pill toggles directly while opening its menu; moved the game logs entry from Home to Settings > General
