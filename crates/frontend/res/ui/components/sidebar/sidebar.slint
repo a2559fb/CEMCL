@@ -47,4 +47,12 @@ export component SideBar inherits Rectangle {
             }
         }
     }
+
+    Rectangle {
+        x: parent.width - self.width;
+        y: 0px;
+        width: 1phx;
+        height: 100%;
+        background: Palette.foreground.with-alpha(0.06);
+    }
 }
